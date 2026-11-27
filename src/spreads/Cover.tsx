@@ -86,7 +86,10 @@ export function Cover({ face, mode }: SpreadFaceProps) {
       <h1 className="cover2__masthead">
         <span className="cover2__word-mask">
           <span className="cover2__word">ALAN</span>
-        </span>
+        </span>{" "}
+        {/* The masthead is a flex column, so this space never paints. It keeps
+            the heading's text "ALAN TAI" for anything that reads the markup as
+            text, search engines first, rather than "ALANTAI". */}
         <span className="cover2__word-mask">
           <span className="cover2__word">
             TAI<EditorialTerminal />

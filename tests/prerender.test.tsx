@@ -7,7 +7,7 @@ import { pathToFileURL } from "node:url";
 import { describe, expect, it } from "vitest";
 import { render, staticRoutes } from "@/prerender/entry";
 import { SPREADS } from "@/magazine/folio";
-import { about, dispatches } from "@/lib/content";
+import { about, dispatches, siteMeta } from "@/lib/content";
 import { BASE_TITLE, OG_IMAGE, SITE_URL, metaForPath } from "@/lib/route-meta";
 
 interface Bindery {
@@ -72,6 +72,14 @@ describe("the press run", () => {
     /* The static document has no other mode to open, so no mast buttons. */
     expect(body).not.toContain("open as book");
     expect(body).not.toContain("read as pages");
+  });
+
+  it("prints the masthead's name as two words", () => {
+    /* The two words sit in separate flex items with nothing painted between
+       them; a crawler reading the heading as text must still get the name. */
+    const { body } = render("/");
+    const heading = body.match(/<h1[^>]*>([\s\S]*?)<\/h1>/u)?.[1] ?? "";
+    expect(heading.replace(/<[^>]+>/gu, "")).toBe(siteMeta.name.toUpperCase());
   });
 
   it("prints a dispatch as an article with its own title", () => {
