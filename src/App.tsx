@@ -227,9 +227,6 @@ function Meta() {
 export default function App() {
   return (
     <BrowserRouter basename={routerBasename()}>
-      <div className="wip-banner" role="status">
-        Work in progress.
-      </div>
       <Meta />
       <Routes>
         <Route path="/writing/:slug" element={<WritingPage />} />
