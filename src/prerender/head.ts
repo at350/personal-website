@@ -4,6 +4,7 @@
    up by selector and rewrites them in place on navigation. */
 
 import { OG_IMAGE, type RouteMeta } from "@/lib/route-meta";
+import { identityGraph, jsonLd } from "@/lib/structured-data";
 
 /** Attribute-safe text. Titles and deks are editorial copy and may carry
     ampersands, quotes, or angle brackets. */
@@ -37,5 +38,8 @@ export function renderHead(route: RouteMeta): string {
     meta("name", "twitter:description", route.description),
     meta("name", "twitter:image", OG_IMAGE.url),
     meta("name", "twitter:image:alt", OG_IMAGE.alt),
+    /* The site's identity is the same on every page, so the client never
+       rewrites it on navigation. */
+    `<script type="application/ld+json">${jsonLd(identityGraph())}</script>`,
   ].join("\n    ");
 }
