@@ -144,6 +144,18 @@ describe("the press run", () => {
     }
   });
 
+  it("gives every static route its own description, long enough to say something", () => {
+    /* A search result prints the description under the title: a shared one
+       makes two pages look like one, and a few words leave the engine to
+       pick its own snippet. Past ~160 characters it gets cut off. */
+    const descriptions = [...expectedRoutes].map((route) => metaForPath(route).description);
+    expect(new Set(descriptions).size).toBe(descriptions.length);
+    for (const description of descriptions) {
+      expect(description.length, description).toBeGreaterThanOrEqual(50);
+      expect(description.length, description).toBeLessThanOrEqual(160);
+    }
+  });
+
   it("sends an unknown path back to the cover's copy", () => {
     expect(metaForPath("/nowhere")).toMatchObject({ path: "/", title: BASE_TITLE });
     expect(metaForPath("/about/")).toMatchObject({ path: "/about" });

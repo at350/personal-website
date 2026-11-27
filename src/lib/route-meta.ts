@@ -5,7 +5,7 @@
    a scraper sees and the head a visitor's tab shows never disagree. */
 
 import { SPREADS, spreadForRoute } from "@/magazine/folio";
-import { dispatches, siteMeta } from "@/lib/content";
+import { dispatches, resume, siteMeta } from "@/lib/content";
 
 /* The production origin. The build passes it in from the environment (the
    deploy workflow sets SITE_URL) and the browser bundle has no `process`,
@@ -41,21 +41,63 @@ export interface RouteMeta {
   type: "website" | "article";
 }
 
+const school = resume.education[0];
+
 /* Editorial copy per route. Aliases (like /colophon) get their own line when
    the shared spread's title would mislead; any alias left out here inherits
-   its spread's entry below. */
+   its spread's entry below. Each description is what a search result prints
+   under the title, so every route gets its own, and each one only restates
+   what its page prints. */
 const ROUTE_META: Record<string, { title: string; description: string }> = {
   "/": { title: BASE_TITLE, description: BASE_DESCRIPTION },
-  "/contents": { title: `Contents · ${BASE_TITLE}`, description: "What's in Issue No. 01." },
-  "/about": { title: `Letter · ${BASE_TITLE}`, description: BASE_DESCRIPTION },
-  "/profile": { title: `Profile · ${BASE_TITLE}`, description: "Work habits and off-hours notes." },
-  "/projects": { title: `Projects · ${BASE_TITLE}`, description: "A growing archive of working prototypes, tools, and product systems." },
-  "/resume": { title: `Resume · ${BASE_TITLE}`, description: "The annotated resume." },
-  "/library": { title: `Library · ${BASE_TITLE}`, description: "Books, films, posts, and other things I'm reading and watching." },
-  "/writing": { title: `Site notes · ${BASE_TITLE}`, description: "Notes on the ideas and design behind this site." },
-  "/contact": { title: `Contact · ${BASE_TITLE}`, description: "Get in touch about internships, research, or a project." },
-  "/colophon": { title: `Colophon · ${BASE_TITLE}`, description: "What Issue No. 01 is set in and built with." },
-  "/reader": { title: `Reader · ${BASE_TITLE}`, description: BASE_DESCRIPTION },
+  "/contents": {
+    title: `Contents · ${BASE_TITLE}`,
+    description:
+      "Contents of Issue 01: the editor's letter, the profile, the project index, the annotated résumé, the library, site notes, and contact.",
+  },
+  "/about": {
+    title: `Letter · ${BASE_TITLE}`,
+    description:
+      "The editor's letter: Alan Tai on learning to make things in a student newsroom, and on building software for the people closest to the problem.",
+  },
+  "/profile": {
+    title: `Profile · ${BASE_TITLE}`,
+    description: "Alan Tai's profile: four working rules, then notes from away from the screen.",
+  },
+  "/projects": {
+    title: `Projects · ${BASE_TITLE}`,
+    description:
+      "A growing archive of Alan Tai's working prototypes, tools, and product systems, with the stack and the story behind each one.",
+  },
+  "/resume": {
+    title: `Resume · ${BASE_TITLE}`,
+    description: `Alan Tai's annotated resume: ${school.program} at ${school.institution}, plus roles, research, and recognition.`,
+  },
+  "/library": {
+    title: `Library · ${BASE_TITLE}`,
+    description:
+      "The library: my posts, alongside the books, films, and articles I'm reading and watching.",
+  },
+  "/writing": {
+    title: `Site notes · ${BASE_TITLE}`,
+    description:
+      "Short notes on the ideas and design behind this site, from why it opens like a book to why the resume keeps its side notes.",
+  },
+  "/contact": {
+    title: `Contact · ${BASE_TITLE}`,
+    description:
+      "Get in touch with Alan Tai about internships, research, or a project, by email or through LinkedIn, GitHub, X, or Devpost.",
+  },
+  "/colophon": {
+    title: `Colophon · ${BASE_TITLE}`,
+    description:
+      "The colophon: Issue 01 is set in Zodiak, Tanker, Newsreader, Apfel Grotezk, and Server Mono, and printed with React, Vite, and three.js.",
+  },
+  "/reader": {
+    title: `Reader · ${BASE_TITLE}`,
+    description:
+      "All of Issue 01 on one scrolling page: the letter, profile, projects, resume, library, site notes, and contact.",
+  },
 };
 
 const normalizePath = (pathname: string) =>
