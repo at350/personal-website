@@ -5,7 +5,7 @@
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { describe, expect, it } from "vitest";
-import { render, staticRoutes } from "@/prerender/entry";
+import { render, sitemapRoutes, staticRoutes } from "@/prerender/entry";
 import { SPREADS } from "@/magazine/folio";
 import { about, dispatches, siteMeta } from "@/lib/content";
 import { BASE_TITLE, OG_IMAGE, SITE_URL, metaForPath } from "@/lib/route-meta";
@@ -109,16 +109,19 @@ describe("the press run", () => {
     expect(body).not.toContain("P. 404");
   });
 
-  it("prints an alias route under its own name", () => {
+  it("prints an alias under its own name but defers its canonical to the spread it shares", () => {
     const { head, body } = render("/colophon");
     expect(head).toContain(`<title>Colophon · ${BASE_TITLE}</title>`);
-    expect(head).toContain(`href="${SITE_URL}/colophon"`);
+    expect(head).toContain(`<link rel="canonical" href="${SITE_URL}/contact" />`);
+    expect(head).toContain(`<meta property="og:url" content="${SITE_URL}/contact" />`);
+    expect(head).not.toContain(`${SITE_URL}/colophon`);
     expect(body).toContain('class="prerender"');
   });
 
-  it("prints the linear reader without any mode switch", () => {
+  it("prints the linear reader without any mode switch, deferring to the cover", () => {
     const { head, body } = render("/reader");
     expect(head).toContain(`<title>Reader · ${BASE_TITLE}</title>`);
+    expect(head).toContain(`<link rel="canonical" href="${SITE_URL}/" />`);
     expect(body).toContain('class="reader"');
   });
 
@@ -136,12 +139,33 @@ describe("the press run", () => {
   it("has head copy for every static route", () => {
     for (const route of expectedRoutes) {
       const meta = metaForPath(route);
-      expect(meta.path).toBe(route);
-      expect(meta.url).toBe(`${SITE_URL}${route}`);
+      expect(meta.url).toBe(`${SITE_URL}${meta.path}`);
       expect(meta.title.length).toBeGreaterThan(0);
       expect(meta.description.length).toBeGreaterThan(0);
       expect(meta.type).toBe(route.startsWith("/writing/") ? "article" : "website");
+      /* A canonical never chains: it names a printed route that is its own. */
+      expect(expectedRoutes.has(meta.path), route).toBe(true);
+      expect(metaForPath(meta.path).path, route).toBe(meta.path);
     }
+  });
+
+  it("makes every route its own canonical except the two that duplicate a page", () => {
+    const deferred = new Map([
+      ["/colophon", "/contact"],
+      ["/reader", "/"],
+    ]);
+    for (const route of expectedRoutes) {
+      expect(metaForPath(route).path, route).toBe(deferred.get(route) ?? route);
+    }
+  });
+
+  it("lists only the routes that are their own canonical in the sitemap", () => {
+    const listed = sitemapRoutes();
+    expect(listed).not.toContain("/colophon");
+    expect(listed).not.toContain("/reader");
+    expect(new Set(listed)).toEqual(
+      new Set(staticRoutes().filter((r) => r !== "/colophon" && r !== "/reader")),
+    );
   });
 
   it("gives every static route its own description, long enough to say something", () => {

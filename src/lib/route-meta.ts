@@ -47,8 +47,15 @@ const school = resume.education[0];
    the shared spread's title would mislead; any alias left out here inherits
    its spread's entry below. Each description is what a search result prints
    under the title, so every route gets its own, and each one only restates
-   what its page prints. */
-const ROUTE_META: Record<string, { title: string; description: string }> = {
+   what its page prints.
+
+   A route that shows exactly what another page shows names that page as its
+   `canonical`. The URL keeps working and keeps its own title for the tab and
+   the share card, but its canonical link, og:url and sitemap entry defer to
+   the page it duplicates, so a search engine indexes that page once.
+   /colophon opens the contact spread wherever /contact does, and /reader is
+   the whole issue again. */
+const ROUTE_META: Record<string, { title: string; description: string; canonical?: string }> = {
   "/": { title: BASE_TITLE, description: BASE_DESCRIPTION },
   "/contents": {
     title: `Contents · ${BASE_TITLE}`,
@@ -92,11 +99,13 @@ const ROUTE_META: Record<string, { title: string; description: string }> = {
     title: `Colophon · ${BASE_TITLE}`,
     description:
       "The colophon: Issue 01 is set in Zodiak, Tanker, Newsreader, Apfel Grotezk, and Server Mono, and printed with React, Vite, and three.js.",
+    canonical: "/contact",
   },
   "/reader": {
     title: `Reader · ${BASE_TITLE}`,
     description:
       "All of Issue 01 on one scrolling page: the letter, profile, projects, resume, library, site notes, and contact.",
+    canonical: "/",
   },
 };
 
@@ -107,8 +116,8 @@ export const canonicalUrl = (path: string) => `${SITE_URL}${path}`;
 
 const websiteMeta = (
   path: string,
-  copy: { title: string; description: string },
-): RouteMeta => ({ ...copy, path, url: canonicalUrl(path), type: "website" });
+  { title, description }: { title: string; description: string },
+): RouteMeta => ({ title, description, path, url: canonicalUrl(path), type: "website" });
 
 /** Resolve any pathname to its head copy. Unknown paths fall back to the
     cover's, the same way the folio sends an unknown route to spread zero. */
@@ -116,7 +125,7 @@ export function metaForPath(pathname: string): RouteMeta {
   const path = normalizePath(pathname);
 
   const own = ROUTE_META[path];
-  if (own) return websiteMeta(path, own);
+  if (own) return websiteMeta(own.canonical ?? path, own);
 
   /* A dispatch lives at exactly /writing/<slug>, the shape the router's
      /writing/:slug matches. Anything deeper under a real slug is a URL nobody
@@ -138,10 +147,8 @@ export function metaForPath(pathname: string): RouteMeta {
   }
 
   /* An alias without its own line, or a path nobody printed: borrow the
-     spread's copy and point the canonical at the spread's real route. */
+     spread's copy and point the canonical at the spread's real route, which
+     for a path nobody printed is the cover. */
   const spreadRoute = SPREADS[spreadForRoute(path)]?.route ?? "/";
-  const known = SPREADS.some(
-    (d) => d.route === path || d.aliases?.includes(path),
-  );
-  return websiteMeta(known ? path : spreadRoute, ROUTE_META[spreadRoute] ?? ROUTE_META["/"]!);
+  return websiteMeta(spreadRoute, ROUTE_META[spreadRoute] ?? ROUTE_META["/"]!);
 }

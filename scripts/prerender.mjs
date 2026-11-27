@@ -79,7 +79,7 @@ async function main() {
     console.error(error);
     process.exit(1);
   }
-  const { render, staticRoutes, dispatches, SITE_URL: SITE } = press;
+  const { render, staticRoutes, sitemapRoutes, dispatches, SITE_URL: SITE } = press;
 
   const shellPath = resolve(dist, "index.html");
   if (!existsSync(shellPath)) {
@@ -137,7 +137,7 @@ ${rssItems}
     resolve(dist, "sitemap.xml"),
     `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-${routes.map((r) => `  <url><loc>${SITE}${r}</loc></url>`).join("\n")}
+${sitemapRoutes().map((r) => `  <url><loc>${SITE}${r}</loc></url>`).join("\n")}
 </urlset>
 `,
   );

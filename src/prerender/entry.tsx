@@ -37,6 +37,14 @@ export function staticRoutes(): string[] {
   ];
 }
 
+/** The URLs a search engine should index: every static route that is its own
+    canonical. /colophon and /reader still print, since a link to either must
+    resolve, but they defer to /contact and /, and listing them would only
+    hand the engine a duplicate to sort out. */
+export function sitemapRoutes(): string[] {
+  return staticRoutes().filter((route) => metaForPath(route).path === route);
+}
+
 export interface PrerenderedRoute {
   /** The tags that replace the shell's head marker block. */
   head: string;
