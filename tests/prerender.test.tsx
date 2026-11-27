@@ -4,16 +4,22 @@
    jsdom and then break the build. Here it fails the test instead. */
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
+import { XMLValidator } from "fast-xml-parser";
 import { describe, expect, it } from "vitest";
 import { render, sitemapRoutes, staticRoutes } from "@/prerender/entry";
 import { SPREADS } from "@/magazine/folio";
 import { about, dispatches, siteMeta } from "@/lib/content";
-import { BASE_TITLE, OG_IMAGE, SITE_URL, metaForPath } from "@/lib/route-meta";
+import { BASE_TITLE, FEED, OG_IMAGE, SITE_URL, metaForPath } from "@/lib/route-meta";
+import type { Dispatch } from "@/lib/content-types";
 
 interface Bindery {
   MARKERS: readonly string[];
   fileForRoute: (dist: string, route: string) => string;
   documentFor: (shell: string, page: { head: string; body: string }) => string;
+  rfc822Day: (isoDay: string) => string;
+  feedFor: (site: string, feed: typeof FEED, dispatches: readonly Dispatch[]) => string;
+  sitemapFor: (site: string, routes: readonly string[]) => string;
+  robotsFor: (site: string) => string;
 }
 
 const loadBindery = async (): Promise<Bindery> =>
@@ -62,6 +68,10 @@ describe("the press run", () => {
     expect(head).toContain('<meta property="og:type" content="website" />');
     expect(head).toContain(`<meta property="og:image" content="${SITE_URL}/og.png" />`);
     expect(OG_IMAGE.url).toBe(`${SITE_URL}/og.png`);
+    /* Every page points feed readers at the feed the build writes. */
+    expect(head).toContain(
+      `<link rel="alternate" type="application/rss+xml" title="${FEED.title}" href="${SITE_URL}/rss.xml" />`,
+    );
 
     expect(body.startsWith('<div class="prerender">')).toBe(true);
     expect(body).toContain('id="spread-letter"');
@@ -238,6 +248,49 @@ describe("the bindery", () => {
     expect(document).toContain(`<link rel="canonical" href="${SITE_URL}/about" />`);
     expect(document).toContain('<div id="root"><div class="prerender">');
     expect(document.startsWith("<!doctype html>")).toBe(true);
+  });
+
+  it("tells crawlers where the sitemap is, and turns none away", async () => {
+    const { robotsFor } = await loadBindery();
+    const robots = robotsFor(SITE_URL);
+    expect(robots).toMatch(/^User-agent: \*$/mu);
+    expect(robots).toMatch(/^Allow: \/$/mu);
+    expect(robots).not.toMatch(/^Disallow:/mu);
+    expect(robots).toContain(`Sitemap: ${SITE_URL}/sitemap.xml`);
+  });
+
+  it("writes a sitemap of exactly the routes it is handed", async () => {
+    const { sitemapFor } = await loadBindery();
+    const xml = sitemapFor(SITE_URL, sitemapRoutes());
+    expect(XMLValidator.validate(xml)).toBe(true);
+    const locs = [...xml.matchAll(/<loc>([^<]+)<\/loc>/gu)].map((match) => match[1]);
+    expect(locs).toEqual(sitemapRoutes().map((route) => `${SITE_URL}${route}`));
+  });
+
+  it("dates every feed item and points the feed at itself", async () => {
+    const { feedFor, rfc822Day } = await loadBindery();
+    const xml = feedFor(SITE_URL, FEED, dispatches);
+    expect(XMLValidator.validate(xml)).toBe(true);
+    expect(xml).toContain(`<atom:link href="${FEED.url}" rel="self" type="application/rss+xml" />`);
+    expect(xml).toContain("<language>en</language>");
+    expect(xml).toContain(`<title>${FEED.title}</title>`);
+
+    const dates = [...xml.matchAll(/<pubDate>([^<]+)<\/pubDate>/gu)].map((match) => match[1]);
+    expect(dates).toEqual(dispatches.map((d) => rfc822Day(d.published)));
+    for (const date of dates) {
+      expect(date).toMatch(/^[A-Z][a-z]{2}, \d{2} [A-Z][a-z]{2} \d{4} 00:00:00 GMT$/u);
+    }
+    expect(rfc822Day("2026-08-13")).toBe("Thu, 13 Aug 2026 00:00:00 GMT");
+  });
+
+  it("escapes a dispatch's copy so the feed stays well-formed", async () => {
+    const { feedFor } = await loadBindery();
+    const xml = feedFor(SITE_URL, FEED, [
+      { ...dispatches[0]!, title: "Ink & paper <3", dek: "a > b" },
+    ]);
+    expect(XMLValidator.validate(xml)).toBe(true);
+    expect(xml).toContain("<title>Ink &amp; paper &lt;3</title>");
+    expect(xml).toContain("<description>a &gt; b</description>");
   });
 
   it("refuses a shell that lost a marker", async () => {

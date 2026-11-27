@@ -42,6 +42,8 @@ describe("brand asset derivatives", () => {
     const indexHtml = await readFile(resolve(process.cwd(), "index.html"), "utf8");
 
     expect(indexHtml).not.toContain("favicon.svg");
+    /* Search results want an icon larger than 48px: the 64px mark is linked. */
+    expect(indexHtml).toContain('sizes="64x64" href="%BASE_URL%favicon.png"');
     expect(indexHtml).toContain("%BASE_URL%favicon-32.png");
     expect(indexHtml).toContain("%BASE_URL%favicon-16.png");
     expect(indexHtml).toContain("%BASE_URL%apple-touch-icon.png");

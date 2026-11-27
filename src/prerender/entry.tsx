@@ -16,12 +16,13 @@ import { WritingPage } from "@/routes/WritingPage";
 import { SPREADS } from "@/magazine/folio";
 import { dispatches, siteMeta } from "@/lib/content";
 import { routerBasename, withBasePath } from "@/lib/basePath";
-import { SITE_URL, metaForPath } from "@/lib/route-meta";
+import { FEED, SITE_URL, metaForPath } from "@/lib/route-meta";
 import { renderHead } from "./head";
 
-/* The feed writer lives outside the bundle and needs the same dispatch list
-   and site copy the pages were printed from, so they ship out with it. */
-export { dispatches, siteMeta, SITE_URL };
+/* The feed writer lives outside the bundle and needs the same dispatch list,
+   site copy and feed address the pages were printed from, so they ship out
+   with it. */
+export { dispatches, siteMeta, SITE_URL, FEED };
 
 /** Every URL that gets its own static document: each spread's route and its
     aliases, the linear reader, and one page per dispatch. Derived, never

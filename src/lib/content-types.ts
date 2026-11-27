@@ -128,6 +128,9 @@ export const DispatchSchema = z.object({
   id: z.string(),
   status: z.string(),
   label: z.string(),
+  /** The day the dispatch first went out, as YYYY-MM-DD; the feed dates
+      its item from it. */
+  published: z.iso.date(),
   title: z.string(),
   dek: z.string(),
   body: stringArrayAtLeast(1),

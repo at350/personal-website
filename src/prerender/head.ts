@@ -3,7 +3,7 @@
    dev shell's defaults: the client applier (src/lib/meta.ts) looks these tags
    up by selector and rewrites them in place on navigation. */
 
-import { OG_IMAGE, type RouteMeta } from "@/lib/route-meta";
+import { FEED, OG_IMAGE, type RouteMeta } from "@/lib/route-meta";
 import { identityGraph, jsonLd } from "@/lib/structured-data";
 
 /** Attribute-safe text. Titles and deks are editorial copy and may carry
@@ -24,6 +24,7 @@ export function renderHead(route: RouteMeta): string {
     `<title>${escapeHtml(route.title)}</title>`,
     meta("name", "description", route.description),
     `<link rel="canonical" href="${escapeHtml(route.url)}" />`,
+    `<link rel="alternate" type="application/rss+xml" title="${escapeHtml(FEED.title)}" href="${escapeHtml(FEED.url)}" />`,
     meta("property", "og:title", route.title),
     meta("property", "og:description", route.description),
     meta("property", "og:url", route.url),

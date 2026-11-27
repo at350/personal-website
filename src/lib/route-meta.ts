@@ -30,6 +30,14 @@ export const OG_IMAGE = {
   alt: "Alan Tai — A Personal Issue, No. 01",
 } as const;
 
+/** The dispatches feed. The feed file and the <link rel="alternate"> every
+    page prints read the same URL and title, so a reader pointed at any page
+    finds the feed the build actually wrote. */
+export const FEED = {
+  url: `${SITE_URL}/rss.xml`,
+  title: `${BASE_TITLE} — Dispatches`,
+} as const;
+
 export interface RouteMeta {
   title: string;
   description: string;
