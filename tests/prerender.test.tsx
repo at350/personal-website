@@ -82,6 +82,19 @@ describe("the press run", () => {
     expect(heading.replace(/<[^>]+>/gu, "")).toBe(siteMeta.name.toUpperCase());
   });
 
+  it("links every routed section with a real href a crawler can follow", () => {
+    const { body } = render("/");
+    const hrefs = new Set(
+      [...body.matchAll(/<a\s[^>]*href="([^"]+)"/gu)].map((match) => match[1]),
+    );
+    for (const def of SPREADS) {
+      /* The cover is the root, and the contents page is the table itself:
+         nothing in the issue links to it, and the sitemap lists it. */
+      if (!def.route || def.route === "/" || def.id === "contents") continue;
+      expect(hrefs, def.route).toContain(def.route);
+    }
+  });
+
   it("prints a dispatch as an article with its own title", () => {
     const dispatch = dispatches.find((d) => d.id === "why-a-magazine")!;
     const { head, body } = render("/writing/why-a-magazine");
