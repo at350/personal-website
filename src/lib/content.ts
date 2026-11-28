@@ -16,7 +16,7 @@ export const siteMeta = {
   issue: {
     number: "01",
     title: "Issue No. 01",
-    label: "A personal issue",
+    label: "Issue 01",
   },
 } satisfies SiteMeta;
 
