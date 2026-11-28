@@ -136,7 +136,7 @@ export function BackCover({ face }: SpreadFaceProps) {
       <p className="back2__mark" aria-hidden>
         TAI<EditorialTerminal />
       </p>
-      <p className="back2__issue mono-label">ISSUE 01 / 2026</p>
+      <p className="back2__issue mono-label">ISSUE 01 / {new Date().getFullYear()}</p>
       <div className="back2__barcode">
         <Barcode text="ALANTAI.01" height={22} />
       </div>
