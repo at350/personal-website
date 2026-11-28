@@ -27,7 +27,7 @@ export const OG_IMAGE = {
   type: "image/png",
   width: 1200,
   height: 630,
-  alt: "Alan Tai — A Personal Issue, No. 01",
+  alt: "Alan Tai — Issue 01",
 } as const;
 
 /** The dispatches feed. The feed file and the <link rel="alternate"> every
