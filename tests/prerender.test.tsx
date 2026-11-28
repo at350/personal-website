@@ -4,16 +4,22 @@
    jsdom and then break the build. Here it fails the test instead. */
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
+import { XMLValidator } from "fast-xml-parser";
 import { describe, expect, it } from "vitest";
-import { render, staticRoutes } from "@/prerender/entry";
+import { render, sitemapRoutes, staticRoutes } from "@/prerender/entry";
 import { SPREADS } from "@/magazine/folio";
-import { about, dispatches } from "@/lib/content";
-import { BASE_TITLE, OG_IMAGE, SITE_URL, metaForPath } from "@/lib/route-meta";
+import { about, dispatches, siteMeta } from "@/lib/content";
+import { BASE_TITLE, FEED, OG_IMAGE, SITE_URL, metaForPath } from "@/lib/route-meta";
+import type { Dispatch } from "@/lib/content-types";
 
 interface Bindery {
   MARKERS: readonly string[];
   fileForRoute: (dist: string, route: string) => string;
   documentFor: (shell: string, page: { head: string; body: string }) => string;
+  rfc822Day: (isoDay: string) => string;
+  feedFor: (site: string, feed: typeof FEED, dispatches: readonly Dispatch[]) => string;
+  sitemapFor: (site: string, routes: readonly string[]) => string;
+  robotsFor: (site: string) => string;
 }
 
 const loadBindery = async (): Promise<Bindery> =>
@@ -62,6 +68,10 @@ describe("the press run", () => {
     expect(head).toContain('<meta property="og:type" content="website" />');
     expect(head).toContain(`<meta property="og:image" content="${SITE_URL}/og.png" />`);
     expect(OG_IMAGE.url).toBe(`${SITE_URL}/og.png`);
+    /* Every page points feed readers at the feed the build writes. */
+    expect(head).toContain(
+      `<link rel="alternate" type="application/rss+xml" title="${FEED.title}" href="${SITE_URL}/rss.xml" />`,
+    );
 
     expect(body.startsWith('<div class="prerender">')).toBe(true);
     expect(body).toContain('id="spread-letter"');
@@ -72,6 +82,27 @@ describe("the press run", () => {
     /* The static document has no other mode to open, so no mast buttons. */
     expect(body).not.toContain("open as book");
     expect(body).not.toContain("read as pages");
+  });
+
+  it("prints the masthead's name as two words", () => {
+    /* The two words sit in separate flex items with nothing painted between
+       them; a crawler reading the heading as text must still get the name. */
+    const { body } = render("/");
+    const heading = body.match(/<h1[^>]*>([\s\S]*?)<\/h1>/u)?.[1] ?? "";
+    expect(heading.replace(/<[^>]+>/gu, "")).toBe(siteMeta.name.toUpperCase());
+  });
+
+  it("links every routed section with a real href a crawler can follow", () => {
+    const { body } = render("/");
+    const hrefs = new Set(
+      [...body.matchAll(/<a\s[^>]*href="([^"]+)"/gu)].map((match) => match[1]),
+    );
+    for (const def of SPREADS) {
+      /* The cover is the root, and the contents page is the table itself:
+         nothing in the issue links to it, and the sitemap lists it. */
+      if (!def.route || def.route === "/" || def.id === "contents") continue;
+      expect(hrefs, def.route).toContain(def.route);
+    }
   });
 
   it("prints a dispatch as an article with its own title", () => {
@@ -88,16 +119,19 @@ describe("the press run", () => {
     expect(body).not.toContain("P. 404");
   });
 
-  it("prints an alias route under its own name", () => {
+  it("prints an alias under its own name but defers its canonical to the spread it shares", () => {
     const { head, body } = render("/colophon");
     expect(head).toContain(`<title>Colophon · ${BASE_TITLE}</title>`);
-    expect(head).toContain(`href="${SITE_URL}/colophon"`);
+    expect(head).toContain(`<link rel="canonical" href="${SITE_URL}/contact" />`);
+    expect(head).toContain(`<meta property="og:url" content="${SITE_URL}/contact" />`);
+    expect(head).not.toContain(`${SITE_URL}/colophon`);
     expect(body).toContain('class="prerender"');
   });
 
-  it("prints the linear reader without any mode switch", () => {
+  it("prints the linear reader without any mode switch, deferring to the cover", () => {
     const { head, body } = render("/reader");
     expect(head).toContain(`<title>Reader · ${BASE_TITLE}</title>`);
+    expect(head).toContain(`<link rel="canonical" href="${SITE_URL}/" />`);
     expect(body).toContain('class="reader"');
   });
 
@@ -115,11 +149,44 @@ describe("the press run", () => {
   it("has head copy for every static route", () => {
     for (const route of expectedRoutes) {
       const meta = metaForPath(route);
-      expect(meta.path).toBe(route);
-      expect(meta.url).toBe(`${SITE_URL}${route}`);
+      expect(meta.url).toBe(`${SITE_URL}${meta.path}`);
       expect(meta.title.length).toBeGreaterThan(0);
       expect(meta.description.length).toBeGreaterThan(0);
       expect(meta.type).toBe(route.startsWith("/writing/") ? "article" : "website");
+      /* A canonical never chains: it names a printed route that is its own. */
+      expect(expectedRoutes.has(meta.path), route).toBe(true);
+      expect(metaForPath(meta.path).path, route).toBe(meta.path);
+    }
+  });
+
+  it("makes every route its own canonical except the two that duplicate a page", () => {
+    const deferred = new Map([
+      ["/colophon", "/contact"],
+      ["/reader", "/"],
+    ]);
+    for (const route of expectedRoutes) {
+      expect(metaForPath(route).path, route).toBe(deferred.get(route) ?? route);
+    }
+  });
+
+  it("lists only the routes that are their own canonical in the sitemap", () => {
+    const listed = sitemapRoutes();
+    expect(listed).not.toContain("/colophon");
+    expect(listed).not.toContain("/reader");
+    expect(new Set(listed)).toEqual(
+      new Set(staticRoutes().filter((r) => r !== "/colophon" && r !== "/reader")),
+    );
+  });
+
+  it("gives every static route its own description, long enough to say something", () => {
+    /* A search result prints the description under the title: a shared one
+       makes two pages look like one, and a few words leave the engine to
+       pick its own snippet. Past ~160 characters it gets cut off. */
+    const descriptions = [...expectedRoutes].map((route) => metaForPath(route).description);
+    expect(new Set(descriptions).size).toBe(descriptions.length);
+    for (const description of descriptions) {
+      expect(description.length, description).toBeGreaterThanOrEqual(50);
+      expect(description.length, description).toBeLessThanOrEqual(160);
     }
   });
 
@@ -181,6 +248,49 @@ describe("the bindery", () => {
     expect(document).toContain(`<link rel="canonical" href="${SITE_URL}/about" />`);
     expect(document).toContain('<div id="root"><div class="prerender">');
     expect(document.startsWith("<!doctype html>")).toBe(true);
+  });
+
+  it("tells crawlers where the sitemap is, and turns none away", async () => {
+    const { robotsFor } = await loadBindery();
+    const robots = robotsFor(SITE_URL);
+    expect(robots).toMatch(/^User-agent: \*$/mu);
+    expect(robots).toMatch(/^Allow: \/$/mu);
+    expect(robots).not.toMatch(/^Disallow:/mu);
+    expect(robots).toContain(`Sitemap: ${SITE_URL}/sitemap.xml`);
+  });
+
+  it("writes a sitemap of exactly the routes it is handed", async () => {
+    const { sitemapFor } = await loadBindery();
+    const xml = sitemapFor(SITE_URL, sitemapRoutes());
+    expect(XMLValidator.validate(xml)).toBe(true);
+    const locs = [...xml.matchAll(/<loc>([^<]+)<\/loc>/gu)].map((match) => match[1]);
+    expect(locs).toEqual(sitemapRoutes().map((route) => `${SITE_URL}${route}`));
+  });
+
+  it("dates every feed item and points the feed at itself", async () => {
+    const { feedFor, rfc822Day } = await loadBindery();
+    const xml = feedFor(SITE_URL, FEED, dispatches);
+    expect(XMLValidator.validate(xml)).toBe(true);
+    expect(xml).toContain(`<atom:link href="${FEED.url}" rel="self" type="application/rss+xml" />`);
+    expect(xml).toContain("<language>en</language>");
+    expect(xml).toContain(`<title>${FEED.title}</title>`);
+
+    const dates = [...xml.matchAll(/<pubDate>([^<]+)<\/pubDate>/gu)].map((match) => match[1]);
+    expect(dates).toEqual(dispatches.map((d) => rfc822Day(d.published)));
+    for (const date of dates) {
+      expect(date).toMatch(/^[A-Z][a-z]{2}, \d{2} [A-Z][a-z]{2} \d{4} 00:00:00 GMT$/u);
+    }
+    expect(rfc822Day("2026-08-13")).toBe("Thu, 13 Aug 2026 00:00:00 GMT");
+  });
+
+  it("escapes a dispatch's copy so the feed stays well-formed", async () => {
+    const { feedFor } = await loadBindery();
+    const xml = feedFor(SITE_URL, FEED, [
+      { ...dispatches[0]!, title: "Ink & paper <3", dek: "a > b" },
+    ]);
+    expect(XMLValidator.validate(xml)).toBe(true);
+    expect(xml).toContain("<title>Ink &amp; paper &lt;3</title>");
+    expect(xml).toContain("<description>a &gt; b</description>");
   });
 
   it("refuses a shell that lost a marker", async () => {

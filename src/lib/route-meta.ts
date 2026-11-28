@@ -5,7 +5,7 @@
    a scraper sees and the head a visitor's tab shows never disagree. */
 
 import { SPREADS, spreadForRoute } from "@/magazine/folio";
-import { dispatches, siteMeta } from "@/lib/content";
+import { dispatches, resume, siteMeta } from "@/lib/content";
 
 /* The production origin. The build passes it in from the environment (the
    deploy workflow sets SITE_URL) and the browser bundle has no `process`,
@@ -30,6 +30,14 @@ export const OG_IMAGE = {
   alt: "Alan Tai — A Personal Issue, No. 01",
 } as const;
 
+/** The dispatches feed. The feed file and the <link rel="alternate"> every
+    page prints read the same URL and title, so a reader pointed at any page
+    finds the feed the build actually wrote. */
+export const FEED = {
+  url: `${SITE_URL}/rss.xml`,
+  title: `${BASE_TITLE} — Dispatches`,
+} as const;
+
 export interface RouteMeta {
   title: string;
   description: string;
@@ -41,21 +49,72 @@ export interface RouteMeta {
   type: "website" | "article";
 }
 
+const school = resume.education[0];
+
 /* Editorial copy per route. Aliases (like /colophon) get their own line when
    the shared spread's title would mislead; any alias left out here inherits
-   its spread's entry below. */
-const ROUTE_META: Record<string, { title: string; description: string }> = {
+   its spread's entry below. Each description is what a search result prints
+   under the title, so every route gets its own, and each one only restates
+   what its page prints.
+
+   A route that shows exactly what another page shows names that page as its
+   `canonical`. The URL keeps working and keeps its own title for the tab and
+   the share card, but its canonical link, og:url and sitemap entry defer to
+   the page it duplicates, so a search engine indexes that page once.
+   /colophon opens the contact spread wherever /contact does, and /reader is
+   the whole issue again. */
+const ROUTE_META: Record<string, { title: string; description: string; canonical?: string }> = {
   "/": { title: BASE_TITLE, description: BASE_DESCRIPTION },
-  "/contents": { title: `Contents · ${BASE_TITLE}`, description: "What's in Issue No. 01." },
-  "/about": { title: `Letter · ${BASE_TITLE}`, description: BASE_DESCRIPTION },
-  "/profile": { title: `Profile · ${BASE_TITLE}`, description: "Work habits and off-hours notes." },
-  "/projects": { title: `Projects · ${BASE_TITLE}`, description: "A growing archive of working prototypes, tools, and product systems." },
-  "/resume": { title: `Resume · ${BASE_TITLE}`, description: "The annotated resume." },
-  "/library": { title: `Library · ${BASE_TITLE}`, description: "Books, films, posts, and other things I'm reading and watching." },
-  "/writing": { title: `Site notes · ${BASE_TITLE}`, description: "Notes on the ideas and design behind this site." },
-  "/contact": { title: `Contact · ${BASE_TITLE}`, description: "Get in touch about internships, research, or a project." },
-  "/colophon": { title: `Colophon · ${BASE_TITLE}`, description: "What Issue No. 01 is set in and built with." },
-  "/reader": { title: `Reader · ${BASE_TITLE}`, description: BASE_DESCRIPTION },
+  "/contents": {
+    title: `Contents · ${BASE_TITLE}`,
+    description:
+      "Contents of Issue 01: the editor's letter, the profile, the project index, the annotated résumé, the library, site notes, and contact.",
+  },
+  "/about": {
+    title: `Letter · ${BASE_TITLE}`,
+    description:
+      "The editor's letter: Alan Tai on learning to make things in a student newsroom, and on building software for the people closest to the problem.",
+  },
+  "/profile": {
+    title: `Profile · ${BASE_TITLE}`,
+    description: "Alan Tai's profile: four working rules, then notes from away from the screen.",
+  },
+  "/projects": {
+    title: `Projects · ${BASE_TITLE}`,
+    description:
+      "A growing archive of Alan Tai's working prototypes, tools, and product systems, with the stack and the story behind each one.",
+  },
+  "/resume": {
+    title: `Resume · ${BASE_TITLE}`,
+    description: `Alan Tai's annotated resume: ${school.program} at ${school.institution}, plus roles, research, and recognition.`,
+  },
+  "/library": {
+    title: `Library · ${BASE_TITLE}`,
+    description:
+      "The library: my posts, alongside the books, films, and articles I'm reading and watching.",
+  },
+  "/writing": {
+    title: `Site notes · ${BASE_TITLE}`,
+    description:
+      "Short notes on the ideas and design behind this site, from why it opens like a book to why the resume keeps its side notes.",
+  },
+  "/contact": {
+    title: `Contact · ${BASE_TITLE}`,
+    description:
+      "Get in touch with Alan Tai about internships, research, or a project, by email or through LinkedIn, GitHub, X, or Devpost.",
+  },
+  "/colophon": {
+    title: `Colophon · ${BASE_TITLE}`,
+    description:
+      "The colophon: Issue 01 is set in Zodiak, Tanker, Newsreader, Apfel Grotezk, and Server Mono, and printed with React, Vite, and three.js.",
+    canonical: "/contact",
+  },
+  "/reader": {
+    title: `Reader · ${BASE_TITLE}`,
+    description:
+      "All of Issue 01 on one scrolling page: the letter, profile, projects, resume, library, site notes, and contact.",
+    canonical: "/",
+  },
 };
 
 const normalizePath = (pathname: string) =>
@@ -65,8 +124,8 @@ export const canonicalUrl = (path: string) => `${SITE_URL}${path}`;
 
 const websiteMeta = (
   path: string,
-  copy: { title: string; description: string },
-): RouteMeta => ({ ...copy, path, url: canonicalUrl(path), type: "website" });
+  { title, description }: { title: string; description: string },
+): RouteMeta => ({ title, description, path, url: canonicalUrl(path), type: "website" });
 
 /** Resolve any pathname to its head copy. Unknown paths fall back to the
     cover's, the same way the folio sends an unknown route to spread zero. */
@@ -74,7 +133,7 @@ export function metaForPath(pathname: string): RouteMeta {
   const path = normalizePath(pathname);
 
   const own = ROUTE_META[path];
-  if (own) return websiteMeta(path, own);
+  if (own) return websiteMeta(own.canonical ?? path, own);
 
   /* A dispatch lives at exactly /writing/<slug>, the shape the router's
      /writing/:slug matches. Anything deeper under a real slug is a URL nobody
@@ -96,10 +155,8 @@ export function metaForPath(pathname: string): RouteMeta {
   }
 
   /* An alias without its own line, or a path nobody printed: borrow the
-     spread's copy and point the canonical at the spread's real route. */
+     spread's copy and point the canonical at the spread's real route, which
+     for a path nobody printed is the cover. */
   const spreadRoute = SPREADS[spreadForRoute(path)]?.route ?? "/";
-  const known = SPREADS.some(
-    (d) => d.route === path || d.aliases?.includes(path),
-  );
-  return websiteMeta(known ? path : spreadRoute, ROUTE_META[spreadRoute] ?? ROUTE_META["/"]!);
+  return websiteMeta(spreadRoute, ROUTE_META[spreadRoute] ?? ROUTE_META["/"]!);
 }

@@ -30,6 +30,7 @@
   width: 100%;
   padding: 2.4cqh 0 3.4cqh;
   text-align: left;
+  text-decoration: none;
 }
 
 .contents2__row + .contents2__row {
@@ -154,6 +155,7 @@
   padding: 1.9cqh 0;
   border-top: 1px solid var(--hairline);
   text-align: left;
+  text-decoration: none;
 }
 
 .contents2__dept:last-child {

@@ -47,9 +47,20 @@ describe("the client head", () => {
 
   it("adds a canonical when the head has none", () => {
     head().innerHTML = "<title>x</title>";
-    applyMeta("/colophon");
+    applyMeta("/about");
     expect(
       head().querySelector<HTMLLinkElement>('link[rel="canonical"]')?.href,
-    ).toBe(`${SITE_URL}/colophon`);
+    ).toBe(`${SITE_URL}/about`);
+  });
+
+  it("keeps an alias's own title but defers its canonical to the spread it shares", () => {
+    seedHead();
+    applyMeta("/colophon");
+    expect(document.title).toBe(metaForPath("/colophon").title);
+    expect(document.title).toMatch(/^Colophon/u);
+    expect(
+      head().querySelector<HTMLLinkElement>('link[rel="canonical"]')?.href,
+    ).toBe(`${SITE_URL}/contact`);
+    expect(content('meta[property="og:url"]')).toBe(`${SITE_URL}/contact`);
   });
 });

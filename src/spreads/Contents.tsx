@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { FocusEvent } from "react";
-import { useNavigate } from "react-router";
+import { Link } from "react-router";
 import type { SpreadFaceProps } from "@/magazine/spread-types";
 import { withBasePath } from "@/lib/basePath";
 import "@/styles/spreads/contents.css";
@@ -54,10 +54,13 @@ const DEPARTMENTS = [
   { no: "18", route: "/contact", title: "Letters / Contact" },
 ] as const;
 
+/* Every row on both faces is a real link, not a button that navigates: an
+   <a href> is how a crawler reaches /profile, /library and /contact at all.
+   The router still turns the page in place when a reader follows one. */
+
 /* Verso — the table of contents is the artwork: four Tanker folios in a rail,
    an empty band at the fore-edge that prints a preview when a row is held. */
 function FeaturesPage() {
-  const navigate = useNavigate();
   const [active, setActive] = useState<number | null>(null);
 
   const clearUnlessInside = (event: FocusEvent<HTMLElement>) => {
@@ -75,12 +78,11 @@ function FeaturesPage() {
         onBlur={clearUnlessInside}
       >
         {FEATURES.map((feature, index) => (
-          <button
+          <Link
             key={feature.no}
-            type="button"
+            to={feature.route}
             className="contents2__row"
             data-active={active === index || undefined}
-            onClick={() => navigate(feature.route)}
             onPointerEnter={() => setActive(index)}
             onPointerDown={() => setActive(index)}
             onFocus={() => setActive(index)}
@@ -92,7 +94,7 @@ function FeaturesPage() {
               <span className="contents2__title">{feature.title}</span>
               <span className="contents2__dek">{feature.dek}</span>
             </span>
-          </button>
+          </Link>
         ))}
       </nav>
 
@@ -123,23 +125,16 @@ function FeaturesPage() {
 
 /* Recto — the section index as a hung mono ledger. Nothing else. */
 function DepartmentsPage() {
-  const navigate = useNavigate();
-
   return (
     <div className="contents2" data-face="recto">
       <nav className="contents2__ledger" aria-label="Sections">
         {DEPARTMENTS.map((dept) => (
-          <button
-            key={dept.no}
-            type="button"
-            className="contents2__dept"
-            onClick={() => navigate(dept.route)}
-          >
+          <Link key={dept.no} to={dept.route} className="contents2__dept">
             <span className="contents2__dept-no" aria-hidden>
               {dept.no}
             </span>
             <span className="contents2__dept-title">{dept.title}</span>
-          </button>
+          </Link>
         ))}
       </nav>
     </div>

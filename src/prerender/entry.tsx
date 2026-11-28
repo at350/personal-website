@@ -16,12 +16,13 @@ import { WritingPage } from "@/routes/WritingPage";
 import { SPREADS } from "@/magazine/folio";
 import { dispatches, siteMeta } from "@/lib/content";
 import { routerBasename, withBasePath } from "@/lib/basePath";
-import { SITE_URL, metaForPath } from "@/lib/route-meta";
+import { FEED, SITE_URL, metaForPath } from "@/lib/route-meta";
 import { renderHead } from "./head";
 
-/* The feed writer lives outside the bundle and needs the same dispatch list
-   and site copy the pages were printed from, so they ship out with it. */
-export { dispatches, siteMeta, SITE_URL };
+/* The feed writer lives outside the bundle and needs the same dispatch list,
+   site copy and feed address the pages were printed from, so they ship out
+   with it. */
+export { dispatches, siteMeta, SITE_URL, FEED };
 
 /** Every URL that gets its own static document: each spread's route and its
     aliases, the linear reader, and one page per dispatch. Derived, never
@@ -35,6 +36,14 @@ export function staticRoutes(): string[] {
     "/reader",
     ...dispatches.map((d) => `/writing/${d.id}`),
   ];
+}
+
+/** The URLs a search engine should index: every static route that is its own
+    canonical. /colophon and /reader still print, since a link to either must
+    resolve, but they defer to /contact and /, and listing them would only
+    hand the engine a duplicate to sort out. */
+export function sitemapRoutes(): string[] {
+  return staticRoutes().filter((route) => metaForPath(route).path === route);
 }
 
 export interface PrerenderedRoute {

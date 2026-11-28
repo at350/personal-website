@@ -605,6 +605,7 @@ export const dispatches = [
     id: "why-a-magazine",
     status: "Site notes",
     label: "Site notes / Issue 01",
+    published: "2026-08-13",
     title: "Why this site opens like a book",
     dek: "A small note about the structure of the thing you are reading.",
     body: [
@@ -616,6 +617,7 @@ export const dispatches = [
     id: "in-defense-of-side-notes",
     status: "Site notes",
     label: "Site notes / Issue 01",
+    published: "2026-08-13",
     title: "In defense of the side note",
     dek: "A small argument for keeping the useful detail close to the fact it complicates.",
     body: [
