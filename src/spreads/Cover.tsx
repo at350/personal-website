@@ -5,6 +5,7 @@ import { SplitText } from "gsap/SplitText";
 import { isLiveMode, type SpreadFaceProps } from "@/magazine/spread-types";
 import { withBasePath } from "@/lib/basePath";
 import { siteMeta } from "@/lib/content";
+import { seasonDateline } from "@/lib/season";
 import { Barcode } from "@/components/furniture/Barcode";
 import { EditorialTerminal } from "@/components/brand/EditorialTerminal";
 import { motionOK } from "@/lib/motion";
@@ -79,8 +80,8 @@ export function Cover({ face, mode }: SpreadFaceProps) {
   return (
     <div className="cover2" ref={rootRef}>
       <header className="cover2__issue mono-label">
-        <span>A PERSONAL ISSUE</span>
-        <span>ISSUE 01 / 2026</span>
+        <span>ISSUE 01</span>
+        <span>{seasonDateline()}</span>
       </header>
 
       <h1 className="cover2__masthead">
