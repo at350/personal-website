@@ -78,7 +78,7 @@ export function ReaderView({
 
       <footer className="reader__foot">
         <Link to="/" className="mono-label">
-          ALAN TAI / ISSUE 01 / 2026
+          ALAN TAI / ISSUE 01 / {new Date().getFullYear()}
         </Link>
       </footer>
     </main>
