@@ -272,7 +272,7 @@ export const projects: readonly Project[] = [
 ];
 
 export const resume = {
-  eyebrow: "Annotated resume",
+  eyebrow: "The resume",
   heading: "The work, plus what did not fit in the bullet point.",
   introduction:
     "This is a readable resume first. The margin notes add texture, but every role and result stands on its own without them.",

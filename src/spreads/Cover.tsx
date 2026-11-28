@@ -15,7 +15,7 @@ gsap.registerPlugin(SplitText);
 const COVER_LINES = [
   { page: "04", text: "a letter", href: "/about" },
   { page: "08", text: "project files", href: "/projects" },
-  { page: "12", text: "the annotated resume", href: "/resume" },
+  { page: "12", text: "the resume", href: "/resume" },
 ] as const;
 
 /* The masthead is the artwork: the name in Tanker, full measure, signed with
