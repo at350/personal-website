@@ -39,7 +39,7 @@ const FEATURES: readonly Feature[] = [
   {
     no: "12",
     route: "/resume",
-    title: "the annotated résumé",
+    title: "the resume",
     dek: "roles, research, recognition",
     image: "/images/editorial/index-resume.webp",
   },

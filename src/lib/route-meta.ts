@@ -68,7 +68,7 @@ const ROUTE_META: Record<string, { title: string; description: string; canonical
   "/contents": {
     title: `Contents · ${BASE_TITLE}`,
     description:
-      "Contents of Issue 01: the editor's letter, the profile, the project index, the annotated résumé, the library, site notes, and contact.",
+      "Contents of Issue 01: the editor's letter, the profile, the project index, the resume, the library, site notes, and contact.",
   },
   "/about": {
     title: `Letter · ${BASE_TITLE}`,
@@ -86,7 +86,7 @@ const ROUTE_META: Record<string, { title: string; description: string; canonical
   },
   "/resume": {
     title: `Resume · ${BASE_TITLE}`,
-    description: `Alan Tai's annotated resume: ${school.program} at ${school.institution}, plus roles, research, and recognition.`,
+    description: `Alan Tai's resume: ${school.program} at ${school.institution}, plus roles, research, and recognition.`,
   },
   "/library": {
     title: `Library · ${BASE_TITLE}`,
