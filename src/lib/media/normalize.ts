@@ -531,6 +531,86 @@ export function fromAnyApiLinkedIn(json: unknown): MediaItem[] {
 }
 
 /**
+ * Instagram captions end in a hashtag block written for the algorithm, not
+ * the reader ("…a goose\n\n#NorthwesternUniversity #CampusSimulator"). Only a
+ * trailing run is dropped, so a tag used mid-sentence still reads as written.
+ */
+const TRAILING_HASHTAGS = /(?:\s*#[\p{L}\p{N}_]+)+\s*$/u;
+
+/** A reel without a caption (or with only tags) still needs a headline. */
+const UNTITLED_REEL = "Reel";
+
+/**
+ * Whether a reel is this account's own. The reels tab also lists
+ * collaborator reels, which another account posted; those count only when
+ * the fetched account is credited as a coauthor.
+ */
+function isOwnReel(record: XmlNode, handle: string | undefined): boolean {
+  if (!handle) return true;
+  const wanted = handle.toLowerCase();
+  if (textOf(record.username)?.toLowerCase() === wanted) return true;
+  return toArray(record.coauthors).some(
+    (coauthor) =>
+      textOf(asRecord(coauthor)?.username)?.toLowerCase() === wanted,
+  );
+}
+
+/**
+ * Normalize AnyAPI's `instagram.user_reels` body, whose reels sit at
+ * `output.data.reels`. Each reel becomes a `video` item whose plate is the
+ * reel's poster frame; the video file itself is never referenced, since its
+ * signed CDN URL expires within days.
+ */
+export function fromAnyApiInstagramReels(
+  json: unknown,
+  handle?: string,
+): MediaItem[] {
+  try {
+    const envelope = asRecord(json);
+    const output = asRecord(envelope?.output) ?? envelope;
+    const candidates = toArray(asRecord(output?.data)?.reels).flatMap(
+      (entry) => {
+        const record = asRecord(entry);
+        const id = textOf(record?.id);
+        const shortcode = textOf(record?.shortcode);
+        if (!record || !id || !shortcode || !isOwnReel(record, handle)) {
+          return [];
+        }
+        const text = postText(
+          (textOf(record.caption) ?? "").replace(TRAILING_HASHTAGS, ""),
+        );
+        const copy = text ? splitPostCopy(text) : { title: UNTITLED_REEL };
+        const poster = asRecord(toArray(record.media)[0]);
+        const image = plateImage(
+          textOf(poster?.url),
+          numOf(poster?.width),
+          numOf(poster?.height),
+          copy.title,
+        );
+        const username = textOf(record.username) ?? handle;
+        return [
+          {
+            id: `instagram:${id}`,
+            source: "instagram",
+            kind: "video",
+            ...copy,
+            url: `https://www.instagram.com/reel/${encodeURIComponent(shortcode)}/`,
+            author: username ? `@${username}` : undefined,
+            publishedAt: epochSecondsToIso(record.createdUtc),
+            image: image
+              ? { ...image, alt: truncate(`Still from the reel “${copy.title}”`, 240) }
+              : undefined,
+          },
+        ];
+      },
+    );
+    return validateItems(candidates);
+  } catch {
+    return [];
+  }
+}
+
+/**
  * Pull a post's attached media out of X's public syndication payload — the
  * same one embedded tweets read.
  *
