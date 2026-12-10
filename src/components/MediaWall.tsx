@@ -87,6 +87,7 @@ const COLUMN_SECONDS = [31, 39, 26] as const;
 const SOURCE_LABELS: Record<MediaSource, string> = {
   x: "X",
   linkedin: "LINKEDIN",
+  instagram: "INSTAGRAM",
   letterboxd: "LETTERBOXD",
   goodreads: "GOODREADS",
   substack: "SUBSTACK",

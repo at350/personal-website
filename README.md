@@ -74,7 +74,7 @@ Books work the same way: the Goodreads lane reads both the **read** and
 as free RSS on the same two-hour clock — no key, the numeric id lives
 beside the letterboxd username as `DEFAULT_GOODREADS_USER_ID` — and an
 open book lands with a **READING** mark until it moves to the read shelf.
-The X and LinkedIn lanes cost money per call, so they ride a slower clock;
+The X, LinkedIn, and Instagram lanes cost money per call, so they ride a slower clock;
 see [Social posts](#social-posts) below.
 
 The snapshot never lands on `main`. It lives on the **`media-snapshot`**
@@ -125,25 +125,29 @@ repo secrets, none required:
 | `LETTERBOXD_USER` | Point the film log at a different account |
 | `GOODREADS_USER_ID` | Point the bookshelf at a different Goodreads account (the numeric id from its profile URL) |
 | `SUBSTACK_RSS_URL` | Substack feed URL once the newsletter exists |
-| `ANYAPI_KEY` | Recent X **and** LinkedIn posts via [AnyAPI](https://getanyapi.com) — one key, both lanes |
+| `ANYAPI_KEY` | Recent X posts, LinkedIn posts, **and** Instagram reels via [AnyAPI](https://getanyapi.com) — one key, all three lanes |
 | `X_HANDLE` | Point the X feed at a different handle (defaults to `DEFAULT_X_HANDLE`) |
 | `LINKEDIN_PROFILE_URL` | Point the LinkedIn feed at a different profile (defaults to `DEFAULT_LINKEDIN_URL`) |
+| `INSTAGRAM_HANDLE` | Point the reels feed at a different Instagram handle (defaults to `DEFAULT_INSTAGRAM_HANDLE`, `its.alantai`) |
 | `X_BEARER_TOKEN` + `X_USER_ID` | Recent posts via X's own API — fallback, only read when `ANYAPI_KEY` is unset |
 
 ### Social posts
 
-One `ANYAPI_KEY` lights up both social lanes without an X developer plan:
-`twitter.user_posts` for the X account's Posts tab, and
-`linkedin.profile_posts_full` for the LinkedIn profile. Both land in the
-library as `post` items, so the **POSTS** chip shows them together.
+One `ANYAPI_KEY` lights up all three social lanes without an X developer
+plan: `twitter.user_posts` for the X account's Posts tab,
+`linkedin.profile_posts_full` for the LinkedIn profile, and
+`instagram.user_reels` for the Instagram reels tab. X and LinkedIn land in the
+library as `post` items, so the **POSTS** chip shows them together; reels land
+as `video` items under the **VIDEO** chip, each a poster-frame plate linking to
+the reel on instagram.com.
 
-Neither is free, and unlike letterboxd's RSS they bill per call — X a flat
-$0.00075, LinkedIn ~$0.0195 because it charges per post returned. Since
-neither account posts more than a few times a week, refetching them on all
+None is free, and unlike letterboxd's RSS they bill per call — X a flat
+$0.00075, LinkedIn ~$0.0195 because it charges per post returned, Instagram
+reels a flat ~$0.00054. Since no account posts more than a few times a week, refetching them on all
 twelve of the day's cycles would spend ~$7 a month re-reading identical data.
 **They refresh twice a week instead** — Monday and Thursday at 06:17 UTC —
 and carry their items forward untouched on every other cycle, which costs
-about **18¢ a month** for the pair. Letterboxd keeps its two-hour cadence.
+about **18¢ a month** for all three. Letterboxd keeps its two-hour cadence.
 `ANYAPI_ALWAYS=1` forces a fetch, which is what a manual run wants:
 
 ```bash
@@ -152,7 +156,7 @@ ANYAPI_KEY=... ANYAPI_ALWAYS=1 npm run refresh-media
 
 From the Actions tab, run **refresh media** and tick **force_social** for the
 same effect — otherwise a manual run still honours the twice-weekly gate and
-the two social lanes just carry forward.
+the social lanes just carry forward.
 
 Neither lane republishes anyone else's words. An X repost (`RT @…`) is
 dropped outright, and a LinkedIn quote post keeps only the author's own
@@ -162,6 +166,13 @@ headline; that rule is applied to X alone, because a trailing shortlink in a
 LinkedIn post is something the author actually typed. X exposes no media URLs
 at all, so those posts land without a thumbnail; LinkedIn images (and a
 video's poster frame) are mirrored into `public/media/thumbs/` like any other.
+
+A reel keeps its caption minus the trailing hashtag block, and only reels the
+account posted (or is credited on as a coauthor) are kept — the reels tab also
+lists collaborators' reels. Instagram's CDN re-signs every poster URL on each
+fetch, even rotating the edge host, so its mirrored file is named by the URL's
+path alone; otherwise an unchanged reel would re-mirror under a new name and
+publish a "changed" snapshot every time the lane ran.
 
 Only ever one feed is registered under the name `x`: AnyAPI when the key is
 present, X's own API otherwise. The name doubles as the `source` its items

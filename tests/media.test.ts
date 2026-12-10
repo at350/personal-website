@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { describe, expect, it } from "vitest";
 import {
+  fromAnyApiInstagramReels,
   fromAnyApiLinkedIn,
   fromAnyApiX,
   fromGoodreadsRss,
@@ -25,6 +26,8 @@ const fixture = (name: string): string =>
 interface RefreshScript {
   fromAnyApiX: (json: unknown, handle?: string) => unknown[];
   fromAnyApiLinkedIn: (json: unknown) => unknown[];
+  fromAnyApiInstagramReels: (json: unknown, handle?: string) => unknown[];
+  thumbFileName: (src: string) => string;
   fromGoodreadsRss: (xml: string, shelf?: string) => unknown[];
   fromLetterboxdRss: (xml: string) => unknown[];
   anyapiDue: (env: Record<string, string>, now?: Date) => boolean;
@@ -657,6 +660,43 @@ describe("refresh-media.mjs / normalize.ts parity", () => {
     }
   });
 
+  it("normalizes Instagram reels identically to the app's normalizer", async () => {
+    const script = await loadScript();
+    const inputs: unknown[] = [
+      JSON.parse(fixture("anyapi.instagram.user_reels.json")),
+      ...GARBAGE,
+      {
+        output: {
+          data: {
+            reels: [
+              { id: "1", caption: "no shortcode", createdUtc: 1795474130 },
+              { id: "2", shortcode: "B", caption: "#only #tags", createdUtc: 1795474130 },
+              { id: "3", shortcode: "C", caption: "x".repeat(900), username: "its.alantai" },
+              { id: "4", shortcode: "D", caption: "someone else's", username: "stranger" },
+              {
+                id: "5",
+                shortcode: "E",
+                caption: "collab",
+                username: "stranger",
+                coauthors: [{ username: "ITS.alantai" }],
+                media: [{ type: "video", url: "https://x.cdninstagram.com/p.jpg", width: 0 }],
+              },
+            ],
+          },
+        },
+      },
+    ];
+
+    for (const input of inputs) {
+      for (const handle of ["its.alantai", undefined]) {
+        const viaScript = script
+          .fromAnyApiInstagramReels(input, handle)
+          .map((item) => MediaItemSchema.parse(JSON.parse(JSON.stringify(item))));
+        expect(viaScript).toEqual(fromAnyApiInstagramReels(input, handle));
+      }
+    }
+  });
+
   it("normalizes Goodreads shelves identically to the app's normalizer", async () => {
     const script = await loadScript();
     const inputs: [string, "read" | "currently-reading"][] = [
@@ -686,6 +726,75 @@ describe("refresh-media.mjs / normalize.ts parity", () => {
         .map((item) => MediaItemSchema.parse(JSON.parse(JSON.stringify(item))));
       expect(viaScript).toEqual(fromGoodreadsRss(xml, shelf));
     }
+  });
+});
+
+describe("fromAnyApiInstagramReels", () => {
+  // A real `POST /v1/run/instagram.user_reels` body for @its.alantai, with
+  // avatar and video URLs dropped and poster signatures shortened.
+  const captured: unknown = JSON.parse(fixture("anyapi.instagram.user_reels.json"));
+  const items = fromAnyApiInstagramReels(captured, "its.alantai");
+
+  it("turns every reel into a dated video plate linking to the reel", () => {
+    expect(items).toHaveLength(4);
+    for (const item of items) {
+      expect(item.source).toBe("instagram");
+      expect(item.kind).toBe("video");
+      expect(item.id).toMatch(/^instagram:\d+$/);
+      expect(item.url).toMatch(/^https:\/\/www\.instagram\.com\/reel\/[\w-]+\/$/);
+      expect(item.author).toBe("@its.alantai");
+      expect(item.publishedAt).toMatch(/^2026-/);
+      expect(item.image?.src).toMatch(/cdninstagram\.com/);
+      expect(item.image?.width).toBe(360);
+    }
+  });
+
+  it("drops the trailing hashtag block but keeps the words", () => {
+    const goose = items.find((item) => item.id === "instagram:4043776157067822124");
+    expect(goose?.title).toBe(
+      "i built a whole northwestern simulator just to lose a…",
+    );
+    expect(goose?.excerpt).toBe("fight to a goose");
+    const krill = items.find((item) => item.id === "instagram:4037049418678465790");
+    expect(krill?.title).toBe("one in a krillion and still not enough 🦐");
+  });
+
+  it("titles a tag-only reel and skips reels another account posted", () => {
+    const parsed = fromAnyApiInstagramReels(
+      {
+        output: {
+          data: {
+            reels: [
+              { id: "1", shortcode: "A", caption: "#fyp", username: "its.alantai" },
+              { id: "2", shortcode: "B", caption: "not mine", username: "stranger" },
+            ],
+          },
+        },
+      },
+      "its.alantai",
+    );
+    expect(parsed.map((item) => [item.id, item.title])).toEqual([["instagram:1", "Reel"]]);
+  });
+
+  it("returns [] for garbage", () => {
+    for (const bad of GARBAGE) expect(fromAnyApiInstagramReels(bad)).toEqual([]);
+  });
+});
+
+describe("thumbFileName", () => {
+  it("names an Instagram poster by its path, whatever edge host and signature it came with", async () => {
+    const { thumbFileName } = await loadScript();
+    const a = thumbFileName("https://scontent-ams2-1.cdninstagram.com/v/t51/p_n.jpg?oh=1&oe=2");
+    const b = thumbFileName("https://scontent-ams4-1.cdninstagram.com/v/t51/p_n.jpg?oh=3&oe=4");
+    expect(a).toBe(b);
+    expect(a).toMatch(/^[0-9a-f]{12}\.jpg$/);
+  });
+
+  it("still tells other hosts' URLs apart by their query", async () => {
+    const { thumbFileName } = await loadScript();
+    expect(thumbFileName("https://a.ltrbxd.com/p.jpg?v=1")).not.toBe(
+      thumbFileName("https://a.ltrbxd.com/p.jpg?v=2"),
+    );
   });
 });
 

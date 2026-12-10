@@ -21,13 +21,15 @@
 //                              "currently-reading" shelf feeds (free RSS);
 //                              defaults to DEFAULT_GOODREADS_USER_ID below
 //   SUBSTACK_RSS_URL           full substack feed url
-//   ANYAPI_KEY                 anyapi.com key -> recent X posts AND linkedin
-//                              posts (preferred; one key serves both)
+//   ANYAPI_KEY                 anyapi.com key -> recent X posts, linkedin
+//                              posts, AND instagram reels (one key serves all)
 //   X_HANDLE                   X handle for the anyapi lookup, no leading @;
 //                              defaults to DEFAULT_X_HANDLE below
 //   LINKEDIN_PROFILE_URL       full public linkedin profile url;
 //                              defaults to DEFAULT_LINKEDIN_URL below
-//   ANYAPI_ALWAYS=1            fetch the paid X and linkedin lanes even when
+//   INSTAGRAM_HANDLE           instagram handle for the reels lane, no
+//                              leading @; defaults to DEFAULT_INSTAGRAM_HANDLE
+//   ANYAPI_ALWAYS=1            fetch the paid X, linkedin, and instagram lanes even when
 //                              they are not due (they refresh twice a week)
 //   X_BEARER_TOKEN + X_USER_ID X API v2 recent posts (fallback, only used
 //                              when ANYAPI_KEY is absent)
@@ -48,6 +50,8 @@ const FETCH_TIMEOUT_MS = 10_000;
 const ANYAPI_RUN_URL = "https://api.getanyapi.com/v1/run/twitter.user_posts";
 const ANYAPI_LINKEDIN_URL =
   "https://api.getanyapi.com/v1/run/linkedin.profile_posts_full";
+const ANYAPI_INSTAGRAM_REELS_URL =
+  "https://api.getanyapi.com/v1/run/instagram.user_reels";
 const ANYAPI_TIMEOUT_MS = 20_000;
 
 // X's public syndication payload, the only place a post's attached media is
@@ -60,9 +64,9 @@ const X_SYNDICATION_GIVE_UP_AFTER = 3;
 
 const LINKEDIN_POST_LIMIT = 10;
 
-// Both AnyAPI lanes cost money per call — X a flat $0.00075, LinkedIn ~$0.0195
-// for ten posts because it bills per post returned — while letterboxd's RSS is
-// free. Neither social feed changes more than a few times a week, so refetching
+// The AnyAPI lanes cost money per call — X a flat $0.00075, LinkedIn ~$0.0195
+// for ten posts because it bills per post returned, Instagram reels a flat
+// ~$0.00054 — while letterboxd's RSS is free. No social feed changes more than a few times a week, so refetching
 // them on all twelve of the day's cycles would spend ~$7/month re-reading
 // identical data. They refresh twice a week instead and carry their items
 // forward on every other cycle. The cron fires at :17 on even UTC hours
@@ -100,6 +104,9 @@ const DEFAULT_X_HANDLE = "alan_tai1";
 
 // Public profile, same reasoning as the two above.
 const DEFAULT_LINKEDIN_URL = "https://www.linkedin.com/in/alan-tai-nu/";
+
+// Public handle, same reasoning again. INSTAGRAM_HANDLE overrides it.
+const DEFAULT_INSTAGRAM_HANDLE = "its.alantai";
 
 // --- minimal helpers (mirror src/lib/media/normalize.ts) --------------------
 
@@ -563,6 +570,60 @@ function fromAnyApiLinkedIn(json) {
     .filter(isUsable);
 }
 
+// Instagram's trailing hashtag block is for the algorithm, not the reader.
+const TRAILING_HASHTAGS = /(?:\s*#[\p{L}\p{N}_]+)+\s*$/u;
+const UNTITLED_REEL = "Reel";
+
+// The reels tab also lists collaborator reels another account posted; those
+// count only when the fetched account is credited as a coauthor.
+function isOwnReel(record, handle) {
+  if (!handle) return true;
+  const wanted = handle.toLowerCase();
+  if (textOf(record.username)?.toLowerCase() === wanted) return true;
+  return toArray(record.coauthors).some(
+    (coauthor) => textOf(asRecord(coauthor)?.username)?.toLowerCase() === wanted,
+  );
+}
+
+function fromAnyApiInstagramReels(json, handle) {
+  const envelope = asRecord(json);
+  const output = asRecord(envelope?.output) ?? envelope;
+  return toArray(asRecord(output?.data)?.reels)
+    .flatMap((entry) => {
+      const record = asRecord(entry);
+      const id = textOf(record?.id);
+      const shortcode = textOf(record?.shortcode);
+      if (!record || !id || !shortcode || !isOwnReel(record, handle)) return [];
+      const text = postText(
+        (textOf(record.caption) ?? "").replace(TRAILING_HASHTAGS, ""),
+      );
+      const copy = text ? splitPostCopy(text) : { title: UNTITLED_REEL };
+      const poster = asRecord(toArray(record.media)[0]);
+      const image = plateImage(
+        textOf(poster?.url),
+        numOf(poster?.width),
+        numOf(poster?.height),
+        copy.title,
+      );
+      const username = textOf(record.username) ?? handle;
+      return [
+        {
+          id: `instagram:${id}`,
+          source: "instagram",
+          kind: "video",
+          ...copy,
+          url: `https://www.instagram.com/reel/${encodeURIComponent(shortcode)}/`,
+          author: username ? `@${username}` : undefined,
+          publishedAt: epochSecondsToIso(record.createdUtc),
+          image: image
+            ? { ...image, alt: truncate(`Still from the reel “${copy.title}”`, 240) }
+            : undefined,
+        },
+      ];
+    })
+    .filter(isUsable);
+}
+
 // --- fetching ---------------------------------------------------------------
 
 async function fetchWithTimeout(url, options = {}, timeoutMs = FETCH_TIMEOUT_MS) {
@@ -701,6 +762,30 @@ function configuredFeeds(env) {
       },
     });
   }
+  // Reuses ANYAPI_KEY too. One page of the reels tab (about a dozen reels)
+  // is plenty for the wall, so there is no cursor walk.
+  const instagramHandle = env.INSTAGRAM_HANDLE || DEFAULT_INSTAGRAM_HANDLE;
+  if (env.ANYAPI_KEY && instagramHandle) {
+    feeds.push({
+      name: "instagram",
+      due: anyapiDue(env),
+      run: async () => {
+        const response = await fetchWithTimeout(
+          ANYAPI_INSTAGRAM_REELS_URL,
+          {
+            method: "POST",
+            headers: {
+              Authorization: `Bearer ${env.ANYAPI_KEY}`,
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify({ handle: instagramHandle }),
+          },
+          ANYAPI_TIMEOUT_MS,
+        );
+        return fromAnyApiInstagramReels(await response.json(), instagramHandle);
+      },
+    });
+  }
   return feeds;
 }
 
@@ -756,8 +841,25 @@ async function attachXMedia(items) {
 
 const THUMB_EXTENSIONS = new Set([".jpg", ".jpeg", ".png", ".webp", ".gif", ".avif"]);
 
+// Instagram's CDN signs every image URL afresh on each fetch (the `oh`/`oe`
+// query params rotate), so hashing the whole URL would name the same poster
+// differently every run — re-mirroring it and turning an unchanged reel into
+// a "changed" snapshot and a full rebuild. Even the edge host rotates
+// (scontent-ams2-1, scontent-ams4-1, …), so the path alone names the asset.
+const SIGNED_CDN_HOST = /(?:^|\.)(?:cdninstagram\.com|fbcdn\.net)$/i;
+
+function thumbKey(src) {
+  try {
+    const url = new URL(src);
+    if (SIGNED_CDN_HOST.test(url.hostname)) return `meta-cdn:${url.pathname}`;
+  } catch {
+    /* fall through to the full src */
+  }
+  return src;
+}
+
 function thumbFileName(src) {
-  const hash = createHash("sha1").update(src).digest("hex").slice(0, 12);
+  const hash = createHash("sha1").update(thumbKey(src)).digest("hex").slice(0, 12);
   let extension = ".jpg";
   try {
     const match = /\.[a-z0-9]+$/i.exec(new URL(src).pathname);
@@ -1005,11 +1107,13 @@ export {
   anyapiDue,
   assertRssBody,
   carriedUnconfigured,
+  fromAnyApiInstagramReels,
   fromAnyApiLinkedIn,
   fromAnyApiX,
   fromGoodreadsRss,
   fromLetterboxdRss,
   isRssDocument,
   snapshotUnchanged,
+  thumbFileName,
   xMediaFromSyndication,
 };

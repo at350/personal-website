@@ -38,7 +38,7 @@ Non-obvious notes:
 - `npm run refresh-media` pulls the letterboxd film log and both Goodreads
   shelves (read and currently-reading) with no configuration — the account
   and the numeric user id are baked into the script — and needs network
-  access; the substack, X, and LinkedIn lanes stay off until their optional
+  access; the substack, X, LinkedIn, and Instagram-reels lanes stay off until their optional
   secrets are set (see `README.md`).
   The GitHub workflow runs it every two hours, force-publishes a changed
   snapshot as one parentless commit on the `media-snapshot` branch (never to

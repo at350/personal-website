@@ -4,6 +4,7 @@ export const MediaSourceSchema = z.enum([
   "local",
   "x",
   "linkedin",
+  "instagram",
   "letterboxd",
   "goodreads",
   "substack",
