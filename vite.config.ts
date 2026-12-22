@@ -19,6 +19,17 @@ export default defineConfig({
   server: {
     port: Number(process.env.PORT) || 5173,
   },
+  build: {
+    rolldownOptions: {
+      output: {
+        /* What the entry imports is one script and one stylesheet. Left alone
+           the bundler splits off whatever a later chunk also uses: more
+           requests ahead of the first paint, and a stylesheet for each piece,
+           which reorders the cascade. */
+        codeSplitting: { groups: [{ name: "index", tags: ["$initial"] }] },
+      },
+    },
+  },
   resolve: {
     alias: {
       "@": fileURLToPath(new URL("./src", import.meta.url)),

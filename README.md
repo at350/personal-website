@@ -27,11 +27,12 @@ npm run lint
   height anchors the live grab, so a corner peel and mid-edge curl propagate
   differently through the whole page. One warm key light, ambient fill, contact shadow,
   and a generated paper-fiber bump map give the object its material response.
-  Page faces are rendered from the real DOM spreads with `html-to-image` at 2×
-  and cached (`pageTextures.tsx`). A minimal entry gate pre-captures all 20
-  printable faces before the book becomes interactive. At rest the flat spread
-  swaps to a perfectly aligned live DOM overlay, so every page stays a fully
-  interactive website. The overlay pre-renders a turn's destination during the
+  Page faces are drawn from the real DOM spreads at the display's own pixels
+  and cached (`pageTextures.tsx`). The book opens as soon as the faces it
+  opens on are drawn; the rest of the 20 follow while the reader is at rest,
+  nearest first, and a turn that needs one sooner asks for it. At rest the
+  flat spread swaps to a perfectly aligned live DOM overlay, so every page
+  stays a fully interactive website. The overlay pre-renders a turn's destination during the
   flight and only appears once its images are decoded (`overlayReadiness.ts`),
   so landing never flashes unloaded content over the finished texture.
 - **Engine** — `src/magazine/engine.ts`: a pure state machine drives turns;

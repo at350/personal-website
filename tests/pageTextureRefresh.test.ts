@@ -15,7 +15,10 @@ vi.mock("@/book3d/htmlToImageRaster", () => ({
 
 import {
   dropAllTextures,
+  forgetSpreadTextures,
+  getPageCanvas,
   isSpreadTextureFresh,
+  onPageCanvasRetired,
   pageKey,
   refreshSpreadTextures,
   waitForSpreadTextures,
@@ -133,6 +136,28 @@ describe("page texture refresh barrier", () => {
     mocks.rasterizeFace.mockReset().mockResolvedValue(canvas());
     await expect(refreshSpreadTextures(7)).resolves.toBe(true);
     expect(isSpreadTextureFresh(7)).toBe(true);
+  });
+
+  it("starts a spread over once it is forgotten, whatever state it was in", async () => {
+    mountSpread(4);
+    mountSpread(7);
+    await seedSpread(4);
+    await seedSpread(7);
+    mocks.rasterizeFace.mockRejectedValue(new Error("capture failed"));
+    await refreshSpreadTextures(7);
+    expect(isSpreadTextureFresh(7)).toBe(false);
+
+    const kept = getPageCanvas(pageKey(4, "recto"));
+    const retired: HTMLCanvasElement[] = [];
+    const gone = [getPageCanvas(pageKey(7, "verso"))!, getPageCanvas(pageKey(7, "recto"))!];
+    onPageCanvasRetired((raster) => retired.push(raster));
+    forgetSpreadTextures([7]);
+    onPageCanvasRetired(() => {});
+
+    expect(retired).toEqual(gone);
+    expect(getPageCanvas(pageKey(7, "verso"))).toBeNull();
+    expect(isSpreadTextureFresh(7)).toBe(true);
+    expect(getPageCanvas(pageKey(4, "recto"))).toBe(kept);
   });
 
   it("tracks different spreads independently", async () => {

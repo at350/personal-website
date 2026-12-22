@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 
 /** The OS setting can change while the issue is open, so this tracks it rather
     than sampling it once at mount. */
@@ -116,10 +116,31 @@ export function useTouchPrimary(): boolean {
   return isTouchPrimary(hoverNone, pointerCoarse);
 }
 
+/* A screen can have the room for the book and the browser still be unable to
+   show it: no WebGL, or a connection that dropped before the book's code was
+   down. The visit then goes on in the reader. Nothing is stored, so the next
+   one tries again. */
+let bookRefused = false;
+const refusalWatchers = new Set<() => void>();
+const isBookRefused = () => bookRefused;
+
+export function refuseBook() {
+  bookRefused = true;
+  refusalWatchers.forEach((notify) => notify());
+}
+
+function watchRefusal(notify: () => void) {
+  refusalWatchers.add(notify);
+  return () => {
+    refusalWatchers.delete(notify);
+  };
+}
+
 export interface ViewportMode {
   mode: ViewMode;
   setPreference: (mode: ViewMode | null) => void;
-  /** Whether this screen could hold the book if the reader asked for it. */
+  /** Whether the reader could have the book by asking for it: this screen
+      can hold it, and nothing has shown that this browser cannot draw it. */
   canOpenBook: boolean;
 }
 
@@ -130,6 +151,7 @@ export function useViewportMode(): ViewportMode {
   const touchPrimary = useTouchPrimary();
   const [override, setOverride] = useState<ViewMode | null>(storedPreference);
   const [width, setWidth] = useState(viewportWidth);
+  const refused = useSyncExternalStore(watchRefusal, isBookRefused, isBookRefused);
 
   useEffect(() => {
     const onResize = () => setWidth(window.innerWidth);
@@ -142,9 +164,10 @@ export function useViewportMode(): ViewportMode {
     writePreference(mode);
   }, []);
 
+  const mode = resolveViewMode(override, reducedMotion, width, touchPrimary);
   return {
-    mode: resolveViewMode(override, reducedMotion, width, touchPrimary),
+    mode: refused && mode === "book" ? "reader" : mode,
     setPreference,
-    canOpenBook: width >= BOOK_HARD_MIN,
+    canOpenBook: width >= BOOK_HARD_MIN && !refused,
   };
 }

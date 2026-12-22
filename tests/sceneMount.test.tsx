@@ -1,0 +1,153 @@
+/* Mounts the real scene with the real R3F reconciler and only the elements
+   src/book3d/threeCatalogue.ts registers: <Canvas>, the one place R3F registers
+   all of three.js, is not used. An element the catalogue lacks throws here. */
+import { act, type ComponentProps } from "react";
+import { createRoot, type ReconcilerRoot } from "@react-three/fiber";
+import type { Scene } from "three";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { BookScene, type BookMotion } from "@/book3d/BookScene";
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const MISSING = /not part of the THREE namespace/;
+
+const motion = (over: Partial<BookMotion> = {}): BookMotion => ({
+  leaf: null,
+  current: 2,
+  progress: 0,
+  velocity: 0,
+  target: null,
+  dragTarget: 0,
+  dragging: false,
+  grabY: 0,
+  grabOffsetY: 0,
+  turnDirection: 1,
+  released: false,
+  releasedDrag: false,
+  sheetEnergy: 0,
+  settleHold: 0,
+  swapReady: false,
+  shift: 0,
+  turnShift: 0,
+  coverVertices: null,
+  pointerX: 0,
+  pointerY: 0,
+  pointerActive: false,
+  foilPointerX: 0,
+  foilPointerY: 0,
+  turnPointerX: 0,
+  turnPointerY: 0,
+  turnPointerActive: false,
+  foilTilt: 0,
+  poseTarget: 0,
+  pose: 0,
+  turnPose: 0,
+  handoff: 0,
+  onPose: null,
+  onSettled: null,
+  riffleProgress: 0,
+  ...over,
+});
+const lifted = { progress: 0.4, target: 1 };
+const pointer = { u: 0.5, v: 0.5, x: 0, y: 0, inside: true, pressed: true, pointerType: "mouse" };
+const base = {
+  sheet: null,
+  current: 2,
+  riffle: null,
+  pw: 640,
+  ph: 853,
+  onRiffleComplete: () => {},
+  motion: motion(),
+};
+
+/** As much of a renderer as the scene touches before anything is drawn. */
+const renderer = () => ({
+  render: () => {},
+  compile: () => {},
+  setPixelRatio: () => {},
+  getPixelRatio: () => 1,
+  setSize: () => {},
+  getClearAlpha: () => 1,
+  getClearColor: (color: unknown) => color,
+  shadowMap: {},
+  clippingPlanes: [],
+  capabilities: {},
+  info: { render: {} },
+  domElement: document.createElement("canvas"),
+});
+/** A 2d context that takes everything and draws nothing. */
+const context = new Proxy(
+  {},
+  {
+    get: (_, key) =>
+      key === "canvas" ? null : () => ({ data: new Uint8ClampedArray(4) }),
+    set: () => true,
+  },
+);
+
+let root: ReconcilerRoot<HTMLCanvasElement>;
+let errors: ReturnType<typeof vi.spyOn>;
+
+beforeEach(async () => {
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(context as never);
+  errors = vi.spyOn(console, "error").mockImplementation(() => {});
+  vi.stubGlobal("reportError", (error: unknown) => {
+    throw error;
+  });
+  root = createRoot(document.createElement("canvas"));
+  await root.configure({
+    frameloop: "never",
+    size: { width: 1440, height: 900, top: 0, left: 0 },
+    gl: renderer() as never,
+  });
+});
+afterEach(async () => {
+  await act(async () => root.unmount());
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+const typesIn = (scene: Scene) => {
+  const types = new Set<string>();
+  scene.traverse((object) => types.add(object.type));
+  return [...types];
+};
+
+describe("the scene, drawn from the catalogue alone", { timeout: 30_000 }, () => {
+  it.each([
+    ["at rest", {}],
+    ["with a leaf in the air", { sheet: 2, motion: motion({ leaf: 2, ...lifted }) }],
+    [
+      "on the cover, where the foil shows",
+      { sheet: 0, current: 0, motion: motion({ current: 0, leaf: 0, ...lifted }) },
+    ],
+    ["riffling", { riffle: { from: 2, to: 7, direction: 1, visibleSheets: [2, 3, 4, 5, 6] } }],
+    ["burning", { ignite: { active: true, revision: 1, pointer, reducedMotion: false } }],
+    ["drifting", { drift: { active: true, revision: 1, pointer, shift: 0, landing: false } }],
+  ])("mounts and steps %s", async (_name, over) => {
+    const props = { ...base, ...over } as unknown as ComponentProps<typeof BookScene>;
+    let store: ReturnType<typeof root.render> | undefined;
+    await act(async () => {
+      store = root.render(<BookScene {...props} />);
+      await Promise.resolve();
+    });
+    await act(async () => {
+      for (let frame = 1; frame <= 30; frame += 1) store!.getState().advance(frame / 60);
+    });
+    const scene = store!.getState().scene as Scene;
+    expect(scene.children.length).toBeGreaterThan(3);
+    expect(typesIn(scene)).toEqual(
+      expect.arrayContaining(["DirectionalLight", "Group", "Mesh"]),
+    );
+    expect(errors.mock.calls.filter(([message]: unknown[]) => MISSING.test(String(message)))).toEqual([]);
+  });
+
+  it("would notice a missing element", async () => {
+    await expect(
+      act(async () => {
+        root.render(<torusKnotGeometry />);
+        await Promise.resolve();
+      }),
+    ).rejects.toThrow(MISSING);
+  });
+});

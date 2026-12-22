@@ -25,9 +25,10 @@ Non-obvious notes:
 - `npm install` prints an `EBADENGINE` warning because `react-router` requests
   Node `>=22.22.0` while the image ships Node `v22.14.0`. This is only a warning;
   install, lint, test, build, and the dev server all work fine.
-- On first load the book shows a brief entry gate that pre-captures all page
-  textures (via `html-to-image`) before it becomes interactive, so allow ~8-10s
-  before the 3D book responds. Turn pages with the Right/Left Arrow keys
+- The book opens once the faces it opens on are captured, well under a second
+  on a production build; the dev server serves unbundled modules, so allow a
+  few seconds there. The other pages are captured behind it while it rests: a
+  turn that needs one sooner waits for it. Turn pages with the Right/Left Arrow keys
   (Home/End jump to either cover; `?` opens the keys sheet) or by dragging
   horizontally across the book.
 - `npm run bench` (`scripts/bench/`) benchmarks a production build in full

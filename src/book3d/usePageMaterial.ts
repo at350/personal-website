@@ -5,33 +5,35 @@
 
 import { useLayoutEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
-import { getPageTexture, onTexturesChanged } from "./pageTextures";
+import { onTexturesChanged } from "./pageTextures";
+import { getPageTexture } from "./pageTextureStore";
 import { injectPaperActivity } from "./paperMaterial";
-import { withBasePath } from "@/lib/basePath";
 
-export function usePaperBumpTexture() {
-  return useMemo(() => {
-    const texture = new THREE.TextureLoader().load(
-      withBasePath("/images/editorial/paper-fiber.webp"),
-    );
-    texture.wrapS = THREE.RepeatWrapping;
-    texture.wrapT = THREE.RepeatWrapping;
-    texture.repeat.set(5, 7);
-    texture.colorSpace = THREE.NoColorSpace;
-    texture.anisotropy = 4;
-    return texture;
-  }, []);
+/** White paper, for a page whose picture is not there. A material with a
+    picture and one without are two different shaders, and the first turn would
+    stop to compile the one the book at rest had no use for. */
+let blank: THREE.DataTexture | null = null;
+function blankPage(): THREE.Texture {
+  if (!blank) {
+    blank = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
+    blank.colorSpace = THREE.SRGBColorSpace;
+    blank.needsUpdate = true;
+  }
+  return blank;
 }
 
 export function usePageMaterial(
   key: string | null,
   mirror = false,
   paperBump?: THREE.Texture,
+  /** Set here, never afterwards: the back of a page is a shader of its own, and
+      the ones the canvas compiles ahead are those the materials start with. */
   side: THREE.Side = THREE.FrontSide,
 ) {
   const mat = useMemo(() => {
     const m = new THREE.MeshPhysicalMaterial({
       color: 0xffffff,
+      map: blankPage(),
       side,
       roughness: 0.46,
       metalness: 0,
@@ -63,10 +65,13 @@ export function usePageMaterial(
   // the key but swaps the texture object, and the material must follow.
   const applied = useRef<THREE.Texture | null>(null);
   useLayoutEffect(() => {
+    const releaseClone = () => {
+      if (mirror && mat.map !== blankPage()) mat.map?.dispose();
+    };
     const apply = () => {
       const texture = key ? getPageTexture(key) : null;
       if (texture && applied.current !== texture) {
-        if (mirror && mat.map) mat.map.dispose();
+        releaseClone();
         const t = mirror ? texture.clone() : texture;
         if (mirror) {
           t.wrapS = THREE.RepeatWrapping;
@@ -77,8 +82,8 @@ export function usePageMaterial(
         mat.needsUpdate = true;
         applied.current = texture;
       } else if (!texture && applied.current !== null) {
-        if (mirror && mat.map) mat.map.dispose();
-        mat.map = null;
+        releaseClone();
+        mat.map = blankPage();
         mat.needsUpdate = true;
         applied.current = null;
       }
@@ -94,7 +99,7 @@ export function usePageMaterial(
   // and is never disposed here — the cache owns its lifetime.
   useLayoutEffect(
     () => () => {
-      if (mirror && mat.map) mat.map.dispose();
+      if (mirror && mat.map !== blankPage()) mat.map?.dispose();
       mat.dispose();
     },
     [mat, mirror],

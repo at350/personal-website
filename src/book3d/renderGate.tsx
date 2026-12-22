@@ -27,7 +27,7 @@
    The imperative frame logic (springs, physics, handoff reporting) still
    runs every frame; only the redundant draws are skipped. */
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { useFrame, useThree } from "@react-three/fiber";
 
@@ -627,10 +627,19 @@ export class RenderGate {
 /** Owns the canvas draw and renders only when the scene's inputs changed. A
     positive useFrame priority tells R3F to leave rendering to this callback;
     every other frame callback (priority ≤ 0) still runs first, every frame.
-    `always` restores an unconditional draw for continuously animated modes. */
-export function RenderOnChange({ always = false }: { always?: boolean }) {
+    `always` restores an unconditional draw for continuously animated modes.
+    `onFirstDraw` hears, once, that the scene has reached the canvas. */
+export function RenderOnChange({
+  always = false,
+  onFirstDraw,
+}: {
+  always?: boolean;
+  onFirstDraw?: () => void;
+}) {
   const gl = useThree((state) => state.gl);
   const [gate] = useState(() => new RenderGate());
+  const announced = useRef(false);
+  const compiling = useRef(false);
 
   useEffect(() => {
     const canvas = gl.domElement;
@@ -640,7 +649,16 @@ export function RenderOnChange({ always = false }: { always?: boolean }) {
   }, [gate, gl]);
 
   useFrame((state) => {
-    gate.frame(state, always);
+    if (!compiling.current) {
+      compiling.current = true;
+      // Starts every shader at once, so the browser can work on them together.
+      // Drawing starts one, waits for it, and only then comes to the next.
+      state.gl.compile(state.scene, state.camera);
+    }
+    const drew = gate.frame(state, always);
+    if (!drew || announced.current) return;
+    announced.current = true;
+    onFirstDraw?.();
   }, 1);
 
   return null;

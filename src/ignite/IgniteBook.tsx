@@ -3,10 +3,10 @@ import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import { SPREADS } from "@/magazine/folio";
 import {
-  getPageTexture,
   onTexturesChanged,
   pageKey,
 } from "@/book3d/pageTextures";
+import { getPageTexture } from "@/book3d/pageTextureStore";
 import type { IgnitePointerState } from "./types";
 import { IgniteAtmosphere } from "./IgniteAtmosphere";
 import { IgniteDebris } from "./IgniteDebris";

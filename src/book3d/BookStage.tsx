@@ -2,10 +2,8 @@
    At rest you are reading real HTML. The moment paper moves, the mesh takes
    over with the same rasterized pages, real bend, real light. */
 
-import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from "react";
-import { Canvas } from "@react-three/fiber";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from "react";
 import { useReducedMotion } from "@/lib/useReducedMotion";
-import * as THREE from "three";
 import { SPREADS, pageLabel, spreadPages } from "@/magazine/folio";
 import {
   initialEngineState,
@@ -13,22 +11,28 @@ import {
   reduce,
   type EngineEvent,
 } from "@/magazine/engine";
-import { BookScene, type BookMotion } from "./BookScene";
+import type { BookMotion } from "./BookScene";
 import {
   bookPointerFrame,
   bookRestingShift,
   normalizeBookPointer,
   withinBookRegion,
 } from "./bookPose";
+import { ALL_PAGE_KEYS, igniteFaces, spreadFaces, turnFaces } from "./pageFaces";
 import {
   CaptureFarm,
+  allowTextureWarming,
+  deferTextureWarming,
+  forgetSpreadTextures,
   pageRasterLayout,
+  pageTexturesReady,
   getTextureProgress,
   isSpreadTextureFresh,
   prefetchAround,
   refreshSpreadTextures,
-  type TextureProgress,
+  requestPageTextures,
 } from "./pageTextures";
+import { useStageScene } from "./stageScene";
 import { settleOverlay } from "./overlayReadiness";
 import { useLibraryFilter } from "@/components/MediaWall";
 import {
@@ -46,18 +50,20 @@ import { PageFace, hasPageFace } from "@/magazine/PageFace";
 import type { ExperienceMode } from "@/components/ExperienceDock";
 import type { IgnitePointerState } from "@/ignite/types";
 import type { DriftPointerState } from "@/drift/types";
-import { EditorialTerminal } from "@/components/brand/EditorialTerminal";
+import { EntryLoader } from "@/components/EntryLoader";
 import { SHORTCUT_SHEET_ID, ShortcutSheet } from "@/components/ShortcutSheet";
 import "@/styles/book-stage.css";
 import "@/styles/drift.css";
 
-/* The Ignite and Drift cursors ship in this chunk; App renders them from
-   here once the book has loaded (see App.tsx). */
-export { IgniteCursor } from "@/components/IgniteCursor";
-export { DriftCursor } from "@/components/DriftCursor";
-
 const TOTAL = SPREADS.length;
 type ArrowDirection = -1 | 1;
+
+/** What the pages that can change said when the book was last on the page. The
+    reader and the phone view share their notes and chips, and the book's
+    textures outlive it. */
+const printedContent = new Map<number, unknown>();
+/** A recapture that fails this often in a row leaves the last picture on. */
+const REFRESH_ATTEMPTS = 2;
 
 interface HeldArrowKeys {
   left: boolean;
@@ -73,22 +79,24 @@ const PERSISTENT_SPREAD_INDEX: Record<PersistentInteractionSpread, number> = {
 /** Margin (px) beyond the paper where hover still flattens the book and a
     pull still starts a turn. */
 const GRAB_PAD = 48;
+/** Over how long (ms) a hand's speed is measured to tell a flick from a slow
+    pull: about as far as the paper trails behind it. */
+const FLICK_WINDOW = 90;
 
-function EntryLoader({ progress }: { progress: TextureProgress }) {
-  const ratio = progress.total === 0 ? 0 : progress.completed / progress.total;
-  return (
-    <div className="entry-loader" role="status" aria-live="polite">
-      <p className="entry-loader__name">
-        ALAN TAI<EditorialTerminal />
-      </p>
-      <div className="entry-loader__track" aria-hidden>
-        <span style={{ transform: `scaleX(${ratio})` }} />
-      </div>
-      <p className="entry-loader__count mono-label">
-        {String(progress.completed).padStart(2, "0")}/
-        {String(progress.total).padStart(2, "0")}
-      </p>
-    </div>
+/** Where the book lands when a page is let go here at this speed. */
+function landingOfPull(
+  spread: number,
+  edge: "fore" | "back",
+  progress: number,
+  velocity: number,
+): number {
+  const events: EngineEvent[] = [
+    { type: "DRAG_START", edge },
+    { type: "DRAG_MOVE", progress },
+    { type: "DRAG_END", velocity: velocity / 3 },
+  ];
+  return landingSpread(
+    events.reduce((state, event) => reduce(state, event, TOTAL), initialEngineState(spread)),
   );
 }
 
@@ -139,6 +147,8 @@ interface BookStageProps {
   /** Lets in-stage affordances (Escape, the drift Collect button) hand the
       mode back to the dock's owner. */
   onExperienceModeChange?: (mode: ExperienceMode) => void;
+  /** This browser cannot draw the book. */
+  onUnavailable?: () => void;
 }
 
 type DriftStage = "idle" | "flattening" | "adrift" | "landing";
@@ -148,6 +158,7 @@ export function BookStage({
   onSpreadSettled,
   experienceMode = "read",
   onExperienceModeChange,
+  onUnavailable,
 }: BookStageProps) {
   const [state, dispatch] = useReducer(
     (s: ReturnType<typeof initialEngineState>, e: EngineEvent) => reduce(s, e, TOTAL),
@@ -163,11 +174,58 @@ export function BookStage({
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const shortcutSheetRef = useRef<HTMLDialogElement>(null);
   const shortcutToggleRef = useRef<HTMLButtonElement>(null);
-  const [textureProgress, setTextureProgress] = useState(getTextureProgress);
-  const [texturesReady, setTexturesReady] = useState(
-    () => textureProgress.total > 0 && textureProgress.loaded === textureProgress.total,
+  /* The book opens on the pages in front of the reader. Every other page is
+     captured behind them, and a turn or a mode that gets there first waits
+     for the faces it shows (`showable`). */
+  const scene = useStageScene();
+  const librarySpread = useMemo(
+    () => SPREADS.findIndex((def) => def.id === "library"),
+    [],
   );
+  const libraryFilter = useLibraryFilter();
+  const featuresInteraction = usePersistentInteraction("features");
+  const resumeInteraction = usePersistentInteraction("resume");
+  const content = useMemo(
+    () =>
+      new Map<number, unknown>([
+        [librarySpread, libraryFilter],
+        [PERSISTENT_SPREAD_INDEX.features, featuresInteraction.revision],
+        [PERSISTENT_SPREAD_INDEX.resume, resumeInteraction.revision],
+      ]),
+    [featuresInteraction.revision, libraryFilter, librarySpread, resumeInteraction.revision],
+  );
+  const [openingFaces] = useState(() => {
+    // Back on the page: only what is no longer true is captured again.
+    forgetSpreadTextures(
+      Array.from(content.keys()).filter(
+        (spread) =>
+          !isSpreadTextureFresh(spread) ||
+          (printedContent.has(spread) &&
+            printedContent.get(spread) !== content.get(spread)),
+      ),
+    );
+    return spreadFaces(targetSpread);
+  });
+  useEffect(() => {
+    content.forEach((said, spread) => printedContent.set(spread, said));
+  }, [content]);
+  const [textureProgress, setTextureProgress] = useState(() =>
+    getTextureProgress(openingFaces),
+  );
+  const [texturesReady, setTexturesReady] = useState(() =>
+    pageTexturesReady(openingFaces),
+  );
+  /** The canvas has the book on it, so the loader can make way. A reader who
+      comes back with the pages and the scene at hand is not shown it again. */
+  const [bookDrawn, setBookDrawn] = useState(texturesReady && scene !== null);
   const [textureRefreshPending, setTextureRefreshPending] = useState(false);
+  /* A capture can land before React has drawn the stage as waiting for it, and
+     then `busy` never visibly changes. This always does, so whatever was held
+     back for the capture gets its second try. */
+  const [refreshesLanded, noteRefreshLanded] = useReducer(
+    (landed: number) => landed + 1,
+    0,
+  );
   const igniteActive = experienceMode === "ignite";
   const prefersReducedMotion = Boolean(useReducedMotion());
   const [igniteReady, setIgniteReady] = useState(false);
@@ -229,6 +287,7 @@ export function BookStage({
         textureRefreshesPending.current - 1,
       );
       setTextureRefreshPending(textureRefreshesPending.current > 0);
+      noteRefreshLanded();
     });
   }, []);
 
@@ -238,27 +297,61 @@ export function BookStage({
      the stage from a drifted wall, the wall is held and the spread
      recaptured at the held offset — or the page tilts or turns with every
      column snapped back to where it began. */
-  const librarySpread = useMemo(
-    () => SPREADS.findIndex((def) => def.id === "library"),
-    [],
-  );
   useLayoutEffect(() => {
     resetMosaicDrift(true);
     return () => resetMosaicDrift(false);
   }, []);
-  /** A spread whose textures show exactly what its live page shows. */
+  const failedRefreshes = useRef(new Map<number, number>());
+  const refreshSpread = useCallback(
+    (spread: number) => {
+      const failures = failedRefreshes.current;
+      trackTextureRefresh(
+        refreshSpreadTextures(spread).then((fresh) => {
+          if (fresh) failures.delete(spread);
+          else failures.set(spread, (failures.get(spread) ?? 0) + 1);
+          return fresh;
+        }),
+      );
+    },
+    [trackTextureRefresh],
+  );
+  /** A spread whose textures show exactly what its live page shows, or as near
+      to it as they are going to get. */
   const spreadReady = useCallback(
     (spread: number) =>
-      isSpreadTextureFresh(spread) &&
+      (isSpreadTextureFresh(spread) ||
+        (failedRefreshes.current.get(spread) ?? 0) >= REFRESH_ATTEMPTS) &&
       !(spread === librarySpread && mosaicDriftAdvanced()),
     [librarySpread],
   );
-  const holdLibraryDrift = useCallback(() => {
-    if (librarySpread < 0 || !mosaicDriftAdvanced()) return;
-    holdMosaicDrift();
-    trackTextureRefresh(refreshSpreadTextures(librarySpread));
-  }, [librarySpread, trackTextureRefresh]);
-  /** A drag that began on a drifted wall, waiting for its recapture. */
+  /** Recaptures a spread its textures have fallen behind: a drifted wall is
+      held first, and a recapture that failed is tried again. While anything is
+      on its way this waits; callers try again when it lands. */
+  const catchUp = useCallback(
+    (spread: number) => {
+      if (textureRefreshesPending.current > 0 || spreadReady(spread)) return;
+      if (spread === librarySpread) holdMosaicDrift();
+      refreshSpread(spread);
+    },
+    [librarySpread, refreshSpread, spreadReady],
+  );
+  /** Whether the canvas can take over from this spread and show these faces
+      as they stand, in their own light. If not, whatever is missing is on its
+      way when this returns, and callers try again once `busy` clears. */
+  const showable = useCallback(
+    (spread: number, faces: readonly string[]) => {
+      const fresh = spreadReady(spread);
+      const captured = pageTexturesReady(faces);
+      const lit = scene?.lightTablesReady() ?? false;
+      if (!fresh) catchUp(spread);
+      if (!captured) trackTextureRefresh(requestPageTextures(faces));
+      if (scene && !lit) trackTextureRefresh(scene.loadLightTables().then(() => true));
+      return fresh && captured && lit;
+    },
+    [catchUp, scene, spreadReady, trackTextureRefresh],
+  );
+  /** A drag that began before its paper could be shown: on a drifted wall
+      waiting for its recapture, or towards a page not captured yet. */
   const pendingDrag = useRef<{
     edge: "fore" | "back";
     x: number;
@@ -436,11 +529,8 @@ export function BookStage({
     }
   }, []);
 
-  const busy =
-    state.sheet !== null ||
-    state.dragging ||
-    state.riffle !== null ||
-    textureRefreshPending;
+  const airborne = state.sheet !== null || state.dragging || state.riffle !== null;
+  const busy = airborne || textureRefreshPending;
   const currentSpread = state.current;
   const launchingTurn = useRef(false);
   useEffect(() => {
@@ -449,12 +539,8 @@ export function BookStage({
   const launchTurn = useCallback(
     (to: number) => {
       if (modeLocked) return false;
-      if (launchingTurn.current) return false;
-      if (!spreadReady(currentSpread)) {
-        // Callers retry once `busy` clears with the recapture.
-        holdLibraryDrift();
-        return false;
-      }
+      if (launchingTurn.current || motion.dragging) return false;
+      if (!showable(currentSpread, turnFaces(currentSpread, to))) return false;
       launchingTurn.current = true;
       motion.turnPose = motion.pose;
       motion.poseTarget = motion.turnPose;
@@ -466,15 +552,10 @@ export function BookStage({
       dispatch({ type: "TURN", to });
       return true;
     },
-    [currentSpread, holdLibraryDrift, modeLocked, motion, spreadReady],
+    [currentSpread, modeLocked, motion, showable],
   );
-  const onTextureProgress = useCallback((progress: TextureProgress) => {
-    setTextureProgress(progress);
-  }, []);
-  const onTexturesReady = useCallback((progress: TextureProgress) => {
-    setTextureProgress(progress);
-    setTexturesReady(progress.loaded === progress.total);
-  }, []);
+  const onTexturesReady = useCallback(() => setTexturesReady(true), []);
+  const onBookDrawn = useCallback(() => setBookDrawn(true), []);
 
   // Mirror reducer state into the mutable motion channel.
   useEffect(() => {
@@ -714,23 +795,27 @@ export function BookStage({
     };
   }, [driftPointer, driftStage, updateDriftPointer]);
 
-  // Texture prefetch around the action.
+  // The pages nobody has turned to yet are captured nearest first, and only
+  // while the book rests: paper in motion gets the main thread to itself.
   useEffect(() => {
     prefetchAround(state.current);
   }, [state]);
+  const resting = bookDrawn && !busy && !modeLocked;
+  useEffect(() => {
+    allowTextureWarming(resting);
+    return () => allowTextureWarming(false);
+  }, [resting]);
 
   // The library chips change the wall's DOM at rest; the captured textures a
   // future flip will fly must follow, or the turn shows the stale filter.
-  const libraryFilter = useLibraryFilter();
-  const featuresInteraction = usePersistentInteraction("features");
-  const resumeInteraction = usePersistentInteraction("resume");
   const seenFilter = useRef(libraryFilter);
   useEffect(() => {
     if (seenFilter.current === libraryFilter) return;
     seenFilter.current = libraryFilter;
     if (librarySpread < 0) return;
-    trackTextureRefresh(refreshSpreadTextures(librarySpread));
-  }, [libraryFilter, librarySpread, trackTextureRefresh]);
+    failedRefreshes.current.delete(librarySpread);
+    refreshSpread(librarySpread);
+  }, [libraryFilter, librarySpread, refreshSpread]);
 
   const interactionRevisions = useMemo(
     () => ({
@@ -751,9 +836,10 @@ export function BookStage({
       };
       const spreadIndex = PERSISTENT_SPREAD_INDEX[spread];
       if (spreadIndex < 0) continue;
-      trackTextureRefresh(refreshSpreadTextures(spreadIndex));
+      failedRefreshes.current.delete(spreadIndex);
+      refreshSpread(spreadIndex);
     }
-  }, [interactionRevisions, trackTextureRefresh]);
+  }, [interactionRevisions, refreshSpread]);
 
   // Absolute navigation may arrive while paper is moving. Keep only its latest
   // destination; completed previous/next activations use their own ordered
@@ -761,11 +847,25 @@ export function BookStage({
   const prevTarget = useRef(targetSpread);
   const reportedSpread = useRef<number | null>(null);
   const pendingTarget = useRef<number | null>(null);
+  /** A new destination for a busy book. Paper in the air lands first; a turn
+      or a pull still waiting for its pages is called off. */
+  const goWhenFree = useCallback(
+    (to: number) => {
+      pendingTarget.current = to;
+      pendingDrag.current?.cancel();
+      if (airborne) return;
+      tapQueue.current.shift();
+      void requestPageTextures([]);
+    },
+    [airborne],
+  );
   useEffect(() => {
     if (!modeLocked) return;
     pendingTarget.current = null;
     tapQueue.current = [];
     heldArrowKeys.current = { left: false, right: false, active: null };
+    // Called off, the mode no longer wants its pages: the book is free at once.
+    return () => void requestPageTextures([]);
   }, [modeLocked]);
   useEffect(() => {
     if (prevTarget.current === targetSpread) return;
@@ -784,12 +884,12 @@ export function BookStage({
     }
     reportedSpread.current = null;
     if (busy) {
-      pendingTarget.current = to;
+      goWhenFree(to);
       return;
     }
     pendingTarget.current = null;
     if (to !== currentSpread && !launchTurn(to)) pendingTarget.current = to;
-  }, [busy, currentSpread, modeLocked, launchTurn, targetSpread]);
+  }, [busy, currentSpread, goWhenFree, modeLocked, launchTurn, targetSpread]);
 
   useEffect(() => {
     if (modeLocked) return;
@@ -797,8 +897,13 @@ export function BookStage({
     const to = pendingTarget.current;
     if (to === currentSpread) pendingTarget.current = null;
     else if (launchTurn(to)) pendingTarget.current = null;
-  }, [busy, currentSpread, modeLocked, launchTurn]);
+  }, [busy, currentSpread, modeLocked, launchTurn, refreshesLanded]);
 
+  /** How far a hand has moved the paper: 1 is a whole turn forwards. */
+  const pull = useCallback(
+    (from: number, to: number) => (from - to) / (pw * 2 * 0.82),
+    [pw],
+  );
   // One drag engine for edge zones (instant) and the page surface (threshold).
   const beginDrag = useCallback(
     (
@@ -808,7 +913,7 @@ export function BookStage({
       pointerId: number,
     ) => {
       if (modeLocked) return;
-      if (busy) return;
+      if (busy || launchingTurn.current) return;
       if (motion.dragging) return;
       if (motion.leaf !== null && motion.target !== null) return;
       dispatch({ type: "DRAG_START", edge });
@@ -844,10 +949,11 @@ export function BookStage({
         1,
         Math.max(-1, (paperCenterY - startY) / (ph / 2)),
       );
-      const width = pw * 2;
       const move = (ev: PointerEvent) => {
-        const delta = (startX - ev.clientX) / (width * 0.82);
-        motion.dragTarget = Math.min(1, Math.max(0, startProgress + delta));
+        motion.dragTarget = Math.min(
+          1,
+          Math.max(0, startProgress + pull(startX, ev.clientX)),
+        );
         motion.grabOffsetY = Math.min(
           ph * 0.2,
           Math.max(-ph * 0.2, startY - ev.clientY),
@@ -873,44 +979,81 @@ export function BookStage({
       window.addEventListener("pointerup", up);
       window.addEventListener("pointercancel", up);
     },
-    [busy, modeLocked, motion, ph, pw],
+    [busy, modeLocked, motion, ph, pull],
   );
 
-  /* Paper can only lift once the spread's textures match its live page. On a
-     drifted library the press holds the wall and recaptures first; the drag
-     then begins from where it was pressed, provided the pointer is still
-     down. */
+  /** The faces a pull from this edge lifts into view. */
+  const dragFaces = useCallback(
+    (edge: "fore" | "back") =>
+      turnFaces(currentSpread, currentSpread + (edge === "fore" ? 1 : -1)),
+    [currentSpread],
+  );
+  /* Paper can only lift once the spread's textures match its live page, and
+     once the page behind it has been captured. On a drifted library the press
+     holds the wall and recaptures first; either way the drag then begins from
+     where it was pressed. A hand that let go by then still gets its turn, if
+     that is where the same pull would have left the paper. */
   const startDrag = useCallback(
     (edge: "fore" | "back", x: number, y: number, pointerId: number) => {
-      if (spreadReady(currentSpread)) {
+      if (showable(currentSpread, dragFaces(edge))) {
         beginDrag(edge, x, y, pointerId);
         return;
       }
-      if (currentSpread !== librarySpread || !mosaicDriftAdvanced()) return;
+      if (textureRefreshesPending.current === 0) return;
       pendingDrag.current?.cancel();
+      // Where the hand has been since one flick window ago, oldest first.
+      const trail = [{ x, at: performance.now() }];
+      const follow = (ev: PointerEvent) => {
+        if (ev.pointerId !== pointerId) return;
+        const at = performance.now();
+        trail.push({ x: ev.clientX, at });
+        while (trail.length > 1 && trail[1]!.at <= at - FLICK_WINDOW) trail.shift();
+      };
       const release = (ev: PointerEvent) => {
-        if (ev.pointerId === pointerId) cancel();
+        if (ev.pointerId !== pointerId) return;
+        follow(ev);
+        cancel();
+        const landing = landingOfPull(
+          currentSpread,
+          edge,
+          (edge === "fore" ? 0 : 1) + pull(x, ev.clientX),
+          (pull(trail[0]!.x, ev.clientX) * 1000) / FLICK_WINDOW,
+        );
+        if (landing === currentSpread) return;
+        tapQueue.current.push(edge === "fore" ? 1 : -1);
+        wakeTapDrain();
       };
       const cancel = () => {
+        window.removeEventListener("pointermove", follow);
         window.removeEventListener("pointerup", release);
-        window.removeEventListener("pointercancel", release);
+        window.removeEventListener("pointercancel", cancel);
         if (pendingDrag.current?.pointerId === pointerId) pendingDrag.current = null;
       };
+      window.addEventListener("pointermove", follow);
       window.addEventListener("pointerup", release);
-      window.addEventListener("pointercancel", release);
+      window.addEventListener("pointercancel", cancel);
       pendingDrag.current = { edge, x, y, pointerId, cancel };
-      holdLibraryDrift();
     },
-    [beginDrag, currentSpread, holdLibraryDrift, librarySpread, spreadReady],
+    [beginDrag, currentSpread, dragFaces, pull, showable],
   );
   useEffect(() => {
     const drag = pendingDrag.current;
     if (!drag || busy || textureRefreshesPending.current > 0) return;
     drag.cancel();
-    if (!modeLocked && spreadReady(currentSpread)) {
+    // Asked to go somewhere since, the book does that instead.
+    if (pendingTarget.current !== null || tapQueue.current.length > 0) return;
+    if (!modeLocked && showable(currentSpread, dragFaces(drag.edge))) {
       beginDrag(drag.edge, drag.x, drag.y, drag.pointerId);
     }
-  }, [beginDrag, busy, currentSpread, modeLocked, spreadReady]);
+  }, [
+    beginDrag,
+    busy,
+    currentSpread,
+    dragFaces,
+    modeLocked,
+    refreshesLanded,
+    showable,
+  ]);
 
   const onEdgeDown = useCallback(
     (edge: "fore" | "back") => (e: React.PointerEvent) => {
@@ -935,6 +1078,8 @@ export function BookStage({
       if (busy) return;
       if (e.button !== 0) return;
       if (motion.leaf !== null || motion.dragging) return;
+      // An edge has this press already, and is waiting for its page.
+      if (pendingDrag.current?.pointerId === e.pointerId) return;
       if (
         (e.target as HTMLElement | null)?.closest(
           ".bstage__nav, button, a, input, select, textarea, .letter__plate",
@@ -1013,13 +1158,13 @@ export function BookStage({
     // The pointer has left a drifted library: stay flat, live, until the
     // texture the tilt will show has caught up with the wall.
     if (!spreadReady(currentSpread)) {
-      holdLibraryDrift();
+      catchUp(currentSpread);
       return 1;
     }
     return 0;
   }, [
+    catchUp,
     currentSpread,
-    holdLibraryDrift,
     modeLocked,
     motion,
     spreadReady,
@@ -1032,13 +1177,18 @@ export function BookStage({
   useEffect(() => {
     if (textureRefreshPending) return;
     motion.poseTarget = desiredPose();
-  }, [desiredPose, motion, textureRefreshPending]);
+  }, [desiredPose, motion, refreshesLanded, textureRefreshPending]);
 
   // Ignite and drift both hand the page to the canvas; their ready latches
-  // wait on `spreadReady`, so a drifted wall is held and recaptured first.
+  // wait on the same things, so a drifted wall is held and recaptured first,
+  // and any page the mode will show that has not been captured yet is.
+  const modeFaces = useMemo(
+    () => (driftLocked ? ALL_PAGE_KEYS : igniteFaces(currentSpread)),
+    [currentSpread, driftLocked],
+  );
   useEffect(() => {
-    if (modeLocked) holdLibraryDrift();
-  }, [holdLibraryDrift, modeLocked]);
+    if (modeLocked && !busy) showable(currentSpread, modeFaces);
+  }, [busy, currentSpread, modeFaces, modeLocked, refreshesLanded, showable]);
 
   const onPointerMove = useCallback(
     (e: React.PointerEvent) => {
@@ -1068,6 +1218,8 @@ export function BookStage({
           halfHeight: frame.halfHeight + GRAB_PAD,
         });
         motion.poseTarget = desiredPose();
+        // Lying flat, the book holds still behind its live page.
+        if (motion.handoff < 0.98 || motion.poseTarget < 1) deferTextureWarming();
       }
     },
     [desiredPose, motion, pointerFrame, state.riffle],
@@ -1076,6 +1228,8 @@ export function BookStage({
   // The scene reports exact transform alignment every frame. The DOM only
   // replaces the canvas once rotation, scale, and center are all subpixel.
   useEffect(() => {
+    const showableMode = () =>
+      pageTexturesReady(modeFaces) && Boolean(scene?.lightTablesReady());
     motion.onPose = (_pose: number, handoff: number) => {
       const el = overlayRef.current;
       if (!el) return;
@@ -1084,6 +1238,7 @@ export function BookStage({
           !igniteReadyRef.current &&
           !busy &&
           spreadReady(currentSpread) &&
+          showableMode() &&
           handoff > 0.985
         ) {
           igniteReadyRef.current = true;
@@ -1106,6 +1261,7 @@ export function BookStage({
         !driftAdvanceRef.current &&
         !busy &&
         spreadReady(currentSpread) &&
+        showableMode() &&
         handoff > 0.985
       ) {
         driftAdvanceRef.current = true;
@@ -1160,7 +1316,9 @@ export function BookStage({
     driftRequested,
     igniteActive,
     librarySpread,
+    modeFaces,
     motion,
+    scene,
     spreadReady,
     touchOnly,
   ]);
@@ -1171,7 +1329,7 @@ export function BookStage({
       if (modeLocked) return;
       if (!texturesReady) return;
       const clamped = Math.min(Math.max(to, 0), TOTAL - 1);
-      if (busy) pendingTarget.current = clamped;
+      if (busy) goWhenFree(clamped);
       else {
         pendingTarget.current = null;
         if (clamped !== currentSpread && !launchTurn(clamped)) {
@@ -1179,7 +1337,7 @@ export function BookStage({
         }
       }
     },
-    [busy, currentSpread, modeLocked, launchTurn, texturesReady],
+    [busy, currentSpread, goWhenFree, modeLocked, launchTurn, texturesReady],
   );
 
   // Held arrows advance one page at a time. Button activations use the finite
@@ -1402,7 +1560,7 @@ export function BookStage({
       if (launchTurn(to)) tapQueue.current.shift();
       return;
     }
-  }, [busy, currentSpread, modeLocked, launchTurn, tapRevision]);
+  }, [busy, currentSpread, modeLocked, launchTurn, refreshesLanded, tapRevision]);
 
   // A held arrow advances once at each resting boundary. Deliberate absolute
   // navigation and finite button taps win first, and the synchronous launch
@@ -1420,7 +1578,7 @@ export function BookStage({
       return;
     }
     goAdjacent(direction);
-  }, [busy, goAdjacent, heldDirection, modeLocked, tapRevision]);
+  }, [busy, goAdjacent, heldDirection, modeLocked, refreshesLanded, tapRevision]);
 
   useEffect(() => {
     if (
@@ -1499,18 +1657,10 @@ export function BookStage({
       onPointerMove={onPointerMove}
       aria-busy={!texturesReady || busy}
     >
-      {texturesReady ? (
-        <Canvas
-          className="bstage__canvas"
-          shadows
-          gl={{ antialias: true, alpha: true }}
-          onCreated={({ gl }) => {
-            gl.shadowMap.type = THREE.PCFShadowMap;
-          }}
-          dpr={[1, 2]}
-        >
-          <Suspense fallback={null}>
-            <BookScene
+      {scene ? (
+        <scene.StageCanvas drawn={bookDrawn} onUnavailable={onUnavailable}>
+          {texturesReady ? (
+            <scene.BookScene
               motion={motion}
               sheet={state.sheet}
               current={state.current}
@@ -1518,6 +1668,7 @@ export function BookStage({
               pw={pw}
               ph={ph}
               onRiffleComplete={onRiffleComplete}
+              onFirstDraw={onBookDrawn}
               ignite={
                 igniteActive && igniteReady
                   ? {
@@ -1545,8 +1696,8 @@ export function BookStage({
                   : undefined
               }
             />
-          </Suspense>
-        </Canvas>
+          ) : null}
+        </scene.StageCanvas>
       ) : null}
 
       {driftLocked ? (
@@ -1718,11 +1869,12 @@ export function BookStage({
         {`${pageLabel(state.current)} · ${SPREADS[state.current]?.label ?? ""}`}
       </div>
 
-      {!texturesReady ? <EntryLoader progress={textureProgress} /> : null}
+      {!bookDrawn ? <EntryLoader {...textureProgress} /> : null}
 
       <CaptureFarm
         displayWidth={pw}
-        onProgress={onTextureProgress}
+        opening={openingFaces}
+        onProgress={setTextureProgress}
         onReady={onTexturesReady}
       />
     </div>

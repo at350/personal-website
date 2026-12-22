@@ -1,15 +1,26 @@
 /* Live DOM pages → crisp WebGL textures.
-   A hidden "farm" renders every page face at a fixed size, faceRaster.ts draws
+   A hidden "farm" renders page faces at a fixed size, faceRaster.ts draws
    each to a canvas at the display's own pixels, and the store hands three.js
    textures to the book. The visible spread is always real DOM — textures only
-   ever show while paper is moving. */
+   ever show while paper is moving.
 
-import { useEffect } from "react";
-import * as THREE from "three";
-import { FACES, SPREADS } from "@/magazine/folio";
+   The book opens as soon as the faces it opens on are captured. The others
+   follow while the reader is at rest, nearest first; a turn or a mode that
+   needs one sooner asks for it (pageFaces.ts knows which). */
+
+import { useEffect, useLayoutEffect, useSyncExternalStore } from "react";
+import { FACES, type PageSide } from "@/magazine/folio";
 import { ISSUE } from "@/magazine/issue-map";
 import { PageFace, hasPageFace } from "@/magazine/PageFace";
 import { isOffPage, rasterizeFace, type FaceRasterOptions } from "./faceRaster";
+import {
+  ALL_PAGE_KEYS,
+  facesByDistance,
+  pageKey,
+  spreadFaces,
+} from "./pageFaces";
+
+export { ALL_PAGE_KEYS, pageKey };
 
 export const CAPTURE_W = 640;
 export const CAPTURE_H = (CAPTURE_W * 4) / 3;
@@ -47,31 +58,40 @@ export function capturePixelRatio(
   return Math.min(3, Math.max(0.5, ratio));
 }
 
-const cache = new Map<string, THREE.CanvasTexture>();
-const inFlight = new Map<string, Promise<boolean>>();
+/* Rasters only: three.js arrives with the scene chunk while the first of these
+   are being drawn, and pageTextureStore.ts wraps them for the GPU over there. */
+const cache = new Map<string, HTMLCanvasElement>();
+let releaseTexture: (canvas: HTMLCanvasElement) => void = () => {};
+/** Faces that have not come out whole, and how often each has been tried: a
+    line that drops for a moment takes fonts and pictures with it, or the whole
+    page. The background draws them again (`facesToWarm`). */
+const unfinished = new Map<string, number>();
+/** What became of a capture: a picture in the store, none worth keeping, or a
+    book that left the page before there was one. */
+type Outcome = "kept" | "failed" | "gone";
+const inFlight = new Map<string, Promise<Outcome>>();
 const spreadRefreshes = new Map<number, Promise<boolean>>();
 const requestedSpreadRevisions = new Map<number, number>();
 const capturedSpreadRevisions = new Map<number, number>();
 let textureEpoch = 0;
 const listeners = new Set<() => void>();
-const progressListeners = new Set<(progress: TextureProgress) => void>();
-let preloadPromise: Promise<TextureProgress> | null = null;
-let completedCaptures = 0;
 
 const IMAGE_PLACEHOLDER =
   "data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=";
 
 export interface TextureProgress {
-  completed: number;
   loaded: number;
   total: number;
 }
 
-export const pageKey = (spread: number, face: "verso" | "recto") =>
-  `${spread}:${face}`;
-
-export function getPageTexture(key: string): THREE.CanvasTexture | null {
+export function getPageCanvas(key: string): HTMLCanvasElement | null {
   return cache.get(key) ?? null;
+}
+
+/** The GPU side registers here to free a page's texture once its raster has
+    been replaced or dropped. */
+export function onPageCanvasRetired(fn: (canvas: HTMLCanvasElement) => void) {
+  releaseTexture = fn;
 }
 
 export function onTexturesChanged(fn: () => void): () => void {
@@ -79,22 +99,70 @@ export function onTexturesChanged(fn: () => void): () => void {
   return () => listeners.delete(fn);
 }
 
-/* The readable-face sequence lives in folio.ts so the book, the capture farm,
-   and the single-page reader all rasterize and turn the same twenty faces. */
-export const ALL_PAGE_KEYS = FACES.map((face) => pageKey(face.spread, face.side));
+/** Whether every one of these faces can be shown. */
+export function pageTexturesReady(keys: readonly string[]): boolean {
+  return keys.every((key) => cache.has(key));
+}
 
-export function getTextureProgress(): TextureProgress {
+export function getTextureProgress(
+  keys: readonly string[] = ALL_PAGE_KEYS,
+): TextureProgress {
   return {
-    completed: completedCaptures,
-    loaded: ALL_PAGE_KEYS.filter((key) => cache.has(key)).length,
-    total: ALL_PAGE_KEYS.length,
+    loaded: keys.filter((key) => cache.has(key)).length,
+    total: keys.length,
   };
 }
 
-function emitProgress() {
-  const progress = getTextureProgress();
-  progressListeners.forEach((fn) => fn(progress));
+/* ————— The farm's roster —————
+   A face joins the farm the first time it is captured and stays, so a later
+   recapture reads a page that kept up with the live one. */
+
+let farmsStanding = 0;
+let roster: readonly string[] = [];
+/** The faces the farm has actually put in the document. */
+let seated: ReadonlySet<string> = new Set();
+const rosterListeners = new Set<() => void>();
+const awaitingSeat = new Set<() => void>();
+
+const readRoster = () => roster;
+
+function onRosterChange(listener: () => void): () => void {
+  rosterListeners.add(listener);
+  return () => rosterListeners.delete(listener);
 }
+
+function joinFarm(keys: readonly string[]) {
+  const joined = ALL_PAGE_KEYS.filter(
+    (key) => roster.includes(key) || keys.includes(key),
+  );
+  if (joined.length === roster.length) return;
+  roster = joined;
+  rosterListeners.forEach((notify) => notify());
+}
+
+/** The farm committed these faces, or was taken down with none. */
+function seatFaces(keys: readonly string[]) {
+  seated = new Set(keys);
+  const waiting = Array.from(awaitingSeat);
+  awaitingSeat.clear();
+  waiting.forEach((wake) => wake());
+}
+
+/** The farm's copy of a face, mounted on first use. Null when there is no
+    farm to mount it: the book has left the page. */
+async function farmFace(key: string): Promise<HTMLElement | null> {
+  for (;;) {
+    const face = document.querySelector<HTMLElement>(
+      `[data-capture-key="${CSS.escape(key)}"]`,
+    );
+    if (face || farmsStanding === 0 || seated.has(key)) return face;
+    const seat = new Promise<void>((resolve) => awaitingSeat.add(resolve));
+    joinFarm([key]);
+    await seat;
+  }
+}
+
+/* ————— Capture ————— */
 
 /** The farm lives far off-screen, where `loading="lazy"` sources never start
     loading — captured pages would keep their skeleton state forever. Promote
@@ -181,7 +249,14 @@ async function settleFace(face: HTMLElement, key: string): Promise<void> {
   await nextPaint();
 }
 
-async function rasterize(face: HTMLElement): Promise<HTMLCanvasElement> {
+interface Drawing {
+  canvas: HTMLCanvasElement;
+  /** What is wrong with it: a font or a picture is missing, or there is
+      nothing on it at all. */
+  flaw: "gaps" | "blank" | null;
+}
+
+async function rasterize(face: HTMLElement): Promise<Drawing> {
   const options: FaceRasterOptions = {
     pixelRatio: capturePixelRatio(),
     width: CAPTURE_W,
@@ -190,8 +265,14 @@ async function rasterize(face: HTMLElement): Promise<HTMLCanvasElement> {
     imagePlaceholder: IMAGE_PLACEHOLDER,
   };
   try {
-    const canvas = await rasterizeFace(face, options);
-    if (!canvasLooksBlank(canvas)) return canvas;
+    let missing = 0;
+    const canvas = await rasterizeFace(face, {
+      ...options,
+      onMissing: () => {
+        missing += 1;
+      },
+    });
+    if (!canvasLooksBlank(canvas)) return { canvas, flaw: missing > 0 ? "gaps" : null };
   } catch (error) {
     if (import.meta.env.DEV && !import.meta.env.TEST) {
       console.warn("The page rasterizer failed; trying html-to-image.", error);
@@ -202,65 +283,91 @@ async function rasterize(face: HTMLElement): Promise<HTMLCanvasElement> {
   await document.fonts.ready;
   await nextPaint();
   await settleImages(face);
-  const canvas = await rasterizeWithHtmlToImage(face, options);
-  if (!canvasLooksBlank(canvas)) return canvas;
-  await nextPaint();
-  return rasterizeWithHtmlToImage(face, options);
+  let canvas = await rasterizeWithHtmlToImage(face, options);
+  if (canvasLooksBlank(canvas)) {
+    await nextPaint();
+    canvas = await rasterizeWithHtmlToImage(face, options);
+  }
+  return { canvas, flaw: canvasLooksBlank(canvas) ? "blank" : null };
 }
 
-function capture(key: string, refresh = false): Promise<boolean> {
-  if (!refresh && cache.has(key)) return Promise.resolve(true);
+function blankPaper(): HTMLCanvasElement {
+  const ratio = capturePixelRatio();
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(CAPTURE_W * ratio);
+  canvas.height = Math.round(CAPTURE_H * ratio);
+  const context = canvas.getContext("2d");
+  if (context) {
+    context.fillStyle = "#ffffff";
+    context.fillRect(0, 0, canvas.width, canvas.height);
+  }
+  return canvas;
+}
+
+/** Longer than faceRaster.ts gives anything it waits for. The fallback it
+    hands over to has no limits of its own. */
+const DRAW_DEADLINE = 30_000;
+
+function inTime<T>(drawing: Promise<T>): Promise<T> {
+  return new Promise((resolve, reject) => {
+    let timer: number;
+    const arm = () => {
+      timer = window.setTimeout(() => {
+        // A tab nobody sees gets no frames, and the fallback waits for some.
+        if (document.hidden) arm();
+        else reject(new Error("The page took too long to draw."));
+      }, DRAW_DEADLINE);
+    };
+    arm();
+    void drawing.then(resolve, reject).finally(() => window.clearTimeout(timer));
+  });
+}
+
+/** The face drawn, or null when it could not be. */
+async function drawFace(face: HTMLElement, key: string): Promise<Drawing | null> {
+  try {
+    await settleFace(face, key);
+    return await inTime(rasterize(face));
+  } catch {
+    if (import.meta.env.DEV && !import.meta.env.TEST) {
+      console.warn(`Page texture capture failed: ${key}`);
+    }
+    return null;
+  }
+}
+
+/** Puts a picture on the mesh, and frees the one it replaces. */
+function keep(key: string, canvas: HTMLCanvasElement) {
+  const replaced = cache.get(key);
+  cache.set(key, canvas);
+  listeners.forEach((fn) => fn());
+  if (replaced) releaseTexture(replaced);
+}
+
+/** Draws a face afresh, whether or not the store has it. */
+function capture(key: string): Promise<Outcome> {
   const existing = inFlight.get(key);
   if (existing) return existing;
 
   const epoch = textureEpoch;
-  const task = (async () => {
-    const el = document.querySelector<HTMLElement>(
-      `[data-capture-key="${CSS.escape(key)}"]`,
-    );
-    if (!el) return false;
-
-    await settleFace(el, key);
-    const canvas = await rasterize(el);
-    if (canvasLooksBlank(canvas) && refresh) return false;
-
-    const texture = new THREE.CanvasTexture(canvas);
-    texture.colorSpace = THREE.SRGBColorSpace;
-    texture.anisotropy = 8;
-    texture.generateMipmaps = true;
-    texture.minFilter = THREE.LinearMipmapLinearFilter;
-    if (epoch !== textureEpoch) {
-      texture.dispose();
-      return false;
+  const task = (async (): Promise<Outcome> => {
+    for (;;) {
+      const face = await farmFace(key);
+      if (!face) return "gone";
+      const drawing = await drawFace(face, key);
+      // The book left the page meanwhile, and a face outside the document has
+      // no styles to draw. If the book is already back, its farm has another.
+      if (!face.isConnected) continue;
+      if (epoch !== textureEpoch) return "gone";
+      if (drawing && !drawing.flaw) unfinished.delete(key);
+      else unfinished.set(key, (unfinished.get(key) ?? 0) + 1);
+      // A page with a hole in it is still what the live one looks like. A
+      // blank one is not, so whatever is on the mesh is better.
+      if (!drawing || (drawing.flaw === "blank" && cache.has(key))) return "failed";
+      keep(key, drawing.canvas);
+      return "kept";
     }
-    cache.set(key, texture);
-    listeners.forEach((fn) => fn());
-    return true;
-  })().catch(() => {
-    if (import.meta.env.DEV && !import.meta.env.TEST) {
-      console.warn(`Page texture capture failed: ${key}`);
-    }
-    if (epoch !== textureEpoch) return false;
-    // A refresh that fails keeps the previous (real) texture on the mesh.
-    if (refresh) return false;
-    // Last-resort paper still counts as a texture. The entry screen must never
-    // trap a reader because one page contains an uncooperative remote asset.
-    const ratio = capturePixelRatio();
-    const canvas = document.createElement("canvas");
-    canvas.width = Math.round(CAPTURE_W * ratio);
-    canvas.height = Math.round(CAPTURE_H * ratio);
-    const context = canvas.getContext("2d");
-    if (context) {
-      context.fillStyle = "#ffffff";
-      context.fillRect(0, 0, canvas.width, canvas.height);
-    }
-    const texture = new THREE.CanvasTexture(canvas);
-    texture.colorSpace = THREE.SRGBColorSpace;
-    texture.minFilter = THREE.LinearMipmapLinearFilter;
-    cache.set(key, texture);
-    listeners.forEach((fn) => fn());
-    return true;
-  }).finally(() => {
+  })().finally(() => {
     inFlight.delete(key);
   });
 
@@ -268,34 +375,180 @@ function capture(key: string, refresh = false): Promise<boolean> {
   return task;
 }
 
-/** Capture every printable face with two workers to limit main-thread spikes. */
-export function preloadAllPageTextures(
-  onProgress?: (progress: TextureProgress) => void,
-): Promise<TextureProgress> {
-  if (onProgress) {
-    progressListeners.add(onProgress);
-    onProgress(getTextureProgress());
-  }
+/** Captures a face somebody is waiting for, unless the store has it. */
+async function show(key: string): Promise<void> {
+  // One already on its way may be the background's or a recapture's. Those are
+  // allowed to come to nothing; this is not.
+  while (inFlight.has(key)) await inFlight.get(key);
+  if (cache.has(key)) return;
+  // White paper counts as a picture: the entry screen must never trap a reader
+  // because one page would not be drawn.
+  if ((await capture(key)) === "failed" && !cache.has(key)) keep(key, blankPaper());
+}
 
-  if (!preloadPromise) {
-    const pendingKeys = ALL_PAGE_KEYS.filter((key) => !cache.has(key));
-    completedCaptures = ALL_PAGE_KEYS.length - pendingKeys.length;
-    let cursor = 0;
-    const worker = async () => {
-      while (cursor < pendingKeys.length) {
-        const index = cursor;
-        cursor += 1;
-        await capture(pendingKeys[index]!);
-        completedCaptures += 1;
-        emitProgress();
-      }
+/** Captures these faces now, two at a time to limit main-thread spikes, for as
+    long as they are wanted. Resolves true once every one can be shown. */
+async function captureFaces(
+  keys: readonly string[],
+  wanted: () => boolean = () => true,
+): Promise<boolean> {
+  const missing = ALL_PAGE_KEYS.filter(
+    (key) => keys.includes(key) && !cache.has(key),
+  );
+  // Mounted together, so all of their pictures are on the way at once.
+  joinFarm(missing);
+  let next = 0;
+  const worker = async () => {
+    while (next < missing.length && wanted()) {
+      const key = missing[next]!;
+      next += 1;
+      await show(key);
+    }
+  };
+  await Promise.all([worker(), worker()]);
+  return pageTexturesReady(keys);
+}
+
+let callOff = () => {};
+
+/** Captures these faces ahead of the background. The reader goes to one place
+    at a time, so asking for others, or for none, calls off whatever was asked
+    for before. That resolves false there and then: a face already being drawn
+    is still finished and kept, but nobody waits for it. */
+export function requestPageTextures(keys: readonly string[]): Promise<boolean> {
+  callOff();
+  return new Promise((resolve, reject) => {
+    let wanted = true;
+    callOff = () => {
+      wanted = false;
+      resolve(false);
     };
-    preloadPromise = Promise.all([worker(), worker()]).then(() => getTextureProgress());
-  }
-
-  return preloadPromise.finally(() => {
-    if (onProgress) progressListeners.delete(onProgress);
+    captureFaces(keys, () => wanted).then(resolve, reject);
   });
+}
+
+/* ————— Warming —————
+   Faces nobody has asked for yet are captured one at a time while the book is
+   at rest, so that by the time a turn wants one it is already there. */
+
+/** Faces mounted ahead of the one being drawn: their pictures travel while
+    this one takes the main thread. */
+const WARM_AHEAD = 3;
+/** The longest a capture waits for the browser to be idle. */
+const WARM_IDLE_TIMEOUT = 400;
+/** How long the book goes on easing after the pointer last moved it. By then
+    under a fiftieth of the way is left, too little for a late frame to show. */
+const EASING = 800;
+/** How often a face that does not come out whole is tried in all. */
+const TRIES = 3;
+/** How long the background waits after one that did not, in case the line is
+    down: twice as long each time in a row, up to the last. */
+const FIRST_PAUSE = 1_000;
+const LAST_PAUSE = 30_000;
+
+let restingSpread = 0;
+let warmingAllowed = false;
+let easedAt = 0;
+let warming = false;
+let pause = FIRST_PAUSE;
+let resumeWarming: (() => void) | null = null;
+
+/** Paper in motion needs the main thread to itself, so the stage says when
+    the background may work. */
+export function allowTextureWarming(allowed: boolean) {
+  warmingAllowed = allowed;
+  if (!allowed) return;
+  resumeWarming?.();
+  resumeWarming = null;
+  void warmFaces();
+}
+
+/** The pointer just moved the book: a capture now would be seen as a hitch. */
+export function deferTextureWarming() {
+  easedAt = performance.now() + EASING;
+}
+
+/** Points the background at the spread being read; nearest faces go first. */
+export function prefetchAround(spread: number) {
+  restingSpread = spread;
+}
+
+/** Resolves when the book is at rest and the browser has time to spare. */
+async function restfulMoment(): Promise<void> {
+  const easing = () => easedAt - performance.now();
+  do {
+    while (!warmingAllowed) {
+      await new Promise<void>((resolve) => {
+        resumeWarming = resolve;
+      });
+    }
+    await new Promise<void>((resolve) => {
+      if (easing() > 0) {
+        window.setTimeout(resolve, easing());
+      } else if (typeof window.requestIdleCallback === "function") {
+        window.requestIdleCallback(() => resolve(), { timeout: WARM_IDLE_TIMEOUT });
+      } else {
+        window.setTimeout(resolve, 32);
+      }
+    });
+  } while (!warmingAllowed || easing() > 0);
+}
+
+/** Resolves when it is worth asking the network again. */
+function lineBack(): Promise<void> {
+  const patience = pause;
+  pause = Math.min(pause * 2, LAST_PAUSE);
+  return new Promise((resolve) => {
+    const done = () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("online", done);
+      resolve();
+    };
+    const timer = window.setTimeout(done, patience);
+    window.addEventListener("online", done);
+  });
+}
+
+/** What is left to capture, nearest to the reader first; faces that have been
+    tried already come after those that have not. */
+function facesToWarm(): string[] {
+  const tries = (key: string) => unfinished.get(key) ?? 0;
+  return facesByDistance(restingSpread)
+    .filter((key) => tries(key) < TRIES && (unfinished.has(key) || !cache.has(key)))
+    .sort((a, b) => tries(a) - tries(b));
+}
+
+async function warmFaces(): Promise<void> {
+  if (warming) return;
+  warming = true;
+  try {
+    for (;;) {
+      await restfulMoment();
+      const missing = facesToWarm();
+      const key = missing[0];
+      if (!key || farmsStanding === 0) return;
+      // Each page is mounted in a moment of its own: laid out together, they
+      // hold the book up for longer than anything else here.
+      const [unseated, another] = missing
+        .slice(0, WARM_AHEAD)
+        .filter((face) => !roster.includes(face));
+      if (unseated) joinFarm([unseated]);
+      if (another) continue;
+      const face = await farmFace(key);
+      if (!face) return;
+      // The network wait comes before the second rest check, so a capture
+      // whose pictures land mid-turn still waits for the paper to settle.
+      await settleImages(face);
+      await restfulMoment();
+      // The reader may have turned to pages that matter more by now.
+      if (facesToWarm()[0] !== key) continue;
+      if ((await capture(key)) === "gone") return;
+      if (unfinished.has(key)) await lineBack();
+      else pause = FIRST_PAUSE;
+    }
+  } finally {
+    warming = false;
+  }
 }
 
 /** Re-rasterize both faces of a spread whose DOM content changed while the
@@ -310,26 +563,13 @@ export function refreshSpreadTextures(spread: number): Promise<boolean> {
   const refresh = (async () => {
     while (true) {
       const revision = requestedSpreadRevisions.get(spread) ?? 0;
-      const tasks: Promise<boolean>[] = [];
-      for (const face of ["verso", "recto"] as const) {
-        const key = pageKey(spread, face);
-        if (!ALL_PAGE_KEYS.includes(key)) continue;
-        const old = cache.get(key) ?? null;
-        const pending = inFlight.get(key);
-        const task = pending
-          ? pending.then(() => capture(key, true))
-          : capture(key, true);
-        tasks.push(
-          task.then((captured) => {
-            const next = cache.get(key);
-            if (old && next && next !== old) old.dispose();
-            return captured;
-          }),
-        );
-      }
-
-      const fresh = (await Promise.all(tasks)).every(Boolean);
-      if (!fresh) return false;
+      const outcomes = await Promise.all(
+        spreadFaces(spread).map((key) => {
+          const pending = inFlight.get(key);
+          return pending ? pending.then(() => capture(key)) : capture(key);
+        }),
+      );
+      if (outcomes.some((outcome) => outcome !== "kept")) return false;
       capturedSpreadRevisions.set(spread, revision);
       if ((requestedSpreadRevisions.get(spread) ?? 0) === revision) return true;
     }
@@ -355,31 +595,32 @@ export function isSpreadTextureFresh(spread: number): boolean {
   );
 }
 
-/** Rasterize the faces around `spread` so the next turn is always ready. */
-export function prefetchAround(spread: number) {
-  const wanted: string[] = [];
-  for (let s = spread - 1; s <= spread + 2; s += 1) {
-    if (s < 0 || s >= SPREADS.length) continue;
-    wanted.push(pageKey(s, "verso"), pageKey(s, "recto"));
+/** These spreads changed while the book was away, or were being recaptured
+    when it left: their pages are captured afresh. */
+export function forgetSpreadTextures(spreads: readonly number[]) {
+  for (const spread of spreads) {
+    for (const key of spreadFaces(spread)) {
+      unfinished.delete(key);
+      const canvas = cache.get(key);
+      if (!canvas) continue;
+      cache.delete(key);
+      releaseTexture(canvas);
+    }
+    capturedSpreadRevisions.set(spread, requestedSpreadRevisions.get(spread) ?? 0);
   }
-  wanted.forEach((key, i) => {
-    if (!ALL_PAGE_KEYS.includes(key)) return;
-    window.setTimeout(() => void capture(key), i * 40);
-  });
 }
 
 /** Invalidate everything (fonts loaded late, content changed). */
 export function dropAllTextures() {
   textureEpoch += 1;
-  cache.forEach((t) => t.dispose());
+  cache.forEach((canvas) => releaseTexture(canvas));
   cache.clear();
-  preloadPromise = null;
-  completedCaptures = 0;
+  unfinished.clear();
+  pause = FIRST_PAUSE;
   spreadRefreshes.clear();
   requestedSpreadRevisions.clear();
   capturedSpreadRevisions.clear();
   listeners.forEach((fn) => fn());
-  emitProgress();
 }
 
 /** Exported for the DOM parity regression suite. Production rendering still
@@ -389,7 +630,7 @@ export function FarmFace({
   face,
 }: {
   spread: number;
-  face: "verso" | "recto";
+  face: PageSide;
 }) {
   if (!hasPageFace(spread, face)) return null;
   return (
@@ -424,30 +665,53 @@ export const CAPTURE_FARM_STYLE = {
   zIndex: 0,
 } as const;
 
-/** Offscreen live copies of every page, kept out of the a11y tree. */
+/** Offscreen live copies of the pages in use, kept out of the a11y tree. */
 export function CaptureFarm({
   displayWidth,
+  opening,
   onProgress,
   onReady,
 }: {
   /** Visible page width in CSS px, so captures match the on-screen device
       pixels exactly (see setCaptureDisplayWidth). */
   displayWidth?: number;
+  /** The faces the book opens on, captured before anything else. */
+  opening: readonly string[];
   onProgress?: (progress: TextureProgress) => void;
-  onReady?: (progress: TextureProgress) => void;
+  onReady?: () => void;
 }) {
+  const faces = useSyncExternalStore(onRosterChange, readRoster, readRoster);
+
+  useLayoutEffect(() => {
+    farmsStanding += 1;
+    return () => {
+      farmsStanding -= 1;
+      if (farmsStanding > 0) return;
+      roster = [];
+      seatFaces([]);
+    };
+  }, []);
+  useLayoutEffect(() => seatFaces(faces), [faces]);
+
   useEffect(() => {
     if (displayWidth !== undefined) setCaptureDisplayWidth(displayWidth);
+  }, [displayWidth]);
+  useEffect(() => {
     let active = true;
-    void preloadAllPageTextures((progress) => {
-      if (active) onProgress?.(progress);
-    }).then((progress) => {
-      if (active) onReady?.(progress);
+    const report = () => onProgress?.(getTextureProgress(opening));
+    const stopReporting = onTexturesChanged(report);
+    report();
+    void captureFaces(opening).then((ready) => {
+      if (!active) return;
+      stopReporting();
+      if (ready) onReady?.();
     });
     return () => {
       active = false;
+      stopReporting();
     };
-  }, [displayWidth, onProgress, onReady]);
+  }, [onProgress, onReady, opening]);
+
   return (
     <div
       aria-hidden
@@ -455,12 +719,15 @@ export function CaptureFarm({
       data-capture-farm=""
       style={CAPTURE_FARM_STYLE}
     >
-      {SPREADS.map((def, spread) => (
-        <div key={def.id}>
-          <FarmFace spread={spread} face="verso" />
-          <FarmFace spread={spread} face="recto" />
-        </div>
-      ))}
+      {FACES.filter((face) => faces.includes(pageKey(face.spread, face.side))).map(
+        (face) => (
+          <FarmFace
+            key={pageKey(face.spread, face.side)}
+            spread={face.spread}
+            face={face.side}
+          />
+        ),
+      )}
     </div>
   );
 }
