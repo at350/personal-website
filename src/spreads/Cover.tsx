@@ -8,6 +8,7 @@ import { Barcode } from "@/components/furniture/Barcode";
 import { EditorialTerminal } from "@/components/brand/EditorialTerminal";
 import { motionOK } from "@/lib/motion";
 import { playCoverEntrance } from "@/lib/coverEntrance";
+import { coverPrinted } from "@/single/firstPage";
 import "@/styles/spreads/cover.css";
 
 const COVER_LINES = [
@@ -34,6 +35,7 @@ export function Cover({ face, mode }: SpreadFaceProps) {
     ) {
       return;
     }
+    if (coverPrinted()) return;
     return playCoverEntrance(rootRef.current);
   }, [mode]);
 

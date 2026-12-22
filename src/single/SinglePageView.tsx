@@ -56,6 +56,7 @@ import {
   shouldEngage,
   type PointerSample,
 } from "./dragMath";
+import { dropFirstPage } from "./firstPage";
 import { springAtRest, stepSpring } from "./flipSpring";
 import { watchOverflow } from "./overflow";
 import "@/styles/single.css";
@@ -70,6 +71,9 @@ interface SinglePageViewProps {
   canOpenBook?: boolean;
   onOpenBook?: () => void;
   onOpenReader?: () => void;
+  /** Printed at build time (see firstPage.ts): the opening page alone, without
+      the nineteen sheets waiting behind it. */
+  still?: boolean;
 }
 
 /** A page is only measured once there is a page: see `printed` below. */
@@ -211,6 +215,7 @@ export function SinglePageView({
   canOpenBook = false,
   onOpenBook,
   onOpenReader,
+  still = false,
 }: SinglePageViewProps) {
   const [state, dispatch] = useReducer(
     (s: EngineState, e: EngineEvent) => reduce(s, e, TOTAL_FACES),
@@ -259,6 +264,12 @@ export function SinglePageView({
     paintTargetRef.current = sheetRefs.current[sheet] ?? null;
     paint(progress);
   }, [sheet, progress, paint]);
+
+  /* The printed first page may still be finishing its entrance over this one.
+     Anything the reader sets in motion happens on the live page, in view. */
+  useLayoutEffect(() => {
+    if (busy || contentsOpen) dropFirstPage();
+  }, [busy, contentsOpen]);
 
   /* ---- settle -------------------------------------------------------- */
 
@@ -521,6 +532,7 @@ export function SinglePageView({
               : index === underFace
                 ? "under"
                 : "idle";
+          if (still && role === "idle") return null;
           return (
             <Sheet
               key={`${def.spread}:${def.side}`}

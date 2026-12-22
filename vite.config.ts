@@ -3,6 +3,7 @@ import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import { fileURLToPath } from "node:url";
 import { cloudflareBeacon } from "./scripts/cf-beacon-plugin.mjs";
+import { bootScript } from "./scripts/boot-plugin.mjs";
 import { mediaLibrary } from "./scripts/media-library-plugin.mjs";
 import { r3fCatalogue } from "./scripts/r3f-catalogue-plugin.mjs";
 
@@ -12,6 +13,16 @@ export default defineConfig({
     react(),
     r3fCatalogue(),
     mediaLibrary(),
+    /* Phones and the linear reader run on the entry alone; the book is the one
+       view with code of its own. Fonts and pictures depend on the page, not
+       the view, so each printed page asks for its own (src/prerender/entry). */
+    bootScript({
+      book: [
+        "src/routes/BookView.tsx",
+        "src/book3d/StageCanvas.tsx",
+        { later: "three/examples/jsm/lights/RectAreaLightTexturesLib.js" },
+      ],
+    }),
     // Cloudflare Web Analytics prints only when the deploy sets a site token;
     // local builds and forks ship no counter (see README, "Analytics").
     cloudflareBeacon(process.env.CF_BEACON_TOKEN?.trim()),

@@ -137,6 +137,8 @@
 
 /* The imprint ends with the smallest possible gesture. */
 .colophon__asterisk {
+  /* The font macOS draws a ✳ in; see .end-mark in furniture.css. */
+  font-family: var(--font-body), "Zapf Dingbats";
   margin-top: auto;
   align-self: flex-end;
   color: var(--red);

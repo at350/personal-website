@@ -21,7 +21,8 @@ export function EntryLoader({ loaded, total }: { loaded: number; total: number }
 }
 
 /** The same loader on an empty stage, for the time before the book's own code
-    has arrived. */
+    has arrived. The build prints this into the page as well (prerender/entry),
+    so it is up before any script file has arrived. */
 export function EntryStage({ pages }: { pages: number }) {
   return (
     <div className="entry-stage" aria-busy>

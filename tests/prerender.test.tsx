@@ -15,7 +15,12 @@ import type { Dispatch } from "@/lib/content-types";
 interface Bindery {
   MARKERS: readonly string[];
   fileForRoute: (dist: string, route: string) => string;
-  documentFor: (shell: string, page: { head: string; body: string }) => string;
+  documentFor: (
+    shell: string,
+    page: { head: string; body: string; gate?: string; firstPage?: string; standsIn?: boolean },
+    scripts?: { layOut?: string; stackClock?: string },
+  ) => string;
+  preloadedFiles: (html: string) => string[];
   rfc822Day: (isoDay: string) => string;
   feedFor: (site: string, feed: typeof FEED, dispatches: readonly Dispatch[]) => string;
   sitemapFor: (site: string, routes: readonly string[]) => string;
@@ -53,7 +58,7 @@ const expectedRoutes = new Set([
   ...dispatches.map((d) => `/writing/${d.id}`),
 ]);
 
-describe("the press run", () => {
+describe("the press run", { timeout: 30_000 }, () => {
   it("runs with no window or document, as the build does", () => {
     expect(typeof window).toBe("undefined");
     expect(typeof document).toBe("undefined");
@@ -76,12 +81,99 @@ describe("the press run", () => {
     expect(body.startsWith('<div class="prerender">')).toBe(true);
     expect(body).toContain('id="spread-letter"');
     expect(body).toContain(about.heading);
-    /* React's hoisted image preloads ride in the head, not the body. */
-    expect(head).toContain('rel="preload" as="image"');
     expect(body).not.toContain('rel="preload"');
+    expect(body.match(/<img /g)!.length).toBeGreaterThan(20);
     /* The static document has no other mode to open, so no mast buttons. */
     expect(body).not.toContain("open as book");
     expect(body).not.toContain("read as pages");
+  });
+
+  /* The stack is hidden once JavaScript runs, so nothing in it may download
+     but what its page fetches anyway; and that must not be marked lazy, or
+     WebKit loads it a second time for the app. */
+  it("holds back every picture in the stack but the ones its page already asks for", () => {
+    for (const route of ["/", "/reader", "/about", "/projects", "/library", "/writing/why-a-magazine"]) {
+      const { head, body } = render(route);
+      const images = [...body.matchAll(/<img [^>]*>/gu)].map(([tag]) => ({
+        src: /src="([^"]+)"/u.exec(tag)![1]!,
+        loading: [...tag.matchAll(/loading="([^"]+)"/gu)].map((match) => match[1]),
+      }));
+      const asked = [...head.matchAll(/<link rel="preload" as="image" href="([^"]+)"[^>]*>/gu)].map(
+        (match) => match[1],
+      );
+      for (const { src, loading } of images) {
+        expect(loading, `${route} ${src}`).toEqual(asked.includes(src) ? [] : ["lazy"]);
+      }
+      expect(images.filter(({ loading }) => loading.length === 0).length, route).toBeGreaterThanOrEqual(
+        asked.length,
+      );
+    }
+  });
+
+  describe("asks ahead for the files of the pages a route opens on", () => {
+    const BOOK = "(min-width: 900px) and (hover: hover) and (pointer: fine)";
+    /** The files a route's head names, everyone's and then the book's own. */
+    const asks = (route: string, as: "image" | "font") => {
+      const links = [...render(route).head.matchAll(/<link rel="preload"[^>]*>/gu)].map(([link]) => ({
+        as: /as="([^"]+)"/u.exec(link)![1],
+        name: /href="([^"]+)"/u.exec(link)![1]!.split("/").at(-1)!,
+        media: /media="([^"]+)"/u.exec(link)?.[1],
+        cors: /crossorigin/u.test(link),
+      }));
+      const mine = links.filter((link) => link.as === as);
+      /* A font asked for without CORS is fetched twice. */
+      expect(links.every((link) => link.cors === (link.as === "font"))).toBe(true);
+      expect(mine.every((link) => link.media === undefined || link.media === BOOK)).toBe(true);
+      const names = (media?: string) => mine.filter((l) => l.media === media).map((l) => l.name);
+      return { everyone: names(), book: names(BOOK) };
+    };
+
+    it("its pictures, the facing page's for the book alone", () => {
+      expect(asks("/", "image")).toEqual({ everyone: ["cover-fold.webp"], book: [] });
+      expect(asks("/reader", "image")).toEqual({ everyone: ["cover-fold.webp"], book: [] });
+      expect(asks("/about", "image")).toEqual({ everyone: [], book: ["alan-headshot.webp"] });
+      expect(asks("/projects", "image").everyone).toHaveLength(
+        render("/projects").firstPage.match(/<img /gu)!.length,
+      );
+      for (const route of ["/resume", "/library", "/writing/why-a-magazine"]) {
+        expect(asks(route, "image"), route).toEqual({ everyone: [], book: [] });
+      }
+    });
+
+    it("its fonts, and never one twice", () => {
+      for (const route of staticRoutes()) {
+        const { everyone, book } = asks(route, "font");
+        const all = [...everyone, ...book];
+        expect(new Set(all).size, route).toBe(all.length);
+        expect(all, route).toContain("ServerMono-Regular.woff2");
+        expect(all, route).toContain("newsreader-latin-wght-normal.woff2");
+        /* The loader is set in Tanker, wherever the book opens. */
+        if (render(route).gate) expect(all, route).toContain("Tanker-Regular.woff2");
+      }
+      expect(asks("/about", "font")).toEqual({
+        everyone: [
+          "ServerMono-Regular.woff2",
+          "newsreader-latin-wght-normal.woff2",
+          "Zodiak-Variable.woff2",
+          "Zodiak-VariableItalic.woff2",
+        ],
+        book: ["Tanker-Regular.woff2", "ApfelGrotezk-Mittel.woff2"],
+      });
+    });
+
+    it("and has a list for every spread with an address", () => {
+      for (const { id, route } of SPREADS) {
+        if (route) expect(asks(route, "font").everyone.length, id).toBeGreaterThan(2);
+      }
+    });
+
+    it("which the press can read back, to check that each one is there", async () => {
+      const { documentFor, preloadedFiles } = await loadBindery();
+      const named = preloadedFiles(documentFor(SHELL, render("/about")));
+      expect(named).toHaveLength(7);
+      expect(named).toContain("/fonts/Zodiak-Variable.woff2");
+      expect(named).toContain("/images/about/alan-headshot.webp");
+    });
   });
 
   it("prints the masthead's name as two words", () => {
@@ -246,8 +338,49 @@ describe("the bindery", () => {
     const page = render("/about");
     const document = documentFor(SHELL, page);
     expect(document).toContain(`<link rel="canonical" href="${SITE_URL}/about" />`);
-    expect(document).toContain('<div id="root"><div class="prerender">');
+    expect(document).toContain('<div id="root"><div class="entry-press"><div class="entry-stage" aria-busy="true">');
+    expect(document).toContain('</div><div class="prerender">');
+    /* The phone's page waits as text, just ahead of the script that opens it. */
+    const scripts = { layOut: "layOut()", stackClock: "stackClock()" };
+    expect(documentFor(SHELL, page, scripts)).toContain(
+      `<script type="text/plain" id="first-page">${page.firstPage}</script><script>layOut()</script><div id="root">`,
+    );
+    expect(() => documentFor(SHELL, { ...page, firstPage: "<p>a</p><script>b</script>" })).toThrow(/script/u);
+    /* A stack someone may read before the app is there gets their clock. */
+    expect(documentFor(SHELL, page, scripts)).not.toContain("stackClock()");
+    for (const route of ["/", "/reader"]) {
+      expect(documentFor(SHELL, render(route), scripts), route).toContain(
+        "</div><script>stackClock()</script></div>",
+      );
+    }
+    /* The loader counts the faces the book opens on; the cover is one. */
+    expect(document).toContain('entry-loader__count mono-label">00/02<');
+    expect(render("/").gate).toContain('mono-label">00/01<');
     expect(document.startsWith("<!doctype html>")).toBe(true);
+  });
+
+  /* Many scrapers read a page with a parser that has never heard of an inert
+     element. All it can skip is a script. */
+  it("says everything once to a parser that knows nothing about the phone's page", async () => {
+    const { documentFor } = await loadBindery();
+    for (const route of staticRoutes()) {
+      const read = documentFor(SHELL, render(route)).replace(/<script[^]*?<\/script>/gu, "");
+      expect(read.match(/<main[\s>]/gu), route).toHaveLength(1);
+      expect(read.match(/<h1[\s>]/gu)!.length, route).toBe(render(route).body.match(/<h1[\s>]/gu)!.length);
+    }
+  });
+
+  it("gives the boot script and the entry gate only to pages that open the issue", async () => {
+    const { documentFor } = await loadBindery();
+    const boot = "<!--boot:start--><script>preload()</script><!--boot:end-->";
+    const shell = SHELL.replace("<!--head:end-->", `<!--head:end-->${boot}`);
+    for (const route of staticRoutes()) {
+      const document = documentFor(shell, render(route));
+      const opensIssue = route !== "/reader" && !route.startsWith("/writing/");
+      expect(document.includes("preload()"), route).toBe(opensIssue);
+      expect(document.includes("entry-press"), route).toBe(opensIssue);
+      expect(document.includes('classList.add("js")'), route).toBe(!opensIssue);
+    }
   });
 
   it("tells crawlers where the sitemap is, and turns none away", async () => {

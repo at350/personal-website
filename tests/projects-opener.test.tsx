@@ -13,6 +13,19 @@ function renderIndex() {
   );
 }
 
+describe("project plates", () => {
+  it("are all there in the reader when it is printed before being scrolled", () => {
+    const { container } = render(
+      <MemoryRouter>
+        <ProjectsOpener face="verso" mode="reader" />
+      </MemoryRouter>,
+    );
+    const plates = [...container.querySelectorAll("img")];
+    expect(plates.length).toBeGreaterThan(5);
+    expect(plates.filter((plate) => plate.getAttribute("loading") === "lazy")).toEqual([]);
+  });
+});
+
 describe("project archive index", () => {
   it("opens and closes a focused row by keyboard-style activation", () => {
     renderIndex();

@@ -1,5 +1,7 @@
 import { act, cleanup, renderHook } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { useViewportMode } from "@/magazine/useViewportMode";
+import { HOVER_NONE, POINTER_COARSE, REDUCED_MOTION, STORAGE_KEY, currentViewMode } from "@/magazine/viewMode";
 
 afterEach(() => {
   cleanup();
@@ -26,5 +28,29 @@ describe("a browser that turns out not to be able to show the book", () => {
     act(refuseBook);
     expect(renderHook(() => useMode()).result.current.canOpenBook).toBe(false);
     expect(stored).not.toHaveBeenCalled();
+  });
+});
+
+describe("the view the app opens on", { timeout: 30_000 }, () => {
+  it("is the one currentViewMode names, for every visitor", () => {
+    const width = Object.getOwnPropertyDescriptor(window, "innerWidth")!;
+    for (const stored of [null, "book", "single", "reader", "nonsense"])
+      for (const reduced of [false, true])
+        for (const hoverNone of [false, true])
+          for (const coarse of [false, true])
+            for (const innerWidth of [390, 699, 700, 899, 900, 1440]) {
+              vi.stubGlobal("localStorage", {
+                getItem: (key: string) => (key === STORAGE_KEY ? stored : null),
+              });
+              const answers: Record<string, boolean> = { [REDUCED_MOTION]: reduced, [HOVER_NONE]: hoverNone, [POINTER_COARSE]: coarse };
+              vi.stubGlobal("matchMedia", (query: string) => ({
+                matches: answers[query], addEventListener: vi.fn(), removeEventListener: vi.fn(),
+              }));
+              Object.defineProperty(window, "innerWidth", { configurable: true, value: innerWidth });
+              const { result, unmount } = renderHook(() => useViewportMode());
+              expect(result.current.mode).toBe(currentViewMode());
+              unmount();
+            }
+    Object.defineProperty(window, "innerWidth", width);
   });
 });

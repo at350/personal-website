@@ -1,4 +1,4 @@
-import { Component, Suspense, lazy, useCallback, useEffect, type ReactNode } from "react";
+import { Component, useCallback, useEffect, useLayoutEffect, type ReactNode } from "react";
 import { BrowserRouter, Route, Routes, useLocation, useNavigate } from "react-router";
 import {
   bookLocationForSpread,
@@ -11,10 +11,6 @@ import { lateModule } from "./lib/lateModule";
 /* The desktop's home: the stage, the dock and, behind them, three.js. Phones
    and the reader never pay for any of it. */
 const useBookView = lateModule(() => import("./routes/BookView"));
-/* The touch reader is the phone's home, so it loads without three.js. */
-const SinglePageView = lazy(() =>
-  import("./single/SinglePageView").then((m) => ({ default: m.SinglePageView })),
-);
 import { refuseBook, useViewportMode } from "./magazine/useViewportMode";
 import { ReaderView } from "./routes/ReaderView";
 import { WritingPage } from "./routes/WritingPage";
@@ -30,6 +26,12 @@ import { EntryStage } from "./components/EntryLoader";
 import "./styles/experience-dock.css";
 import "./styles/ignite.css";
 import "./styles/drift.css";
+/* The touch reader is the phone's home. It weighs less than one picture, so it
+   rides in the entry: a chunk of its own cost a phone a round trip and a blank
+   frame before the first page. Imported last, so single.css still follows
+   every other sheet, exactly where its chunk's link used to land. */
+import { SinglePageView } from "./single/SinglePageView";
+import { paintPicturesAtOnce, resumeReader, retireFirstPage } from "./single/firstPage";
 
 function IssueView() {
   const location = useLocation();
@@ -88,15 +90,13 @@ function SingleView({
   );
 
   return (
-    <Suspense fallback={<div style={{ minHeight: "100vh", background: "#fff" }} />}>
-      <SinglePageView
-        targetSpread={target}
-        onSpreadSettled={onSettled}
-        canOpenBook={canOpenBook}
-        onOpenBook={onOpenBook}
-        onOpenReader={onOpenReader}
-      />
-    </Suspense>
+    <SinglePageView
+      targetSpread={target}
+      onSpreadSettled={onSettled}
+      canOpenBook={canOpenBook}
+      onOpenBook={onOpenBook}
+      onOpenReader={onOpenReader}
+    />
   );
 }
 
@@ -149,6 +149,18 @@ function Meta() {
   return null;
 }
 
+/* Last in the tree, so its effects follow every page's own. What the static
+   page has shown by now, the app's first frame must show too, and where the
+   reader was in it. */
+function FirstPageRetired() {
+  useLayoutEffect(() => {
+    paintPicturesAtOnce(document);
+    resumeReader();
+  }, []);
+  useEffect(retireFirstPage, []);
+  return null;
+}
+
 export default function App() {
   return (
     <BrowserRouter basename={routerBasename()}>
@@ -160,6 +172,7 @@ export default function App() {
       </Routes>
       <div className="grain" aria-hidden />
       <CursorOrb />
+      <FirstPageRetired />
     </BrowserRouter>
   );
 }

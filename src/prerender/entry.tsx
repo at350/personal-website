@@ -9,15 +9,20 @@
    run in renderToString, but render-phase code does, so every spread that
    ends up on the reader stack has to be pure to be printable. */
 
-import { renderToString } from "react-dom/server";
+import { renderToStaticMarkup, renderToString } from "react-dom/server";
+import type { ReactNode } from "react";
 import { Route, Routes, StaticRouter } from "react-router";
 import { ReaderView } from "@/routes/ReaderView";
 import { WritingPage } from "@/routes/WritingPage";
-import { SPREADS } from "@/magazine/folio";
+import { SinglePageView } from "@/single/SinglePageView";
+import { spreadFaces } from "@/book3d/pageFaces";
+import { EntryStage } from "@/components/EntryLoader";
+import { SPREADS, isKnownRoute, spreadForRoute } from "@/magazine/folio";
 import { dispatches, siteMeta } from "@/lib/content";
 import { routerBasename, withBasePath } from "@/lib/basePath";
 import { FEED, SITE_URL, metaForPath } from "@/lib/route-meta";
 import { renderHead } from "./head";
+import { fontLinks, pictureLinks } from "./openingFiles";
 
 /* The feed writer lives outside the bundle and needs the same dispatch list,
    site copy and feed address the pages were printed from, so they ship out
@@ -46,18 +51,69 @@ export function sitemapRoutes(): string[] {
   return staticRoutes().filter((route) => metaForPath(route).path === route);
 }
 
+/** Where the site is served from; the press checks files against it. */
+export const BASE_URL = import.meta.env.BASE_URL;
+
 export interface PrerenderedRoute {
   /** The tags that replace the shell's head marker block. */
   head: string;
   /** The markup that fills #root, wrapped in .prerender. */
   body: string;
+  /** The book's entry loader; "" on a page that cannot open the book. */
+  gate: string;
+  /** The page a phone opens on, text until its script lays it out
+      (single/firstPage.ts); "" on a page that has none to print. */
+  firstPage: string;
+  /** The stack may be read before the app is there, so it needs the visitor's
+      clock (stackClock.inline.ts). */
+  standsIn: boolean;
 }
 
 const isDispatchRoute = (pathname: string) => pathname.startsWith("/writing/");
 
-/** How the wrapper opens in the rendered string; the seam the hoisted
-    resource links are cut at. */
-const PRERENDER_OPEN = '<div class="prerender">';
+/** How the wrapper opens in the rendered string; the seam the resource links
+    React hoists ahead of the tree are cut at. */
+const PRERENDER_OPEN = '<div class="prerender"';
+
+const print = (pathname: string, page: ReactNode) =>
+  renderToString(
+    <StaticRouter basename={routerBasename()} location={withBasePath(pathname)}>
+      {page}
+    </StaticRouter>,
+  );
+
+/** The markup from `opening` on, without the links React hoists above it. */
+const from = (opening: string, html: string) =>
+  html.slice(Math.max(html.indexOf(opening), 0));
+
+/** The printed stack is hidden from a visitor with JavaScript, but a browser
+    downloads a hidden eager <img> all the same: thirteen plates, 1.6 MB, ahead
+    of the app. A lazy one waits for a box it never gets, and with JavaScript
+    off browsers ignore the hint, so a reader without it misses nothing.
+    The pictures this page fetches for everyone (`links`) must not be lazy: a
+    lazy copy makes Safari forget the one it already has, and the app's page
+    would open with holes in it until they had loaded a second time. */
+const lazily = (html: string, links: string) =>
+  html.replace(/<img [^>]*>/g, (tag) => {
+    const image = tag.replace(/ loading="[^"]*"/, "");
+    const src = /src="([^"]*)"/.exec(image)?.[1];
+    return links.includes(`href="${src}"`)
+      ? image
+      : image.replace("<img", '<img loading="lazy"');
+  });
+
+/** The wall deals its plates to the width of the paper, which only the phone
+    knows, so the library is the one page of the issue not printed ahead. */
+const WALL_ROUTE = SPREADS.find((def) => def.id === "library")!.route;
+
+/** The routes whose printed markup is already the page the app will draw, so
+    it can stay up until then: an article for everyone, the stack for a visitor
+    on reduced motion who opened it at the top. The rules are in index.html. */
+function stillFor(pathname: string): string | undefined {
+  if (isDispatchRoute(pathname)) return "article";
+  if (pathname === "/reader") return "reader";
+  return pathname === "/" ? "cover" : undefined;
+}
 
 export function render(pathname: string): PrerenderedRoute {
   if (!staticRoutes().includes(pathname)) {
@@ -75,23 +131,42 @@ export function render(pathname: string): PrerenderedRoute {
   ) : (
     <ReaderView canOpenBook={false} onOpenBook={() => undefined} />
   );
-
-  const html = renderToString(
-    <StaticRouter basename={routerBasename()} location={withBasePath(pathname)}>
-      <div className="prerender">{page}</div>
-    </StaticRouter>,
+  const still = stillFor(pathname);
+  const stack = print(
+    pathname,
+    <div className="prerender" data-still={still}>
+      {page}
+      {still ? <div className="grain" aria-hidden /> : null}
+    </div>,
   );
 
-  /* React hoists resource hints — the preload links it writes for every
-     eager <img> — ahead of the tree, and with no <head> in the render they
-     arrive stuck to the front of the string. They belong in the document's
-     head, so they are split off and sent there with the route's own tags. */
-  const start = html.indexOf(PRERENDER_OPEN);
-  const hoisted = start > 0 ? html.slice(0, start) : "";
-  const body = start > 0 ? html.slice(start) : html;
+  // The router's own test for "this path opens the issue" (App.tsx).
+  const opensIssue = isKnownRoute(pathname);
+  const spread = spreadForRoute(pathname);
+  const opening = isDispatchRoute(pathname) ? "article" : spread;
+  const pictures = pictureLinks(opening);
 
   return {
-    head: [renderHead(metaForPath(pathname)), hoisted].filter(Boolean).join("\n    "),
-    body,
+    standsIn: still === "cover" || still === "reader",
+    head: [renderHead(metaForPath(pathname)), fontLinks(opening), pictures]
+      .filter(Boolean)
+      .join("\n    "),
+    body: lazily(from(PRERENDER_OPEN, stack), pictures),
+    gate: opensIssue
+      ? renderToStaticMarkup(<EntryStage pages={spreadFaces(spread).length} />)
+      : "",
+    firstPage:
+      opensIssue && pathname !== WALL_ROUTE
+        ? from(
+            "<main ",
+            print(
+              pathname,
+              <>
+                <SinglePageView targetSpread={spread} still />
+                <div className="grain" aria-hidden />
+              </>,
+            ),
+          )
+        : "",
   };
 }
