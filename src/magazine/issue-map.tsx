@@ -20,7 +20,7 @@ const BINDINGS: Record<string, Omit<SpreadBinding, "id">> = {
   features: { Component: ProjectsOpener },
   well: { Component: ProjectWell },
   resume: { Component: Resume },
-  library: { Component: Library },
+  library: { Component: Library, settlesAfterMount: true },
   dispatches: { Component: Dispatches },
   letters: { Component: Letters },
   back: { Component: BackCover, fullBleed: { verso: true, recto: true } },

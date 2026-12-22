@@ -48,7 +48,12 @@
 }
 
 /* End mark */
+/* No font on the site has a ✳. Naming the one macOS draws it in spares the
+   browser a search through every installed font, in the middle of the first
+   layout; elsewhere the name matches nothing and the search goes on. The mark
+   keeps the font beside it first, whose measurements place it on the line. */
 .end-mark {
+  font-family: var(--font-body), "Zapf Dingbats";
   display: inline-block;
   color: var(--red);
   font-size: 0.8em;

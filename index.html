@@ -48,12 +48,37 @@
     <!-- Every route is printed to static HTML at build time: the whole issue
          as the reader stack sits inside #root as .prerender. Crawlers, social
          scrapers and readers without JavaScript get the full magazine as real
-         markup. A visitor with JavaScript should go straight to the app
-         instead, so the js class hides that stack before first paint — no
-         flash of the reader before the book's entry loader — and React
-         replaces it on its first commit. -->
+         markup. A visitor with JavaScript gets one of three views instead, and
+         which one is settled here, before first paint: the build swaps this
+         script for src/boot.ts, which names the view on <html> and starts its
+         code downloading. The js class hides the stack, so nothing of it
+         flashes, and React replaces it on its first commit. Until then the
+         book has its loader (.entry-press), a phone its opening page
+         (src/single/firstPage.ts). -->
+    <!--boot:start-->
     <script>document.documentElement.classList.add("js")</script>
-    <style>html.js .prerender{display:none}</style>
+    <!--boot:end-->
+    <!-- Two kinds of page are printed just as the app draws them, so they stay
+         up until it does: an article, and the stack for a visitor on reduced
+         motion (no masthead entrance to replay) who opened it at the top. -->
+    <style>
+      html.js .prerender,
+      .entry-press {
+        display: none;
+      }
+      html[data-view="book"] .entry-press {
+        display: contents;
+      }
+      html.js .prerender[data-still="article"] {
+        display: block;
+      }
+      @media (prefers-reduced-motion: reduce) {
+        html.js .prerender[data-still="reader"],
+        html[data-view="reader"] .prerender[data-still="cover"] {
+          display: block;
+        }
+      }
+    </style>
   </head>
   <body style="background:#ffffff">
     <div id="root"></div>

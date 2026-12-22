@@ -1,3 +1,4 @@
+import { togglePersistentInteractionOpenKey } from "@/magazine/persistent-interactions";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -17,6 +18,7 @@ const scene = vi.hoisted(() => ({
     pointerY: number;
     foilPointerX: number;
     foilPointerY: number;
+    handoff: number;
   },
   onRiffleComplete: null as null | (() => void),
   ignite: undefined as
@@ -33,6 +35,7 @@ const scene = vi.hoisted(() => ({
         pointer: { inside: boolean };
         onLanded?: () => void;
       },
+  onFirstDraw: undefined as undefined | (() => void),
 }));
 
 vi.mock("@/book3d/BookScene", () => ({
@@ -41,23 +44,90 @@ vi.mock("@/book3d/BookScene", () => ({
     onRiffleComplete,
     ignite,
     drift,
+    onFirstDraw,
   }: {
     motion: NonNullable<typeof scene.motion>;
     onRiffleComplete: () => void;
     ignite: typeof scene.ignite;
     drift: typeof scene.drift;
+    onFirstDraw: () => void;
   }) => {
     scene.motion = motion;
     scene.onRiffleComplete = onRiffleComplete;
     scene.ignite = ignite;
     scene.drift = drift;
+    scene.onFirstDraw = onFirstDraw;
     return null;
   },
 }));
 
+/* The scene's chunk, already here, unless a test holds it or its light tables. */
+const chunk = vi.hoisted(() => ({ here: true }));
+const light = vi.hoisted(() => ({
+  ready: true,
+  arrive: null as null | (() => void),
+}));
+vi.mock("@/book3d/stageScene", async () => {
+  const module = {
+    ...(await import("@/book3d/StageCanvas")),
+    lightTablesReady: () => light.ready,
+    loadLightTables: () =>
+      new Promise<void>((resolve) => {
+        light.arrive = () => {
+          light.ready = true;
+          resolve();
+        };
+      }),
+  };
+  return { useStageScene: () => (chunk.here ? module : null) };
+});
+
+/* Every face is captured unless a test takes some away. */
+const pages = vi.hoisted(() => ({
+  missing: new Set<string>(),
+  /** Finishes the capture the stage last asked for. */
+  arrive: null as null | (() => void),
+  /** Lets go of it unfinished, as asking for anything else does. */
+  drop: null as null | (() => void),
+  /** Captures finish the moment they are asked for. */
+  instant: false,
+  requested: [] as string[][],
+  warming: [] as boolean[],
+  /** Times the background was asked to wait for the book to stop moving. */
+  deferred: 0,
+  forgotten: [] as number[],
+  farm: null as null | {
+    opening: readonly string[];
+    onReady: () => void;
+    onProgress: (progress: { loaded: number; total: number }) => void;
+  },
+}));
+
 vi.mock("@/book3d/pageTextures", () => ({
-  CaptureFarm: () => null,
-  getTextureProgress: () => ({ completed: 20, loaded: 20, total: 20 }),
+  CaptureFarm: (props: NonNullable<typeof pages.farm>) => {
+    pages.farm = props;
+    return null;
+  },
+  getTextureProgress: (keys: string[]) => ({
+    loaded: keys.filter((key) => !pages.missing.has(key)).length,
+    total: keys.length,
+  }),
+  pageTexturesReady: (keys: string[]) => !keys.some((key) => pages.missing.has(key)),
+  requestPageTextures: (keys: string[]) => {
+    pages.requested.push([...keys]);
+    pages.drop?.();
+    return new Promise<boolean>((resolve) => {
+      pages.drop = () => resolve(false);
+      pages.arrive = () => {
+        keys.forEach((key) => pages.missing.delete(key));
+        resolve(true);
+      };
+      if (pages.instant || keys.length === 0) pages.arrive();
+    });
+  },
+  allowTextureWarming: (allowed: boolean) => pages.warming.push(allowed),
+  deferTextureWarming: () => (pages.deferred += 1),
+  forgetSpreadTextures: (spreads: number[]) => pages.forgotten.push(...spreads),
   isSpreadTextureFresh: () => true,
   pageRasterLayout: () => ({
     pageWidth: 640,
@@ -145,6 +215,14 @@ function completeRiffle() {
   act(() => done());
 }
 
+/** The pages the stage is waiting for land, and it gets to act on them. */
+async function pagesArrive() {
+  await act(async () => {
+    pages.arrive!();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
+}
+
 function pointerTap(button: HTMLElement, pointerId: number) {
   expect(button.hasAttribute("disabled")).toBe(false);
   const pointer = {
@@ -164,6 +242,17 @@ afterEach(() => {
   scene.onRiffleComplete = null;
   scene.ignite = undefined;
   scene.drift = undefined;
+  scene.onFirstDraw = undefined;
+  chunk.here = true;
+  pages.missing.clear();
+  pages.arrive = null;
+  pages.drop = null;
+  pages.deferred = 0;
+  pages.forgotten = [];
+  pages.instant = false;
+  pages.requested = [];
+  pages.warming = [];
+  pages.farm = null;
   vi.unstubAllGlobals();
 });
 
@@ -911,5 +1000,317 @@ describe("BookStage page-turn input", () => {
       "08-09",
     );
     expect(stage.getAttribute("aria-busy")).toBe("false");
+  });
+});
+
+describe("the gloss light", () => {
+  afterEach(() => {
+    light.ready = true;
+    light.arrive = null;
+  });
+
+  it("holds a turn until its tables are here, then lets it go", async () => {
+    stubMatchMedia();
+    light.ready = false;
+    renderStage(1);
+    fireEvent.click(screen.getByRole("button", { name: "Next spread" }), { detail: 0 });
+    await settleModeTransition();
+    expect(scene.motion!.onSettled).toBeNull();
+    expect(light.arrive).not.toBeNull();
+
+    await act(async () => {
+      light.arrive!();
+      await Promise.resolve();
+    });
+    await settleModeTransition();
+    expect(scene.motion!.onSettled).toBeTypeOf("function");
+  });
+});
+
+describe("BookStage opening before every page is captured", () => {
+  const folio = (container: HTMLElement) =>
+    container.querySelector(".bstage__folio")!.textContent;
+  const loader = (container: HTMLElement) =>
+    container.querySelector(".entry-loader");
+
+  it("opens on the faces in front of the reader and drops the loader once they are drawn", () => {
+    stubMatchMedia();
+    pages.missing = new Set(["3:verso", "3:recto", "4:verso", "9:recto"]);
+    const { container, stage } = renderStage(3);
+
+    expect(pages.farm!.opening).toEqual(["3:verso", "3:recto"]);
+    expect(loader(container)!.textContent).toContain("00/02");
+    expect(stage.getAttribute("aria-busy")).toBe("true");
+    expect(scene.motion).toBeNull();
+
+    act(() => pages.farm!.onProgress({ loaded: 1, total: 2 }));
+    expect(loader(container)!.textContent).toContain("01/02");
+
+    // Captured: the scene can join the canvas, but nothing is on it yet.
+    pages.missing.delete("3:verso");
+    pages.missing.delete("3:recto");
+    act(() => pages.farm!.onReady());
+    expect(scene.motion).not.toBeNull();
+    expect(stage.getAttribute("aria-busy")).toBe("false");
+    expect(loader(container)).not.toBeNull();
+
+    act(() => scene.onFirstDraw!());
+    expect(loader(container)).toBeNull();
+  });
+
+  it("comes back to a bare stage behind the loader, and to a finished one without it", () => {
+    stubMatchMedia();
+    // Every page is captured, but the reader left before three.js had landed.
+    chunk.here = false;
+    const early = renderStage(3);
+    expect(loader(early.container)!.textContent).toContain("02/02");
+    chunk.here = true;
+    early.rerender(<BookStage targetSpread={3} onSpreadSettled={() => {}} />);
+    expect(loader(early.container)).not.toBeNull();
+    act(() => scene.onFirstDraw!());
+    expect(loader(early.container)).toBeNull();
+    early.unmount();
+
+    expect(loader(renderStage(3).container)).toBeNull();
+  });
+
+  it("opens either cover on its one face", () => {
+    stubMatchMedia();
+    renderStage(0);
+    expect(pages.farm!.opening).toEqual(["0:recto"]);
+    cleanup();
+    renderStage(10);
+    expect(pages.farm!.opening).toEqual(["10:verso"]);
+  });
+
+  it("holds a turn until the page behind it is captured, then makes it", async () => {
+    stubMatchMedia();
+    pages.missing = new Set(["2:verso", "2:recto"]);
+    const { container, stage } = renderStage(1);
+
+    pointerTap(screen.getByRole("button", { name: "Next spread" }), 1);
+    await settleModeTransition();
+    expect(scene.motion!.onSettled).toBeNull();
+    expect(stage.getAttribute("aria-busy")).toBe("true");
+    expect(pages.requested).toEqual([["1:verso", "1:recto", "2:verso", "2:recto"]]);
+
+    await pagesArrive();
+    completeTurn();
+    expect(folio(container)).toBe("04-05");
+  });
+
+  it("makes every queued turn when pages land before the wait was ever drawn", async () => {
+    stubMatchMedia();
+    // Captured on the spot, so the stage goes from idle to idle: nothing it
+    // renders says that the turn it held back can now go.
+    pages.instant = true;
+    pages.missing = new Set(["2:verso", "2:recto", "3:verso", "3:recto"]);
+    const { container } = renderStage(1);
+
+    const next = screen.getByRole("button", { name: "Next spread" });
+    await act(async () => {
+      pointerTap(next, 1);
+      pointerTap(next, 2);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    completeTurn();
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    completeTurn();
+    expect(folio(container)).toBe("06-07");
+  });
+
+  it("captures the sheets a jump flies past before it takes off", async () => {
+    stubMatchMedia();
+    pages.missing = new Set(["3:recto", "10:verso"]);
+    const { container } = renderStage(0);
+
+    fireEvent.keyDown(window, { key: "End" });
+    await settleModeTransition();
+    expect(scene.onRiffleComplete).not.toBeNull();
+    expect(folio(container)).toBe("COVER");
+    expect(pages.requested).toHaveLength(1);
+    expect(pages.requested[0]).toContain("10:verso");
+
+    await pagesArrive();
+    completeRiffle();
+    expect(folio(container)).toBe("END");
+  });
+
+  it("starts a held pull where it was pressed, and forgets one let go", async () => {
+    stubMatchMedia();
+    pages.missing = new Set(["2:verso"]);
+    const { container, stage } = renderStage(1);
+    const edge = container.querySelector(".bstage__edge--fore")!;
+    const press = { button: 0, pointerId: 7, clientX: 900, clientY: 300 };
+
+    fireEvent.pointerDown(edge, press);
+    await settleModeTransition();
+    fireEvent.pointerUp(window, press);
+    await pagesArrive();
+    expect(stage.classList.contains("bstage--dragging")).toBe(false);
+
+    pages.missing = new Set(["2:verso"]);
+    fireEvent.pointerDown(edge, press);
+    await settleModeTransition();
+    expect(stage.classList.contains("bstage--dragging")).toBe(false);
+    await pagesArrive();
+    expect(stage.classList.contains("bstage--dragging")).toBe(true);
+    fireEvent.pointerUp(window, press);
+  });
+
+  it.each([
+    { hand: "a flick", from: 900, to: 700, folio: "04-05" },
+    { hand: "a twitch", from: 900, to: 880, folio: "02-03" },
+    { hand: "a flick the other way", from: 700, to: 900, folio: "02-03" },
+  ])("treats $hand that beats its page like one that did not", async ({ from, to, folio: lands }) => {
+    stubMatchMedia();
+    pages.missing = new Set(["2:verso"]);
+    const { container, stage } = renderStage(1);
+    const edge = container.querySelector(".bstage__edge--fore")!;
+    const hand = { button: 0, pointerId: 7, clientY: 300 };
+    fireEvent.pointerDown(edge, { ...hand, clientX: from });
+    fireEvent.pointerMove(window, { ...hand, clientX: to });
+    fireEvent.pointerUp(window, { ...hand, clientX: to });
+    await settleModeTransition();
+    expect(folio(container)).toBe("02-03");
+    await pagesArrive();
+    expect(stage.classList.contains("bstage--dragging")).toBe(false);
+    if (lands !== "02-03") completeTurn();
+    expect(folio(container)).toBe(lands);
+    expect(stage.getAttribute("aria-busy")).toBe("false");
+  });
+
+  it("lets Drift float only leaves that are captured on both sides", async () => {
+    stubMatchMedia();
+    pages.missing = new Set(["8:recto"]);
+    const { stage } = renderStage(1, "drift");
+    await settleModeTransition();
+    expect(pages.requested.at(-1)).toHaveLength(20);
+
+    await reportFlatPose();
+    expect(stage.classList.contains("bstage--drift-ready")).toBe(false);
+
+    await pagesArrive();
+    await reportFlatPose();
+    expect(stage.classList.contains("bstage--drift-ready")).toBe(true);
+  });
+
+  it("lights Ignite only once every page it can burn down to is captured", async () => {
+    stubMatchMedia();
+    pages.missing = new Set(["9:recto"]);
+    const { stage } = renderStage(4, "ignite");
+    await settleModeTransition();
+    await reportFlatPose();
+    expect(stage.classList.contains("bstage--ignite-ready")).toBe(false);
+
+    await pagesArrive();
+    await reportFlatPose();
+    expect(stage.classList.contains("bstage--ignite-ready")).toBe(true);
+  });
+
+  it("captures in the background only while the book rests", async () => {
+    stubMatchMedia();
+    const { rerender } = renderStage(1);
+    expect(pages.warming.at(-1)).toBe(true);
+
+    pointerTap(screen.getByRole("button", { name: "Next spread" }), 1);
+    expect(pages.warming.at(-1)).toBe(false);
+    completeTurn();
+    expect(pages.warming.at(-1)).toBe(true);
+
+    rerender(<BookStage targetSpread={2} experienceMode="ignite" />);
+    expect(pages.warming.at(-1)).toBe(false);
+  });
+
+  it("calls off a turn still waiting for its pages when the reader picks another", async () => {
+    stubMatchMedia();
+    pages.missing = new Set(["2:verso", "2:recto", "5:verso", "5:recto"]);
+    const { container, rerender, stage } = renderStage(1);
+    const beat = () =>
+      act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      });
+
+    pointerTap(screen.getByRole("button", { name: "Next spread" }), 1);
+    await beat();
+    rerender(<BookStage targetSpread={5} />);
+    await beat();
+    expect(pages.requested[0]).toEqual(["1:verso", "1:recto", "2:verso", "2:recto"]);
+    expect(pages.requested[1]).toEqual([]);
+    expect(pages.requested.at(-1)).toContain("5:recto");
+
+    await pagesArrive();
+    completeRiffle();
+    expect(folio(container)).toBe("10-11");
+    // And the tap that never took off does not fire after the jump.
+    await beat();
+    expect(stage.getAttribute("aria-busy")).toBe("false");
+    expect(folio(container)).toBe("10-11");
+
+    // Home, back to the page being read: there is nowhere left to go.
+    pages.missing = new Set(["6:verso"]);
+    pointerTap(screen.getByRole("button", { name: "Next spread" }), 2);
+    await beat();
+    rerender(<BookStage targetSpread={4} />);
+    rerender(<BookStage targetSpread={5} />);
+    await beat();
+    expect(stage.getAttribute("aria-busy")).toBe("false");
+    expect(folio(container)).toBe("10-11");
+  });
+
+  it("hands the book back at once when a mode is called off before its pages are in", async () => {
+    stubMatchMedia();
+    pages.missing = new Set(["8:recto"]);
+    const { rerender, stage } = renderStage(1, "drift");
+    await settleModeTransition();
+    expect(stage.getAttribute("aria-busy")).toBe("true");
+    rerender(<BookStage targetSpread={1} experienceMode="read" />);
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(pages.requested.at(-1)).toEqual([]);
+    expect(stage.getAttribute("aria-busy")).toBe("false");
+  });
+
+  it("keeps the background off the thread while the book follows the pointer", () => {
+    stubMatchMedia();
+    const { stage } = renderStage(1);
+    fireEvent.pointerMove(stage, { clientX: 2, clientY: 2 });
+    expect(pages.deferred).toBe(1);
+
+    // Over the book: it flattens first, then its live page hides the canvas.
+    const over = { clientX: window.innerWidth / 2 + 40, clientY: window.innerHeight / 2 };
+    fireEvent.pointerMove(stage, over);
+    expect(pages.deferred).toBe(2);
+    scene.motion!.handoff = 1;
+    fireEvent.pointerMove(stage, over);
+    expect(pages.deferred).toBe(2);
+    // The move that leaves it starts the tilt, though the page is still up.
+    fireEvent.pointerMove(stage, { clientX: 2, clientY: 2 });
+    expect(pages.deferred).toBe(3);
+  });
+
+  it("comes back to the pages it left, all but the ones another view changed", () => {
+    stubMatchMedia();
+    renderStage(1).unmount();
+    renderStage(1).unmount();
+    expect(pages.forgotten).toEqual([]);
+    // The reader shows the same notes, and shares which one is open.
+    togglePersistentInteractionOpenKey("features", "a-note");
+    renderStage(1);
+    expect(pages.forgotten).toEqual([4]);
+  });
+
+  it("captures nothing in the background before the book itself is drawn", () => {
+    stubMatchMedia();
+    pages.missing = new Set(["0:recto"]);
+    renderStage(0);
+    pages.missing.clear();
+    act(() => pages.farm!.onReady());
+    expect(pages.warming).not.toContain(true);
+    act(() => scene.onFirstDraw!());
+    expect(pages.warming.at(-1)).toBe(true);
   });
 });

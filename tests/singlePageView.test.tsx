@@ -3,26 +3,11 @@ import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 
 /* The cover's masthead entrance is the loudest thing a remount would replay,
-   so this suite counts its tweens across turns. Mocked exactly as
-   coverMotionParity.test.tsx does. */
-const gsapMocks = vi.hoisted(() => {
-  const splitText = vi.fn(function SplitTextMock() {
-    return { chars: ["A"], revert: vi.fn() };
-  });
-  const from = vi.fn(() => ({ kill: vi.fn() }));
-  return { from, splitText };
-});
+   so this suite counts how often it plays across turns. */
+const entrance = vi.hoisted(() => ({ play: vi.fn(() => () => undefined) }));
 
-vi.mock("gsap", () => ({
-  default: { from: gsapMocks.from, registerPlugin: vi.fn() },
-}));
-vi.mock("gsap/SplitText", () => ({ SplitText: gsapMocks.splitText }));
-vi.mock("@/lib/motion", () => ({
-  motionOK: () => true,
-  EASE_SETTLE: "power4.out",
-  settleIn: () => null,
-  riseLines: () => null,
-}));
+vi.mock("@/lib/coverEntrance", () => ({ playCoverEntrance: entrance.play }));
+vi.mock("@/lib/motion", () => ({ motionOK: () => true }));
 
 import { FACES, faceForSpread, SPREADS } from "@/magazine/folio";
 import { SinglePageView } from "@/single/SinglePageView";
@@ -247,7 +232,7 @@ describe("the touch reader", () => {
   it("runs the cover's entrance exactly once, however many pages turn", async () => {
     stubMatchMedia(true);
     const { onSpreadSettled } = renderIssue();
-    const entrancesAfterMount = gsapMocks.from.mock.calls.length;
+    const entrancesAfterMount = entrance.play.mock.calls.length;
     expect(entrancesAfterMount).toBeGreaterThan(0);
 
     act(() => {
@@ -264,7 +249,7 @@ describe("the touch reader", () => {
     await waitFor(() => expect(onSpreadSettled).toHaveBeenLastCalledWith(0));
 
     // Turning away and back must not replay the masthead.
-    expect(gsapMocks.from.mock.calls.length).toBe(entrancesAfterMount);
+    expect(entrance.play.mock.calls.length).toBe(entrancesAfterMount);
   });
 
   it("lands a route on the spread's first face, never mid-spread", () => {

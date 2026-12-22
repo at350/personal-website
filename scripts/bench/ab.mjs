@@ -20,7 +20,7 @@ if (!baseDist || !candidateDist) {
   process.exit(1);
 }
 const rounds = Number(args.rounds || 3);
-const scenarios = (args.scenarios || "load,mobile,idle,turns,riffle,drag,ignite,drift").split(",");
+const scenarios = (args.scenarios || "load,early,mobile,idle,turns,riffle,drag,ignite,drift").split(",");
 const cpu = args.cpu || "1,4";
 const label = args.label || "ab";
 const out = {

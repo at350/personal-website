@@ -29,6 +29,9 @@ let held = false;
 let advanced = false;
 /** Loop position, 0–1, of every column the book has held. */
 const phases = new Map<string, number>();
+/** The same while the book is away: its textures outlive it, and still show
+    every column where it was last held. */
+let printed: ReadonlyMap<string, number> = new Map();
 const liveTracks = new Set<TrackEntry>();
 const farmTracks = new Set<TrackEntry>();
 
@@ -128,10 +131,13 @@ export function mosaicDriftAdvanced(): boolean {
   return advanced;
 }
 
-/** Back to the printed wall: every column at the start of its loop. The book
-    takes the clock with `hold`; leaving the book hands it back. */
+/** The book takes the clock with `hold` and puts every column back where its
+    textures show it, the start of its loop the first time. Leaving the book
+    hands the clock back, and walls elsewhere start from the beginning. */
 export function resetMosaicDrift(hold: boolean): void {
+  if (!hold) printed = new Map(phases);
   phases.clear();
+  if (hold) printed.forEach((phase, key) => phases.set(key, phase));
   held = hold;
   advanced = false;
   for (const entry of farmTracks) placeFarmTrack(entry);

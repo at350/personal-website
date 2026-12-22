@@ -6,7 +6,9 @@ import {
   type KeyboardEvent,
   type PointerEvent,
 } from "react";
-import { motion, useReducedMotion } from "motion/react";
+import { LazyMotion, domAnimation } from "motion/react";
+import * as m from "motion/react-m";
+import { useReducedMotion } from "@/lib/useReducedMotion";
 import "@/styles/experience-dock.css";
 
 export type ExperienceMode = "read" | "ignite" | "drift";
@@ -329,7 +331,8 @@ export function ExperienceDock({
   );
 
   return (
-    <motion.div
+    <LazyMotion features={domAnimation} strict>
+    <m.div
       ref={dockRef}
       className="experience-dock"
       role="toolbar"
@@ -361,7 +364,7 @@ export function ExperienceDock({
     >
       <div className="experience-dock__surface" aria-hidden="true" />
 
-      <motion.span
+      <m.span
         className="experience-dock__selection"
         aria-hidden="true"
         initial={false}
@@ -382,7 +385,7 @@ export function ExperienceDock({
         const openY = DOCK_PADDING + index * (ITEM_SIZE + ITEM_GAP);
 
         return (
-          <motion.button
+          <m.button
             key={id}
             ref={(node) => {
               buttonsRef.current[index] = node;
@@ -429,7 +432,7 @@ export function ExperienceDock({
               selectMode(id);
             }}
           >
-            <motion.span
+            <m.span
               className="experience-dock__icon-wrap"
               initial={false}
               animate={{
@@ -450,18 +453,19 @@ export function ExperienceDock({
               }
             >
               <Icon className="experience-dock__icon" />
-            </motion.span>
+            </m.span>
             <span className="experience-dock__label" aria-hidden="true">
               <span>{label}</span>
               <small>{detail}</small>
             </span>
-          </motion.button>
+          </m.button>
         );
       })}
 
       <span className="visually-hidden" role="status" aria-live="polite">
         {selectedDefinition?.label} mode selected
       </span>
-    </motion.div>
+    </m.div>
+    </LazyMotion>
   );
 }

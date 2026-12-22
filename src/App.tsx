@@ -1,69 +1,37 @@
-import {
-  Suspense,
-  lazy,
-  useCallback,
-  useEffect,
-  useState,
-  useSyncExternalStore,
-  type ComponentType,
-} from "react";
+import { Component, useCallback, useEffect, useLayoutEffect, type ReactNode } from "react";
 import { BrowserRouter, Route, Routes, useLocation, useNavigate } from "react-router";
 import {
   bookLocationForSpread,
   isKnownRoute,
   spreadForBookLocation,
 } from "./magazine/folio";
+import { spreadFaces } from "./book3d/pageFaces";
+import { lateModule } from "./lib/lateModule";
 
-/* The WebGL book (three.js and friends) loads only when the book is shown —
-   reader-mode visitors never pay for it. The Ignite and Drift cursors ride in
-   the same chunk: they only ever draw over the book, which cannot open before
-   that chunk arrives, so they need no request of their own — a mode switch
-   renders its cursor in the same commit, online or off — and phones and the
-   reader never download them. */
-interface ModeCursors {
-  IgniteCursor: ComponentType;
-  DriftCursor: ComponentType;
-}
-let modeCursors: ModeCursors | null = null;
-const modeCursorListeners = new Set<() => void>();
-const BookStage = lazy(() =>
-  import("./book3d/BookStage").then((m) => {
-    modeCursors = { IgniteCursor: m.IgniteCursor, DriftCursor: m.DriftCursor };
-    modeCursorListeners.forEach((listener) => listener());
-    return { default: m.BookStage };
-  }),
-);
-const subscribeModeCursors = (listener: () => void) => {
-  modeCursorListeners.add(listener);
-  return () => {
-    modeCursorListeners.delete(listener);
-  };
-};
-const readModeCursors = () => modeCursors;
-/* The Blaze fire background (WebGL) loads only once Ignite is chosen. */
-const Blaze = lazy(() =>
-  import("./components/canvasui/Blaze").then((m) => ({ default: m.Blaze })),
-);
-/* The touch reader is the phone's home, so it loads without three.js. */
-const SinglePageView = lazy(() =>
-  import("./single/SinglePageView").then((m) => ({ default: m.SinglePageView })),
-);
-import { useViewportMode } from "./magazine/useViewportMode";
+/* The desktop's home: the stage, the dock and, behind them, three.js. Phones
+   and the reader never pay for any of it. */
+const useBookView = lateModule(() => import("./routes/BookView"));
+import { refuseBook, useViewportMode } from "./magazine/useViewportMode";
 import { ReaderView } from "./routes/ReaderView";
 import { WritingPage } from "./routes/WritingPage";
 import { NotFound } from "./routes/NotFound";
 import { applyMeta } from "./lib/meta";
 import { routerBasename } from "./lib/basePath";
 import { CursorOrb } from "./components/CursorOrb";
-import {
-  ExperienceDock,
-  type ExperienceMode,
-} from "./components/ExperienceDock";
-/* The mode cursors live in the book's chunk, but their stylesheets stay in
-   the entry CSS, exactly where the cursors' static imports used to put them:
-   a stylesheet inserted when a chunk arrives would reorder the cascade. */
+import { EntryStage } from "./components/EntryLoader";
+/* The dock and the mode cursors live in the book's chunks, but their
+   stylesheets stay in the entry CSS, exactly where their static imports used
+   to put them: a stylesheet inserted when a chunk arrives would reorder the
+   cascade. */
+import "./styles/experience-dock.css";
 import "./styles/ignite.css";
 import "./styles/drift.css";
+/* The touch reader is the phone's home. It weighs less than one picture, so it
+   rides in the entry: a chunk of its own cost a phone a round trip and a blank
+   frame before the first page. Imported last, so single.css still follows
+   every other sheet, exactly where its chunk's link used to land. */
+import { SinglePageView } from "./single/SinglePageView";
+import { paintPicturesAtOnce, resumeReader, retireFirstPage } from "./single/firstPage";
 
 function IssueView() {
   const location = useLocation();
@@ -88,7 +56,11 @@ function IssueView() {
       />
     );
   }
-  return <BookView />;
+  return (
+    <BookBoundary>
+      <BookRoute />
+    </BookBoundary>
+  );
 }
 
 function SingleView({
@@ -118,84 +90,37 @@ function SingleView({
   );
 
   return (
-    <Suspense fallback={<div style={{ minHeight: "100vh", background: "#fff" }} />}>
-      <SinglePageView
-        targetSpread={target}
-        onSpreadSettled={onSettled}
-        canOpenBook={canOpenBook}
-        onOpenBook={onOpenBook}
-        onOpenReader={onOpenReader}
-      />
-    </Suspense>
+    <SinglePageView
+      targetSpread={target}
+      onSpreadSettled={onSettled}
+      canOpenBook={canOpenBook}
+      onOpenBook={onOpenBook}
+      onOpenReader={onOpenReader}
+    />
   );
 }
 
-function BookView() {
+/** When part of the book's code never arrives, the reader opens instead: it
+    is in the entry, so it is always at hand. */
+class BookBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  componentDidCatch() {
+    refuseBook();
+  }
+  render() {
+    return this.state.failed ? null : this.props.children;
+  }
+}
+
+function BookRoute() {
   const location = useLocation();
-  const navigate = useNavigate();
+  const view = useBookView();
+  if (view) return <view.BookView onUnavailable={refuseBook} />;
   const target = spreadForBookLocation(location.pathname, location.state);
-  const [experienceMode, setExperienceMode] =
-    useState<ExperienceMode>("read");
-  const cursors = useSyncExternalStore(
-    subscribeModeCursors,
-    readModeCursors,
-    readModeCursors,
-  );
-
-  const onSettled = useCallback(
-    (index: number) => {
-      const destination = bookLocationForSpread(index);
-      if (destination.pathname !== location.pathname || target !== index) {
-        navigate(destination.pathname, {
-          replace: true,
-          state: destination.state,
-        });
-      }
-    },
-    [location.pathname, navigate, target],
-  );
-
-  return (
-    <>
-      <Suspense fallback={<div style={{ minHeight: "100vh", background: "#fff" }} />}>
-        <BookStage
-          targetSpread={target}
-          onSpreadSettled={onSettled}
-          experienceMode={experienceMode}
-          onExperienceModeChange={setExperienceMode}
-        />
-      </Suspense>
-      {experienceMode === "ignite" ? (
-        <Suspense fallback={null}>
-          <div className="ignite-blaze" aria-hidden>
-            <Blaze
-              height={0.97}
-              distortion={0.6}
-              distortionScale={0.5}
-              speed={1}
-              sparks={0.5}
-              sparkDensity={1.5}
-              sparkSize={1}
-              layers={4}
-              smoke={0.5}
-              glow={1.5}
-              sparkColor={[1, 0.4, 0.051]}
-              smokeColor={[1, 0.4314, 0.102]}
-              style={{ width: "100%", height: "100%" }}
-            >
-              {null}
-            </Blaze>
-          </div>
-        </Suspense>
-      ) : null}
-      {experienceMode === "ignite" && cursors ? <cursors.IgniteCursor /> : null}
-      {experienceMode === "drift" && cursors ? <cursors.DriftCursor /> : null}
-      <ExperienceDock
-        mode={experienceMode}
-        onModeChange={setExperienceMode}
-      />
-    </>
-  );
+  return <EntryStage pages={spreadFaces(target).length} />;
 }
 
 function ReaderRoute() {
@@ -224,6 +149,18 @@ function Meta() {
   return null;
 }
 
+/* Last in the tree, so its effects follow every page's own. What the static
+   page has shown by now, the app's first frame must show too, and where the
+   reader was in it. */
+function FirstPageRetired() {
+  useLayoutEffect(() => {
+    paintPicturesAtOnce(document);
+    resumeReader();
+  }, []);
+  useEffect(retireFirstPage, []);
+  return null;
+}
+
 export default function App() {
   return (
     <BrowserRouter basename={routerBasename()}>
@@ -235,6 +172,7 @@ export default function App() {
       </Routes>
       <div className="grain" aria-hidden />
       <CursorOrb />
+      <FirstPageRetired />
     </BrowserRouter>
   );
 }

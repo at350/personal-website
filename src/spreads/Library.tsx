@@ -1,5 +1,5 @@
 import type { SpreadFaceProps } from "@/magazine/spread-types";
-import { loadMedia } from "@/lib/media/store";
+import { items } from "virtual:media-library";
 import {
   LIBRARY_FILTERS,
   MediaWall,
@@ -7,8 +7,6 @@ import {
   useLibraryFilter,
 } from "@/components/MediaWall";
 import "@/styles/spreads/library.css";
-
-const items = loadMedia();
 
 /** Pages 14–15 — THE LIBRARY. Verso's chips filter the whole spread. */
 export function Library({ face }: SpreadFaceProps) {

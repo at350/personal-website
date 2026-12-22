@@ -1,10 +1,11 @@
 /* The physical book: page stacks with real thickness, a bending leaf,
    one key light, honest shadows. World units are CSS pixels. */
 
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
+import "./threeCatalogue";
+import "./rectAreaLight";
 import * as THREE from "three";
-import { RectAreaLightUniformsLib } from "three/examples/jsm/lights/RectAreaLightUniformsLib.js";
-import { useFrame, useLoader, useThree } from "@react-three/fiber";
+import { useFrame, useThree } from "@react-three/fiber";
 import {
   LEAF_ROWS,
   LEAF_SEGMENTS,
@@ -27,20 +28,15 @@ import {
   fadeSettlingActivity,
   paperGleamActivity,
 } from "./paperMaterial";
-import {
-  setPaperMaterialActivity,
-  usePageMaterial,
-  usePaperBumpTexture,
-} from "./usePageMaterial";
+import { setPaperMaterialActivity, usePageMaterial } from "./usePageMaterial";
+import { coverHologramPattern, paperBumpTexture } from "./scenePictures";
 import {
   SETTLE_HOLD_MAX,
   SETTLE_PROGRESS_TOLERANCE,
   SETTLE_VELOCITY_TOLERANCE,
   settleComplete,
 } from "./settle";
-import { withBasePath } from "@/lib/basePath";
 import {
-  COVER_HOLOGRAM_PATTERN_PATH,
   coverHologramTiltEnvelope,
   isMovingCoverSheet,
   isTiltableCoverStack,
@@ -167,25 +163,9 @@ function edgeTexture(): THREE.CanvasTexture {
   return t;
 }
 
-/** One authored UV mask, shared by the tilted stack and bending cover leaf. */
+/** The cover's foil, lit by the live pointer. */
 function useCoverHologramMaterial(motion: BookMotion) {
-  const pattern = useLoader(
-    THREE.TextureLoader,
-    withBasePath(COVER_HOLOGRAM_PATTERN_PATH),
-  );
-  useEffect(() => {
-    pattern.colorSpace = THREE.NoColorSpace;
-    pattern.generateMipmaps = true;
-    pattern.minFilter = THREE.LinearMipmapLinearFilter;
-    pattern.magFilter = THREE.LinearFilter;
-    pattern.anisotropy = 8;
-    pattern.needsUpdate = true;
-  }, [pattern]);
-  const material = useMemo(
-    () => createCoverHologramMaterial(pattern),
-    [pattern],
-  );
-  useEffect(() => () => material.dispose(), [material]);
+  const material = useStillCoverHologramMaterial();
   useFrame(() => {
     updateCoverHologramMaterial(material, {
       pointerX: motion.foilPointerX,
@@ -197,43 +177,42 @@ function useCoverHologramMaterial(motion: BookMotion) {
   return material;
 }
 
-/** Transparent at untouched rest; revealed imperatively by regular 3D tilt. */
+/** The same foil for a leaf that lights it from its own clock. */
+function useStillCoverHologramMaterial() {
+  const material = useMemo(
+    () => createCoverHologramMaterial(coverHologramPattern()),
+    [],
+  );
+  useEffect(() => () => material.dispose(), [material]);
+  return material;
+}
+
+/** Transparent at untouched rest; revealed imperatively by regular 3D tilt.
+    Hidden rather than taken away when there is no cover to tilt: three.js drops
+    a shader with the last material that uses it, and the leaf that carries the
+    cover off would stop to compile the same one again. */
 function TiltedCoverHologram({
   motion,
   pw,
   ph,
+  visible,
 }: {
   motion: BookMotion;
   pw: number;
   ph: number;
+  visible: boolean;
 }) {
   const material = useCoverHologramMaterial(motion);
   return (
-    <mesh position={[pw / 2, 0, 0.32]} material={material} renderOrder={3}>
+    <mesh
+      position={[pw / 2, 0, 0.32]}
+      material={material}
+      renderOrder={3}
+      visible={visible}
+    >
       <planeGeometry args={[pw, ph]} />
     </mesh>
   );
-}
-
-function useFastCoverHologramMaterial() {
-  const pattern = useLoader(
-    THREE.TextureLoader,
-    withBasePath(COVER_HOLOGRAM_PATTERN_PATH),
-  );
-  useEffect(() => {
-    pattern.colorSpace = THREE.NoColorSpace;
-    pattern.generateMipmaps = true;
-    pattern.minFilter = THREE.LinearMipmapLinearFilter;
-    pattern.magFilter = THREE.LinearFilter;
-    pattern.anisotropy = 8;
-    pattern.needsUpdate = true;
-  }, [pattern]);
-  const material = useMemo(
-    () => createCoverHologramMaterial(pattern),
-    [pattern],
-  );
-  useEffect(() => () => material.dispose(), [material]);
-  return material;
 }
 
 function Stack({
@@ -326,17 +305,7 @@ function Stack({
   );
 }
 
-/* Rect-area lights render as black without their LTC lookup tables. Install
-   them once, before any material that samples the gloss light compiles. */
-let rectAreaLightReady = false;
-function ensureRectAreaLightUniforms() {
-  if (rectAreaLightReady) return;
-  RectAreaLightUniformsLib.init();
-  rectAreaLightReady = true;
-}
-
 function GlossLight({ pw, ph }: { pw: number; ph: number }) {
-  ensureRectAreaLightUniforms();
   const light = useRef<THREE.RectAreaLight>(null);
   useEffect(() => {
     light.current?.lookAt(0, 0, 0);
@@ -376,12 +345,8 @@ function Leaf({
   const frontKey = sheet !== null ? pageKey(sheet, "recto") : null;
   const backKey = sheet !== null ? pageKey(sheet + 1, "verso") : null;
   const frontMat = usePageMaterial(frontKey, false, paperBump);
-  const backMat = usePageMaterial(backKey, true, paperBump);
+  const backMat = usePageMaterial(backKey, true, paperBump, THREE.BackSide);
   const hologramMat = useCoverHologramMaterial(motion);
-  useEffect(() => {
-    frontMat.side = THREE.FrontSide;
-    backMat.side = THREE.BackSide;
-  }, [backMat, frontMat]);
 
   const geometry = useMemo(() => {
     const g = new THREE.PlaneGeometry(pw, ph, LEAF_SEGMENTS, LEAF_ROWS);
@@ -519,13 +484,8 @@ function FastLeaf({
   const frontKey = sheet === null ? null : pageKey(sheet, "recto");
   const backKey = sheet === null ? null : pageKey(sheet + 1, "verso");
   const frontMat = usePageMaterial(frontKey, false, paperBump);
-  const backMat = usePageMaterial(backKey, true, paperBump);
-  const hologramMat = useFastCoverHologramMaterial();
-
-  useEffect(() => {
-    frontMat.side = THREE.FrontSide;
-    backMat.side = THREE.BackSide;
-  }, [backMat, frontMat]);
+  const backMat = usePageMaterial(backKey, true, paperBump, THREE.BackSide);
+  const hologramMat = useStillCoverHologramMaterial();
 
   const geometry = useMemo(
     () => new THREE.PlaneGeometry(pw, ph, FAST_LEAF_SEGMENTS, FAST_LEAF_ROWS),
@@ -692,14 +652,9 @@ function HiddenTicker() {
 }
 
 function Rig({ ph }: { ph: number }) {
-  const { camera, gl, size } = useThree();
-  useEffect(() => {
-    // White paper must render as white paper: no filmic curve between the
-    // texture and the screen, or the mesh reads gray next to the DOM overlay.
-    gl.toneMapping = THREE.NoToneMapping;
-    gl.outputColorSpace = THREE.SRGBColorSpace;
-  }, [gl]);
-  useEffect(() => {
+  const { camera, size } = useThree();
+  // A layout effect, so the first frame already has it.
+  useLayoutEffect(() => {
     const cam = camera as THREE.PerspectiveCamera;
     cam.fov = CAM_FOV;
     const d = size.height / 2 / Math.tan(THREE.MathUtils.degToRad(CAM_FOV / 2));
@@ -724,6 +679,8 @@ interface BookSceneProps {
   pw: number;
   ph: number;
   onRiffleComplete: () => void;
+  /** The book is on the canvas for the first time. */
+  onFirstDraw?: () => void;
   ignite?: {
     active: boolean;
     revision: number;
@@ -753,13 +710,14 @@ export function BookScene({
   pw,
   ph,
   onRiffleComplete,
+  onFirstDraw,
   ignite,
   drift,
 }: BookSceneProps) {
   const group = useRef<THREE.Group>(null);
   const light = useRef<THREE.DirectionalLight>(null);
   const clockRef = useRef(0);
-  const paperBump = usePaperBumpTexture();
+  const paperBump = paperBumpTexture();
   const camera = useThree((state) => state.camera);
 
   // Explicit frame order keeps every channel causal in the same rendered
@@ -955,7 +913,10 @@ export function BookScene({
       <HiddenTicker />
       {/* Ignite and Drift simulate every frame; the reading book mostly
           rests, and its unchanged frames are not redrawn. */}
-      <RenderOnChange always={Boolean(ignite?.active || drift?.active)} />
+      <RenderOnChange
+        always={Boolean(ignite?.active || drift?.active)}
+        onFirstDraw={onFirstDraw}
+      />
       <ambientLight intensity={0.48} />
       <GlossLight pw={pw} ph={ph} />
       <directionalLight
@@ -1025,9 +986,12 @@ export function BookScene({
               <planeGeometry args={[pw * 2, ph]} />
               <shadowMaterial transparent opacity={0.15} depthWrite={false} />
             </mesh>
-            {isTiltableCoverStack(current, sheet, riffle !== null) ? (
-              <TiltedCoverHologram motion={motion} pw={pw} ph={ph} />
-            ) : null}
+            <TiltedCoverHologram
+              motion={motion}
+              pw={pw}
+              ph={ph}
+              visible={isTiltableCoverStack(current, sheet, riffle !== null)}
+            />
             <Leaf sheet={sheet} motion={motion} pw={pw} ph={ph} paperBump={paperBump} />
             <FastRiffle
               transition={riffle}

@@ -98,6 +98,10 @@
   }
 }
 
+.letter__signoff .end-mark {
+  font-family: var(--font-display), "Zapf Dingbats";
+}
+
 /* ————— Recto (p. 05): the portrait plate ————— */
 
 .letter[data-face="recto"] {

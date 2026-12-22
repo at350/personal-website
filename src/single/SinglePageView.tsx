@@ -11,9 +11,16 @@
    ready), and React treats a slot change as an unmount, so every turn
    replayed entrance animations and re-decoded images on the pages involved.
    Stable identity is what makes a landed page arrive settled — the same
-   contract the book keeps by rasterizing its moving pages. */
+   contract the book keeps by rasterizing its moving pages.
+
+   What a sheet carries is printed separately. All twenty faces at once meant
+   a phone asked for every image in the issue at once, and the page on screen
+   shared the line with the rest. So the first commit prints only the page it
+   opens on, and the others follow outward from there (usePrintRun). A face is
+   printed once, ahead of being seen, and never taken back. */
 
 import {
+  startTransition,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -49,7 +56,9 @@ import {
   shouldEngage,
   type PointerSample,
 } from "./dragMath";
+import { dropFirstPage } from "./firstPage";
 import { springAtRest, stepSpring } from "./flipSpring";
+import { watchOverflow } from "./overflow";
 import "@/styles/single.css";
 
 const TOTAL_FACES = FACES.length;
@@ -62,70 +71,131 @@ interface SinglePageViewProps {
   canOpenBook?: boolean;
   onOpenBook?: () => void;
   onOpenReader?: () => void;
+  /** Printed at build time (see firstPage.ts): the opening page alone, without
+      the nineteen sheets waiting behind it. */
+  still?: boolean;
 }
 
-/** The paper fades behind the folio and running head are honest only on pages
-    that actually scroll: painting them over the cover's barcode or the
-    colophon's closing mark washes out content that was never going anywhere.
-    Track where the page's scroller stands and expose it as data attributes
-    the stylesheet keys on. */
-function useOverflowState(frontRef: RefObject<HTMLDivElement | null>) {
+/** A page is only measured once there is a page: see `printed` below. */
+function useOverflowState(
+  frontRef: RefObject<HTMLDivElement | null>,
+  printed: boolean,
+) {
   useEffect(() => {
-    const front = frontRef.current;
-    if (!front) return;
-    const scroller = front.querySelector<HTMLElement>(
-      ":scope > *:not(.running-head):not(.folio):not([data-paper-overlay])",
-    );
-    if (!scroller) return;
+    if (printed && frontRef.current) return watchOverflow(frontRef.current);
+  }, [frontRef, printed]);
+}
 
-    const sync = () => {
-      const above = scroller.scrollTop > 2;
-      const below =
-        scroller.scrollTop + scroller.clientHeight < scroller.scrollHeight - 2;
-      front.dataset.overflowTop = above ? "true" : "false";
-      front.dataset.overflowBottom = below ? "true" : "false";
-    };
-    sync();
+/* ---- the print run ------------------------------------------------------ */
 
-    scroller.addEventListener("scroll", sync, { passive: true });
-    let observer: ResizeObserver | null = null;
-    if (typeof ResizeObserver !== "undefined") {
-      observer = new ResizeObserver(sync);
-      observer.observe(front);
-      observer.observe(scroller);
-      // Content can grow after mount (images, the library restocking).
-      if (scroller.firstElementChild) observer.observe(scroller.firstElementChild);
+/** A stalled image holds the next pages back no longer than this. */
+const RING_TIMEOUT_MS = 2500;
+
+function whenIdle(run: () => void): () => void {
+  // Safari has no idle callback; a beat after the commit is near enough.
+  if (!("requestIdleCallback" in window)) {
+    const timer = globalThis.setTimeout(run, 60);
+    return () => globalThis.clearTimeout(timer);
+  }
+  const id = window.requestIdleCallback(run, { timeout: 500 });
+  return () => window.cancelIdleCallback(id);
+}
+
+/** Calls back once, when every eager image under `root` has landed or failed.
+    Lazy ones decide for themselves when to start, so they are not waited for. */
+function whenImagesLand(root: HTMLElement | null, done: () => void): () => void {
+  const images = [...(root?.querySelectorAll<HTMLImageElement>("img") ?? [])].filter(
+    (image) => image.loading !== "lazy" && !image.complete,
+  );
+  if (images.length === 0) {
+    done();
+    return () => undefined;
+  }
+  const waiting = new Set<EventTarget>(images);
+  const stop = () => {
+    window.clearTimeout(timer);
+    for (const image of images) {
+      image.removeEventListener("load", landed);
+      image.removeEventListener("error", landed);
     }
+  };
+  const finish = () => {
+    stop();
+    done();
+  };
+  const landed = (event: Event) => {
+    waiting.delete(event.currentTarget!);
+    if (waiting.size === 0) finish();
+  };
+  const timer = window.setTimeout(finish, RING_TIMEOUT_MS);
+  for (const image of images) {
+    image.addEventListener("load", landed);
+    image.addEventListener("error", landed);
+  }
+  return stop;
+}
+
+/** How far from the page on screen faces are printed: the page itself in the
+    first commit, then one more ring of neighbours each time the last ring's
+    images have landed and the thread is idle. The next page is therefore
+    always the next thing on the wire. Holds still while paper is moving. */
+function usePrintRun(
+  paperRef: RefObject<HTMLDivElement | null>,
+  busy: boolean,
+): number {
+  const [reach, setReach] = useState(0);
+  useEffect(() => {
+    if (busy || reach >= TOTAL_FACES - 1) return;
+    let cancelIdle: (() => void) | null = null;
+    const cancelImages = whenImagesLand(paperRef.current, () => {
+      cancelIdle = whenIdle(() =>
+        startTransition(() => setReach((ring) => ring + 1)),
+      );
+    });
     return () => {
-      scroller.removeEventListener("scroll", sync);
-      observer?.disconnect();
+      cancelImages();
+      cancelIdle?.();
     };
-  }, [frontRef]);
+  }, [paperRef, busy, reach]);
+  return reach;
 }
 
 function Sheet({
   index,
   role,
+  due,
+  opening,
   sheetRef,
 }: {
   index: number;
   role: SheetRole;
+  /** The page is on screen or close enough to be next. */
+  due: boolean;
+  /** The page the reader opened on: the only one that runs its entrance. */
+  opening: boolean;
   sheetRef: (node: HTMLDivElement | null) => void;
 }) {
   const frontRef = useRef<HTMLDivElement>(null);
-  useOverflowState(frontRef);
+  /* Latched: a printed face stays printed however far the reader goes. */
+  const [printed, setPrinted] = useState(due);
+  if (due && !printed) setPrinted(true);
+  useOverflowState(frontRef, printed);
   const def = FACES[index]!;
 
   return (
     <div
-      className="single__sheet"
+      /* --ready is what the cover checks before playing its masthead: a page
+         printed on the way to being seen must arrive already settled. */
+      className={opening ? "single__sheet" : "single__sheet single__face--ready"}
       data-role={role}
       ref={sheetRef}
       aria-hidden={role !== "under" || undefined}
       inert={role === "idle" || undefined}
     >
       <div className="single__sheet-front" ref={frontRef}>
-        <PageFace spread={def.spread} side={def.side} mode="single" />
+        {printed ? (
+          <PageFace spread={def.spread} side={def.side} mode="single" />
+        ) : null}
         <div className="single__shade" data-paper-overlay aria-hidden />
         <div className="single__fade single__fade--top" data-paper-overlay aria-hidden />
         <div
@@ -145,6 +215,7 @@ export function SinglePageView({
   canOpenBook = false,
   onOpenBook,
   onOpenReader,
+  still = false,
 }: SinglePageViewProps) {
   const [state, dispatch] = useReducer(
     (s: EngineState, e: EngineEvent) => reduce(s, e, TOTAL_FACES),
@@ -152,6 +223,7 @@ export function SinglePageView({
     initialEngineState,
   );
   const { current, sheet, riffle, settleTarget, dragging, progress } = state;
+  const [openingFace] = useState(current);
   const reducedMotion = usePrefersReducedMotion();
   const [contentsOpen, setContentsOpen] = useState(false);
 
@@ -174,6 +246,8 @@ export function SinglePageView({
 
   const face = FACES[current];
   const underFace = sheet === null ? current : sheet + 1;
+  const busy = sheet !== null || riffle !== null;
+  const reach = usePrintRun(paperRef, busy);
 
   /* Aim the paint at the turning sheet before the browser shows the commit —
      a backward turn's leaf must already lie flipped (--flip: 1) on its first
@@ -190,6 +264,12 @@ export function SinglePageView({
     paintTargetRef.current = sheetRefs.current[sheet] ?? null;
     paint(progress);
   }, [sheet, progress, paint]);
+
+  /* The printed first page may still be finishing its entrance over this one.
+     Anything the reader sets in motion happens on the live page, in view. */
+  useLayoutEffect(() => {
+    if (busy || contentsOpen) dropFirstPage();
+  }, [busy, contentsOpen]);
 
   /* ---- settle -------------------------------------------------------- */
 
@@ -419,7 +499,6 @@ export function SinglePageView({
 
   /* ---- render -------------------------------------------------------- */
 
-  const busy = sheet !== null || riffle !== null;
   const announcement = useMemo(() => {
     const spread = spreadForFace(current);
     return `${pageLabel(spread)} · ${SPREADS[spread]?.label ?? ""}`;
@@ -453,11 +532,18 @@ export function SinglePageView({
               : index === underFace
                 ? "under"
                 : "idle";
+          if (still && role === "idle") return null;
           return (
             <Sheet
               key={`${def.spread}:${def.side}`}
               index={index}
               role={role}
+              due={
+                role !== "idle" ||
+                index === riffle?.to ||
+                Math.abs(index - current) <= reach
+              }
+              opening={index === openingFace}
               sheetRef={(node) => {
                 sheetRefs.current[index] = node;
               }}

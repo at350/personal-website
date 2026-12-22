@@ -7,7 +7,8 @@ import {
   type CSSProperties,
 } from "react";
 import { Link } from "react-router";
-import type { MediaImage, MediaItem, MediaKind, MediaSource } from "@/lib/media/types";
+import type { MediaKind, MediaSource } from "@/lib/media/types";
+import { WALL_CAPACITY, type PrintedMedia } from "@/lib/media/printed";
 import { withBasePath } from "@/lib/basePath";
 import { distinctExcerpt } from "@/lib/copy";
 import { registerMosaicTrack } from "./mosaicDrift";
@@ -66,7 +67,7 @@ const MOSAIC_COLUMNS = 3;
 const MOSAIC_NARROW_COLUMNS = 2;
 /** Phone paper is ~360px; three catalog columns become unreadable there. */
 export const MOSAIC_NARROW_MAX_WIDTH = 420;
-const PLATES_PER_COLUMN = 7;
+const PLATES_PER_COLUMN = WALL_CAPACITY / 2 / MOSAIC_COLUMNS;
 
 /** Degenerate/unmeasured widths keep the printed three-column wall, so jsdom
     and the capture farm do not collapse to the phone layout. */
@@ -96,7 +97,7 @@ const SOURCE_LABELS: Record<MediaSource, string> = {
 };
 
 interface MediaWallProps {
-  items: MediaItem[];
+  items: PrintedMedia[];
   page: "verso" | "recto";
 }
 
@@ -111,7 +112,10 @@ export function MediaWall({ items, page }: MediaWallProps) {
     .filter((_, i) => i % 2 === parity)
     .slice(0, columnCount * PLATES_PER_COLUMN);
 
-  useEffect(() => {
+  /* Measured before paint, not after: the first deal is always the printed
+     three columns, and a phone that painted it asked the network for a third
+     column of covers it then threw away. */
+  useLayoutEffect(() => {
     const node = wallRef.current;
     if (!node) return;
     const apply = (width: number) => setColumnCount(mosaicColumnCount(width));
@@ -179,7 +183,7 @@ export function columnLoops(copyHeight: number, columnHeight: number): boolean {
 }
 
 interface MediaColumnProps {
-  plates: MediaItem[];
+  plates: PrintedMedia[];
   column: number;
   columnCount: number;
   page: "verso" | "recto";
@@ -279,7 +283,7 @@ function catalogDate(iso: string): string {
   return iso.slice(0, 10).replaceAll("-", ".");
 }
 
-function sourceLine(item: MediaItem): string {
+function sourceLine(item: PrintedMedia): string {
   // A diary entry carries two dates; the night a film was watched — or the
   // day a book was finished — is the fact worth printing, so it outranks
   // the moment the entry was posted.
@@ -314,7 +318,7 @@ function StarRating({ value }: { value: number }) {
 }
 
 /** Skeleton block until the image arrives, then a 200ms fade. */
-function PlateThumb({ image, alt }: { image: MediaImage; alt: string }) {
+function PlateThumb({ image, alt }: { image: NonNullable<PrintedMedia["image"]>; alt: string }) {
   const [loaded, setLoaded] = useState(false);
   const ratio =
     image.width !== undefined && image.height !== undefined
@@ -346,7 +350,7 @@ function PlateThumb({ image, alt }: { image: MediaImage; alt: string }) {
   );
 }
 
-function MediaPlate({ item, index }: { item: MediaItem; index: string }) {
+function MediaPlate({ item, index }: { item: PrintedMedia; index: string }) {
   const className = `media-plate media-plate--${item.kind}`;
   const excerpt =
     item.kind === "photo" ? undefined : distinctExcerpt(item.title, item.excerpt);
@@ -361,7 +365,7 @@ function MediaPlate({ item, index }: { item: MediaItem; index: string }) {
         <PlateThumb
           image={item.image}
           // The adjacent title already names linked covers and thumbnails.
-          alt={item.kind === "photo" ? item.image.alt : ""}
+          alt={item.kind === "photo" ? (item.image.alt ?? "") : ""}
         />
       ) : null}
       <h3 className="media-plate__title">{item.title}</h3>

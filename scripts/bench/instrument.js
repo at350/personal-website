@@ -9,7 +9,8 @@
     fcp: 0,
     cls: 0,
     marks: {},
-    captureTimes: [],
+    /** When each page face was drawn to its canvas, in order. */
+    pages: [],
     draws: 0,
     uploads: 0,
     uploadPixels: 0,
@@ -77,24 +78,28 @@
       wrap(proto, name, upload);
   }
 
-  let lastCount = null;
+  // Every page face ends as one image drawn into a page-sized canvas.
+  const drawImage = CanvasRenderingContext2D.prototype.drawImage;
+  CanvasRenderingContext2D.prototype.drawImage = function (source, ...rest) {
+    const result = drawImage.call(this, source, ...rest);
+    const { width, height } = this.canvas;
+    if (source instanceof HTMLImageElement && width > 300 && height > width) {
+      P.pages.push(performance.now());
+    }
+    return result;
+  };
+
   const check = () => {
     const now = performance.now();
     const stage = document.querySelector(".bstage");
     if (stage && !P.marks.stage) P.marks.stage = now;
-    const count = document.querySelector(".entry-loader__count");
-    if (count) {
-      const text = count.textContent;
-      if (text !== lastCount) {
-        lastCount = text;
-        P.captureTimes.push([now, text]);
-      }
-    }
+    // Open: the loader has gone and the book answers.
     if (
       !P.marks.ready &&
       stage &&
       stage.getAttribute("aria-busy") === "false" &&
-      document.querySelector(".bstage__canvas")
+      document.querySelector(".bstage__canvas") &&
+      !document.querySelector(".entry-loader")
     ) {
       P.marks.ready = now;
     }

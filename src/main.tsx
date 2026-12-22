@@ -7,7 +7,9 @@ import "./styles/tokens.css";
 import "./styles/base.css";
 import "./styles/print-details.css";
 import App from "./App";
+import { followReader } from "./single/firstPage";
 
+followReader();
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <App />

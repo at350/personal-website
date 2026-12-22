@@ -10,10 +10,14 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import { inlineScript } from "./inline-script.mjs";
 
 const HEAD_START = "<!--head:start-->";
 const HEAD_END = "<!--head:end-->";
 const ROOT = '<div id="root"></div>';
+const BOOT = /<!--boot:start-->[\s\S]*?<!--boot:end-->/;
+/** All a page needs from the boot script when it cannot open the book. */
+const JS_CLASS = '<script>document.documentElement.classList.add("js")</script>';
 
 /** The seams the shell must keep for a page to be pressed into it. */
 export const MARKERS = [HEAD_START, HEAD_END, ROOT];
@@ -31,11 +35,17 @@ export function fileForRoute(dist, route) {
     : resolve(dist, `${route.slice(1)}.html`);
 }
 
-/** The shell with one route's head and body pressed into it. Every splice is
-    cut by index rather than String.replace: a replacement string there reads
-    "$&", "$'", "$`" and "$$" as patterns, and a page's copy is free to say any
-    of them — a "$&" in a dek would print the root marker twice. */
-export function documentFor(shell, { head, body }) {
+/** The shell with one route pressed into it: its head, the book's loader and
+    the phone's opening page (`gate` and `firstPage`, empty where a route has
+    none), the stack, and the scripts two of those need. Every splice is cut
+    by index rather than String.replace: a replacement string there reads "$&",
+    "$'", "$`" and "$$" as patterns, and a page's copy is free to say any of
+    them; a "$&" in a dek would print the root marker twice. */
+export function documentFor(
+  shell,
+  { head, body, gate = "", firstPage = "", standsIn = false },
+  { layOut = "", stackClock = "" } = {},
+) {
   for (const marker of MARKERS) {
     if (!shell.includes(marker)) {
       throw new Error(`the shell lost its "${marker}" marker`);
@@ -47,14 +57,42 @@ export function documentFor(shell, { head, body }) {
   if (headEnd > rootStart) {
     throw new Error("the shell's head markers must come before #root");
   }
+  // The boot script picks between the views of the issue; a page that is not
+  // the issue has only one, and carries neither the script nor the loader.
+  const rest = shell.slice(headEnd, rootStart);
   return (
     shell.slice(0, headStart) +
     `${HEAD_START}\n    ${head}\n    ${HEAD_END}` +
-    shell.slice(headEnd, rootStart) +
-    `<div id="root">${body}</div>` +
+    (gate ? rest : withoutBoot(rest)) +
+    (firstPage && `${asText(firstPage)}<script>${layOut}</script>`) +
+    `<div id="root">${gate && `<div class="entry-press">${gate}</div>`}${body}` +
+    (standsIn ? `<script>${stackClock}</script></div>` : "</div>") +
     shell.slice(rootStart + ROOT.length)
   );
 }
+
+/** The phone's opening page, as text until its script unpacks it
+    (src/single/firstPage.ts). Browsers would leave a <template> alone too, but
+    the parsers many scrapers use take one for part of the page, and would find
+    the cover twice, this copy first. */
+function asText(firstPage) {
+  if (/<\/?script/i.test(firstPage)) {
+    throw new Error("the first page holds a script, which cannot travel inside another");
+  }
+  return `<script type="text/plain" id="first-page">${firstPage}</script>`;
+}
+
+export const withoutBoot = (html) => html.replace(BOOT, () => JS_CLASS);
+
+/** Every file the boot script names. */
+export const bootFiles = (html) =>
+  [...(BOOT.exec(html)?.[0] ?? "").matchAll(/\[[`"]([^`"]+)[`"],[`"](?:script|style|font)[`"]/g)].map(
+    (match) => match[1],
+  );
+
+/** Every file a pressed page's own head asks for ahead of time. */
+export const preloadedFiles = (html) =>
+  [...html.matchAll(/<link rel="preload"[^>]* href="([^"]+)"/g)].map((match) => match[1]);
 
 const escape = (s) =>
   s.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
@@ -152,18 +190,35 @@ async function main() {
     }
   }
 
+  /* A preload that 404s is silent in the browser, so it is loud here. */
+  const inDist = (href) =>
+    href.startsWith(press.BASE_URL) && existsSync(resolve(dist, href.slice(press.BASE_URL.length)));
+  const demand = (what, files) => {
+    const missing = files.filter((href) => !inDist(href));
+    if (files.length > 0 && missing.length === 0) return;
+    console.error(`prerender: ${what} names ${files.length} files to fetch; missing: ${missing.join(", ") || "all"}`);
+    process.exit(1);
+  };
+  demand("the boot script", bootFiles(shell));
+
+  const scripts = {
+    layOut: await inlineScript("single/firstPage.inline.ts"),
+    stackClock: await inlineScript("prerender/stackClock.inline.ts"),
+  };
   const routes = staticRoutes();
   for (const route of routes) {
     const file = fileForRoute(dist, route);
+    const html = documentFor(shell, render(route), scripts);
+    demand(route, preloadedFiles(html));
     mkdirSync(dirname(file), { recursive: true });
-    writeFileSync(file, documentFor(shell, render(route)));
+    writeFileSync(file, html);
   }
 
   /* GitHub Pages has no rewrite layer: an unknown path — a stray trailing
      slash included — is served this file with a 404 status, and the app
      decides what to show. It stays a plain shell, default head and empty
      root, because there is no page to print. */
-  writeFileSync(resolve(dist, "404.html"), shell);
+  writeFileSync(resolve(dist, "404.html"), withoutBoot(shell));
   writeFileSync(resolve(dist, ".nojekyll"), "");
 
   const listed = sitemapRoutes();

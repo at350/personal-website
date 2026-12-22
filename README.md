@@ -27,11 +27,12 @@ npm run lint
   height anchors the live grab, so a corner peel and mid-edge curl propagate
   differently through the whole page. One warm key light, ambient fill, contact shadow,
   and a generated paper-fiber bump map give the object its material response.
-  Page faces are rendered from the real DOM spreads with `html-to-image` at 2×
-  and cached (`pageTextures.tsx`). A minimal entry gate pre-captures all 20
-  printable faces before the book becomes interactive. At rest the flat spread
-  swaps to a perfectly aligned live DOM overlay, so every page stays a fully
-  interactive website. The overlay pre-renders a turn's destination during the
+  Page faces are drawn from the real DOM spreads at the display's own pixels
+  and cached (`pageTextures.tsx`). The book opens as soon as the faces it
+  opens on are drawn; the rest of the 20 follow while the reader is at rest,
+  nearest first, and a turn that needs one sooner asks for it. At rest the
+  flat spread swaps to a perfectly aligned live DOM overlay, so every page
+  stays a fully interactive website. The overlay pre-renders a turn's destination during the
   flight and only appears once its images are decoded (`overlayReadiness.ts`),
   so landing never flashes unloaded content over the finished texture.
 - **Engine** — `src/magazine/engine.ts`: a pure state machine drives turns;
@@ -47,7 +48,13 @@ npm run lint
   `src/lib/content.ts`; the count, expandable archive, and technology marks all
   update from that entry. Include its full
   `detail`, stack, optional image/links, and set `featureOrder` only when it
-  should occupy one of the two editorial feature pages. Brand marks resolve in
+  should occupy one of the two editorial feature pages. A project without
+  `featureOrder` shows its artwork only as a small opener tile, so its `image`
+  points at a right-sized sibling (`arrival-study.w480.webp`). To get there,
+  point `image` at the original, run `node scripts/right-size-project-tiles.mjs`,
+  and put the file it names in its place; after replacing an artwork file, run
+  it with `--force`. A test fails, and holds the deploy, until the two agree.
+  Brand marks resolve in
   `src/lib/technology-icons.ts`; uncatalogued tools and methods receive a
   monochrome typographic mark automatically.
 - **Media library** — `src/lib/media/`: a verified seed merged with
@@ -58,6 +65,50 @@ npm run lint
 - **Editorial art** — generated concept still lifes live in
   `public/images/editorial/` and `public/images/projects/editorial/`. Their
   reproducible prompt set is in `docs/assets/editorial-image-prompts.md`.
+
+## How it loads
+
+The first thing a visitor sees should wait for nothing it does not use. The
+order is part of the design, and each step below is what keeps the next one
+short.
+
+- **The HTML picks the view.** A small script in `<head>` (`src/boot.ts`,
+  pressed into the page by `scripts/boot-plugin.mjs`) works out which of the
+  three views the visitor gets, from the same code the app uses, and requests
+  that view's chunks at once. `src/prerender/openingFiles.tsx` lists the
+  fonts and pictures each route opens on, so they are on their way before the
+  stylesheet has arrived.
+- **A phone reads before the app has arrived.** Every route's HTML carries its
+  opening page, printed exactly as the app will draw it (`src/single/firstPage.ts`).
+  It travels as the text of a `<script type="text/plain">`: a phone unpacks it
+  while the HTML is still arriving, and everyone else, search engines included,
+  sees one page and not two. The app lays its own copy under it, takes over the
+  reader's scroll position and keyboard focus, and then takes the printed one
+  away. `/library` has none: its wall depends on the size of the screen.
+- **The book opens on what it shows.** One or two page faces are drawn, the
+  canvas mounts, and the book is ready. The other faces follow while it rests,
+  nearest first and one at a time (`warmFaces` in `pageTextures.tsx`). A turn,
+  Ignite, or Drift asks for the faces it needs and starts when they are there.
+  A face that had to be drawn without a font or a picture, because the
+  connection dropped, is shown as it is and tried again, three times in all.
+- **Faces are drawn the short way.** `src/book3d/faceRaster.ts` puts the page's
+  own markup and stylesheets into an SVG image and lets the browser lay it out,
+  several times faster than `html-to-image`, which copies computed styles one
+  element at a time. Safari would draw such an image before its fonts are in,
+  so there each font goes through a small image of its own first. If any of
+  this fails, or a browser extension has restyled the page with rules a script
+  cannot read, the book falls back to `html-to-image`, which loads only then.
+- **There is always something to read.** Without WebGL, or when the book's own
+  code cannot be loaded, the visitor gets the stacked reader (`BookBoundary` in
+  `src/App.tsx`).
+- **The bundle holds what is drawn.** The entry is one script and one
+  stylesheet. `src/book3d/threeCatalogue.ts` names the three.js elements the
+  book uses, so the rest of the library drops out (a new element in the scene's
+  JSX must be added there; a test says so). The media library is validated and
+  merged once, at build time (`scripts/media-library-plugin.mjs`).
+  The area light's lookup tables, another 100 KB compressed, arrive after the
+  book has opened; paper that moves sooner waits for them, three seconds at
+  most.
 
 ## Library refresh
 
@@ -76,6 +127,24 @@ beside the letterboxd username as `DEFAULT_GOODREADS_USER_ID` — and an
 open book lands with a **READING** mark until it moves to the read shelf.
 The X and LinkedIn lanes cost money per call, so they ride a slower clock;
 see [Social posts](#social-posts) below.
+
+**Oversized pictures get a right-sized sibling.** Feeds hand over photos far
+larger than a plate can show — a 2040-px LinkedIn picture lands in a box
+166 CSS px wide — and the desktop book downloads every page's images soon
+after it opens. After mirroring, the script writes a 640-px WebP beside any image
+wider than that (`<hash>.w640.webp` next to `<hash>.jpg`) and points the item
+at it. 640 px is the plate's largest footprint on any display measured, so
+nothing is ever upscaled; images already within it (letterboxd posters,
+Goodreads covers) are left exactly as they are, and every original stays on
+disk. A sibling is written once and never rewritten, so a `sharp` upgrade
+cannot churn the published snapshot; it is remade only when its source
+changes. No item is ever published pointing at a file that is not there: a
+sibling that has gone missing falls back to its original, and a picture with
+nothing left behind it is dropped from its item, with a warning, until the
+feed hands it over again. `npm run refresh-media -- --right-size-only` does
+just these steps for the snapshot on disk, asking no feed — that is how
+`main`'s baseline gets its siblings. The rules live in
+`scripts/lib/right-size.mjs`.
 
 The snapshot never lands on `main`. It lives on the **`media-snapshot`**
 branch as a single commit with no parent that holds only `live.json` and
@@ -189,7 +258,8 @@ node scripts/bench/summarize.mjs bench-results/mine.json
 
 | Scenario | What it measures |
 |---|---|
-| `load` | cold load of `/` until the entry gate opens: FCP, LCP, capture span, book ready, blocking time, bytes |
+| `load` | cold load of `/`: FCP, LCP, when the book opens, when all 20 pages are drawn, blocking time, bytes |
+| `early` | four arrow turns the moment the book opens, while the other pages are still being drawn |
 | `idle` | the flat book at rest under the live DOM, then the breathing display pose: canvas redraws/s, renderer and GPU-process CPU |
 | `turns`, `riffle`, `drag` | six arrow turns, End/Home jumps, three fore-edge drags: frame p95/p99, janky frames, main-thread ms per frame |
 | `ignite`, `drift` | eight seconds of each mode under a moving pointer (drift also times the landing) |
@@ -205,6 +275,25 @@ machine's drift lands on both sides:
 ```bash
 npm run bench:ab -- ../baseline-dist dist --rounds 3
 ```
+
+**Pictures.** `node scripts/bench/image-audit.mjs` lists every image the
+book downloads for its 20 pages, with its bytes, its slot, and its `fill`: how
+its pixels compare with the slot's largest footprint. Over 2× wants a
+right-sized sibling; under 1× is upscaled on the largest displays.
+`scripts/bench/image-parity.mjs` compares the pictures of two checkouts as the
+site draws them — the book's own textures and the resting page — and writes
+before/after crops with an SSIM score for each. Read the crops: a re-encode
+should score 0.99 and up, but a resize will not, because Chrome and Firefox
+shrink a large image with a cheap filter and a right-sized file comes out
+smoother (jagged lettering scores 0.8 against its smooth self).
+
+**Captured pages.** While paper moves, the book shows a picture of each page,
+so the picture has to match the live page or the change-over shows.
+`node scripts/bench/page-parity.mjs` compares all 20 with the pages they stand
+in for, in Chrome or with `--engine webkit` / `firefox`, and writes a
+live / captured / difference sheet for each. It fails when the book had to fall
+back to `html-to-image`. Run it after changing `faceRaster.ts`, or after
+styling a page in a way no other page is styled.
 
 **Finding the cause.** `scripts/bench/profile.mjs` traces one scenario and
 prints the main thread's top self-time functions and event mix; profile an
@@ -222,9 +311,14 @@ hot spot with a direct A/B before optimizing it.
   records it: object transforms and visibility, geometry and texture
   versions, material properties, shader uniforms (`material.uniforms`, or an
   injected program's `userData.<name>.uniforms`).
-- `src/book3d/captureStyles.ts` copies only the computed properties some
-  author rule, inline style, or UA rule can set. Verify capture changes
-  pixel-for-pixel against a full copy before shipping them.
+- `src/book3d/faceRaster.ts` draws a face from its own markup, the site's
+  stylesheets, and the attributes of the elements around it. Two things do not
+  come through and would need handling there: a rule that depends on the
+  face's siblings, and a picture file named in a stylesheet (use an `<img>` or an
+  inline `background-image`).
+- `src/book3d/captureStyles.ts`, now only behind the `html-to-image` fallback,
+  copies only the computed properties some author rule, inline style, or UA
+  rule can set. Verify a change to it pixel-for-pixel against a full copy.
 
 ## Type
 

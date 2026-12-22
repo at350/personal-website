@@ -31,6 +31,13 @@ html.fn-lock-scroll body {
   overscroll-behavior: none;
 }
 
+/* The printed copy of the opening page covers the live one until the app takes
+   it away (firstPage.ts). */
+#first-page {
+  position: relative;
+  z-index: 100;
+}
+
 .single__chrome {
   flex: none;
   display: flex;

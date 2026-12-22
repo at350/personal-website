@@ -1,78 +1,130 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { canvasLooksBlank } from "@/book3d/pageTextures";
 
-/* canvasLooksBlank samples through an OffscreenCanvas probe when it exists. */
+/* jsdom has no canvas, so this one keeps grey pixels: enough to lay one canvas
+   over another, darkest value first, and read the result. */
 
-interface Copy { sx: number; sy: number; sw: number; sh: number; dx: number; dy: number; dw: number; dh: number }
+const WHITE = 255;
+const pixels = new WeakMap<HTMLCanvasElement, Uint8ClampedArray>();
+/** Every read, as [width, height]. */
+const reads: [number, number][] = [];
 
-function installProbe(pixel: (copy: Copy) => number[]) {
-  const copies: Copy[] = [];
-  const state = { smoothing: undefined as boolean | undefined, size: [0, 0] };
-  class FakeOffscreenCanvas {
-    constructor(w: number, h: number) {
-      state.size = [w, h];
-    }
-    getContext() {
-      const ctx = {
-        set imageSmoothingEnabled(v: boolean) {
-          state.smoothing = v;
-        },
-        drawImage(_s: unknown, sx: number, sy: number, sw: number, sh: number, dx: number, dy: number, dw: number, dh: number) {
-          copies.push({ sx, sy, sw, sh, dx, dy, dw, dh });
-        },
-        getImageData(_x: number, _y: number, w: number, h: number) {
-          const data = new Uint8ClampedArray(w * h * 4);
-          for (const c of copies) data.set(pixel(c), (c.dy * w + c.dx) * 4);
-          return { data };
-        },
-      };
-      return ctx;
-    }
-  }
-  (globalThis as { OffscreenCanvas?: unknown }).OffscreenCanvas = FakeOffscreenCanvas;
-  return { copies, state };
+function contextOf(canvas: HTMLCanvasElement) {
+  const own = () => {
+    const known = pixels.get(canvas);
+    if (known) return known;
+    const fresh = new Uint8ClampedArray(canvas.width * canvas.height);
+    pixels.set(canvas, fresh);
+    return fresh;
+  };
+  return {
+    fillStyle: "",
+    globalCompositeOperation: "source-over",
+    fillRect() {
+      expect(this.fillStyle).toBe("#ffffff");
+      own().fill(WHITE);
+    },
+    drawImage(source: HTMLCanvasElement, left: number, top: number) {
+      expect(this.globalCompositeOperation).toBe("darken");
+      const from = pixels.get(source)!;
+      const to = own();
+      // jsdom works a canvas's size out on every read, too slow to ask per pixel.
+      const { width, height } = canvas;
+      const { width: sourceWidth, height: sourceHeight } = source;
+      for (let y = 0; y < height; y += 1) {
+        const sy = y - top;
+        if (sy < 0 || sy >= sourceHeight) continue;
+        for (let x = 0; x < width; x += 1) {
+          const sx = x - left;
+          if (sx < 0 || sx >= sourceWidth) continue;
+          const at = y * width + x;
+          to[at] = Math.min(to[at]!, from[sy * sourceWidth + sx]!);
+        }
+      }
+    },
+    getImageData(_x: number, _y: number, width: number, height: number) {
+      reads.push([width, height]);
+      const grey = own();
+      const data = new Uint8ClampedArray(width * height * 4);
+      grey.forEach((value, at) => data.set([value, value, value, 255], at * 4));
+      return { data };
+    },
+  };
 }
 
-function canvas(w: number, h: number) {
-  const c = document.createElement("canvas");
-  c.width = w;
-  c.height = h;
-  // The direct-read fallback must never run when the probe works.
-  c.getContext = (() => {
-    throw new Error("page canvas read directly");
-  }) as unknown as typeof c.getContext;
-  return c;
+function page(width: number, height: number, ink?: { x: number; y: number; grey?: number }) {
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  const grey = new Uint8ClampedArray(width * height).fill(WHITE);
+  if (ink) grey[ink.y * width + ink.x] = ink.grey ?? 14;
+  pixels.set(canvas, grey);
+  return canvas;
+}
+
+function standIn(context: (canvas: HTMLCanvasElement) => unknown = contextOf) {
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation(function (
+    this: HTMLCanvasElement,
+  ) {
+    return context(this) as never;
+  });
 }
 
 afterEach(() => {
-  delete (globalThis as { OffscreenCanvas?: unknown }).OffscreenCanvas;
+  reads.length = 0;
+  vi.restoreAllMocks();
 });
 
-describe("canvasLooksBlank via OffscreenCanvas probe", () => {
-  it("copies the 8×8 grid as 1×1 blits with smoothing off", () => {
-    const { copies, state } = installProbe(() => [255, 255, 255, 255]);
-    expect(canvasLooksBlank(canvas(80, 160))).toBe(true);
-    expect(state.smoothing).toBe(false);
-    expect(state.size).toEqual([8, 8]);
-    expect(copies).toHaveLength(64);
-    expect(copies[0]).toEqual({ sx: 0, sy: 0, sw: 1, sh: 1, dx: 0, dy: 0, dw: 1, dh: 1 });
-    expect(copies[9]).toEqual({ sx: 10, sy: 20, sw: 1, sh: 1, dx: 1, dy: 1, dw: 1, dh: 1 });
-    expect(copies[63]).toMatchObject({ sx: 70, sy: 140, dx: 7, dy: 7 });
+describe("telling a blank page from a printed one", () => {
+  // The size a page really has, and one that fits inside a single tile.
+  it.each([
+    [672, 896],
+    [90, 60],
+  ])("finds a single pixel of ink anywhere on a %d by %d page", (width, height) => {
+    standIn();
+    expect(canvasLooksBlank(page(width, height))).toBe(true);
+    for (const [x, y] of [
+      [0, 0],
+      [width - 1, 0],
+      [0, height - 1],
+      [width - 1, height - 1],
+      [Math.floor(width / 2), Math.floor(height / 3)],
+      [Math.floor(width / 5) + 1, Math.floor(height / 7) + 1],
+    ] as const) {
+      expect(canvasLooksBlank(page(width, height, { x, y })), `${x}, ${y}`).toBe(false);
+    }
   });
 
-  it("uses a floored step and ceil'd grid for sizes not divisible by 8", () => {
-    const { copies, state } = installProbe(() => [255, 255, 255, 255]);
-    canvasLooksBlank(canvas(100, 20));
-    // step 12 x 2 → ceil(100/12)=9 columns, 10 rows
-    expect(state.size).toEqual([9, 10]);
-    expect(copies).toHaveLength(90);
-    expect(copies.at(-1)).toMatchObject({ sx: 96, sy: 18 });
+  it("takes paper a shade off white for paper", () => {
+    standIn();
+    expect(canvasLooksBlank(page(200, 200, { x: 40, y: 40, grey: 251 }))).toBe(true);
+    expect(canvasLooksBlank(page(200, 200, { x: 40, y: 40, grey: 240 }))).toBe(false);
   });
 
-  it("reports ink in any sample, or a translucent sample, as a real page", () => {
-    installProbe((c) => (c.sx === 30 && c.sy === 40 ? [14, 14, 12, 255] : [255, 255, 255, 255]));
-    expect(canvasLooksBlank(canvas(80, 80))).toBe(false);
-    installProbe((c) => (c.dx === 7 && c.dy === 7 ? [255, 255, 255, 0] : [255, 255, 255, 255]));
-    expect(canvasLooksBlank(canvas(80, 80))).toBe(false);
+  it("reads back a small tile, never the page itself", () => {
+    standIn();
+    canvasLooksBlank(page(672, 896));
+    expect(reads).toHaveLength(1);
+    expect(reads[0]![0] * reads[0]![1]).toBeLessThan((672 * 896) / 30);
+  });
+
+  it("calls a page with no size blank, and one it may not read printed", () => {
+    standIn();
+    const nothing = document.createElement("canvas");
+    nothing.width = 0;
+    expect(canvasLooksBlank(nothing)).toBe(true);
+
+    vi.restoreAllMocks();
+    standIn((canvas) => ({
+      ...contextOf(canvas),
+      getImageData() {
+        throw new DOMException("tainted", "SecurityError");
+      },
+    }));
+    expect(canvasLooksBlank(page(200, 200))).toBe(false);
+
+    vi.restoreAllMocks();
+    standIn(() => null);
+    expect(canvasLooksBlank(page(200, 200))).toBe(false);
   });
 });

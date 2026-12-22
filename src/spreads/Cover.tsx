@@ -1,7 +1,5 @@
 import { useEffect, useRef } from "react";
 import { Link } from "react-router";
-import gsap from "gsap";
-import { SplitText } from "gsap/SplitText";
 import { isLiveMode, type SpreadFaceProps } from "@/magazine/spread-types";
 import { withBasePath } from "@/lib/basePath";
 import { siteMeta } from "@/lib/content";
@@ -9,9 +7,9 @@ import { seasonDateline } from "@/lib/season";
 import { Barcode } from "@/components/furniture/Barcode";
 import { EditorialTerminal } from "@/components/brand/EditorialTerminal";
 import { motionOK } from "@/lib/motion";
+import { playCoverEntrance } from "@/lib/coverEntrance";
+import { coverPrinted } from "@/single/firstPage";
 import "@/styles/spreads/cover.css";
-
-gsap.registerPlugin(SplitText);
 
 const COVER_LINES = [
   { page: "04", text: "a letter", href: "/about" },
@@ -30,49 +28,15 @@ export function Cover({ face, mode }: SpreadFaceProps) {
     // raster handoff to match.
     if (!isLiveMode(mode) || !motionOK() || !rootRef.current) return;
     // Neighbour pages in the touch reader stay mounted but hidden so their
-    // images decode. SplitText measuring a visibility:hidden box throws or
-    // jumps type on Safari.
+    // images decode; their entrance would play to nobody.
     if (
       rootRef.current.closest(".single__face--ready") ||
       getComputedStyle(rootRef.current).visibility === "hidden"
     ) {
       return;
     }
-    const lines = rootRef.current.querySelectorAll(".cover2__word");
-    const split = new SplitText(lines, {
-      type: "chars",
-      ignore: ".editorial-terminal",
-    });
-    let splitReverted = false;
-    const revertSplit = () => {
-      if (splitReverted) return;
-      splitReverted = true;
-      split.revert();
-    };
-    const tween = gsap.from(split.chars, {
-      yPercent: 108,
-      duration: 0.9,
-      ease: "power4.out",
-      stagger: 0.045,
-      delay: 0.15,
-      clearProps: "transform",
-      onComplete: revertSplit,
-    });
-    const rule = rootRef.current.querySelector(".cover2__rule");
-    const ruleTween = rule
-      ? gsap.from(rule, {
-          scaleX: 0,
-          duration: 1.1,
-          ease: "power4.inOut",
-          delay: 0.5,
-          clearProps: "transform",
-        })
-      : null;
-    return () => {
-      tween.kill();
-      ruleTween?.kill();
-      revertSplit();
-    };
+    if (coverPrinted()) return;
+    return playCoverEntrance(rootRef.current);
   }, [mode]);
 
   if (face === "verso") return null;
