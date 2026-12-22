@@ -1023,6 +1023,40 @@ function snapshotUnchanged(previousItems, nextItems) {
 }
 
 /**
+ * Takes a run's items to the form they are published in: pictures mirrored
+ * (unless `mirror` is off), checked and right-sized, files nothing uses
+ * pruned. Also says whether the result is the previous snapshot over again.
+ *
+ * It works on copies. An item carried forward is the previous snapshot's own
+ * object, and these steps rewrite an item's picture in place. Rewritten
+ * there, it would change on both sides of the comparison: a run that
+ * right-sized it would call itself unchanged and leave live.json pointing at
+ * the file from before.
+ */
+async function settleItems(
+  previousItems,
+  items,
+  { mirror = true, dir = THUMBS_DIR_URL } = {},
+) {
+  const next = structuredClone(items);
+  // All before comparing: the previous snapshot already points at local
+  // files, and a fresh item only matches it once its src has been rewritten
+  // to the same one. Every step is idempotent for identical images.
+  const thumbs = mirror
+    ? await mirrorThumbnails(next, dir)
+    : { mirrored: 0, kept: 0 };
+  await repairThumbnails(next, dir);
+  const sized = await rightSizeThumbnails(next, dir);
+  await pruneThumbnails(next, dir);
+  return {
+    items: next,
+    thumbs,
+    sized,
+    unchanged: snapshotUnchanged(previousItems, next),
+  };
+}
+
+/**
  * The previous snapshot's items whose source has no feed registered this run.
  * A source that is not configured — the paid lanes on a keyless laptop, say —
  * is not a feed that failed; it is simply absent, and absent must never mean
@@ -1136,26 +1170,20 @@ async function main() {
   }
 
   const deduped = [...new Map(items.map((item) => [item.id, item])).values()];
-  // Mirror and right-size before comparing: the previous snapshot already
-  // points at local files, and a fresh item only matches it once its src has
-  // been rewritten to the same one. Both steps are idempotent for identical
-  // images.
-  const thumbs = await mirrorThumbnails(deduped);
-  await repairThumbnails(deduped);
-  const sized = await rightSizeThumbnails(deduped);
-  await pruneThumbnails(deduped);
-  if (snapshotUnchanged(previous, deduped)) {
+  const next = await settleItems(previous, deduped);
+  const { thumbs, sized } = next;
+  if (next.unchanged) {
     console.log(
-      `refresh-media: unchanged — ${deduped.length} item(s) from ` +
+      `refresh-media: unchanged — ${next.items.length} item(s) from ` +
         `${succeeded}/${feeds.length} feed(s) match the previous snapshot; ` +
         "leaving src/lib/media/live.json untouched.",
     );
     return;
   }
-  const snapshot = { items: deduped, generatedAt: new Date().toISOString() };
+  const snapshot = { items: next.items, generatedAt: new Date().toISOString() };
   await writeFile(LIVE_JSON_URL, `${JSON.stringify(snapshot, null, 2)}\n`);
   console.log(
-    `refresh-media: wrote ${deduped.length} item(s) from ` +
+    `refresh-media: wrote ${next.items.length} item(s) from ` +
       `${succeeded}/${feeds.length} feed(s) to src/lib/media/live.json ` +
       `(${thumbs.mirrored} thumb(s) mirrored${thumbs.kept ? `, ${thumbs.kept} remote` : ""}; ` +
       `${sized.sized} right-sized, ${sized.written} new)`,
@@ -1178,11 +1206,10 @@ async function rightSizeOnly() {
     console.log("refresh-media: no snapshot items on disk; nothing to right-size.");
     return;
   }
-  const items = structuredClone(previous);
-  await repairThumbnails(items);
-  const sized = await rightSizeThumbnails(items);
-  await pruneThumbnails(items);
-  if (snapshotUnchanged(previous, items)) {
+  const { items, sized, unchanged } = await settleItems(previous, previous, {
+    mirror: false,
+  });
+  if (unchanged) {
     console.log(
       `refresh-media: right-size only — ${sized.sized} of ${items.length} ` +
         "item(s) already point at right-sized thumbs; live.json untouched.",
@@ -1228,6 +1255,7 @@ export {
   pruneThumbnails,
   repairThumbnails,
   rightSizeThumbnails,
+  settleItems,
   snapshotUnchanged,
   xMediaFromSyndication,
 };

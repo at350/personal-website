@@ -38,6 +38,16 @@ interface RefreshScript {
   repairThumbnails: (items: Item[], dir?: URL) => Promise<{ restored: number; dropped: number }>;
   rightSizeThumbnails: (items: Item[], dir?: URL) => Promise<{ sized: number; written: number }>;
   pruneThumbnails: (items: Item[], dir?: URL) => Promise<void>;
+  settleItems: (
+    previousItems: Item[],
+    items: Item[],
+    options?: { mirror?: boolean; dir?: URL },
+  ) => Promise<{
+    items: Item[];
+    thumbs: { mirrored: number; kept: number };
+    sized: { sized: number; written: number };
+    unchanged: boolean;
+  }>;
 }
 
 const script = (name: string) =>
@@ -390,6 +400,45 @@ describe("refresh-media thumbnails", { timeout: 60_000 }, () => {
     expect(items[1]!.image!.src).toBe(local(WIDE_VARIANT));
     expect(warn).toHaveBeenCalledTimes(1);
     await expectNoMissingFiles(items);
+  });
+
+  /* A feed that is not due, fails or is not configured hands back the previous
+     snapshot's own items, so the run compares them with themselves unless it
+     works on copies. */
+  it("notices when a picture changes in an item carried from the last snapshot", async () => {
+    const { settleItems } = await loadRefresh();
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const picture = await noise(400, 300).jpeg().toBuffer();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(new Uint8Array(picture))),
+    );
+    const previous = await seed();
+    const published = structuredClone(previous);
+
+    // One picture is right-sized, and one is mirrored that could not be before.
+    const first = await settleItems(previous, [...previous], { dir });
+    expect(first.unchanged).toBe(false);
+    expect(first.thumbs).toEqual({ mirrored: 1, kept: 0 });
+    expect(first.sized).toEqual({ sized: 1, written: 1 });
+    expect(first.items[0]!.image!.src).toBe(local(WIDE_VARIANT));
+    expect(first.items[2]!.image!.src).toMatch(/^\/media\/thumbs\/[0-9a-f]{12}\.jpg$/);
+    expect(previous).toEqual(published);
+    await expectNoMissingFiles(first.items);
+
+    // The next run starts from what this one published and has nothing to add.
+    const second = await settleItems(first.items, [...first.items], { dir });
+    expect(second.unchanged).toBe(true);
+    expect(second.sized).toEqual({ sized: 1, written: 0 });
+    expect(second.items).toEqual(first.items);
+
+    // A file lost since then: its item has to be published without the picture.
+    await unlink(join(dirPath, POSTER));
+    const third = await settleItems(second.items, [...second.items], { dir });
+    expect(third.unchanged).toBe(false);
+    expect(third.items[1]).toEqual({ id: "poster" });
+    expect(warn).toHaveBeenCalledTimes(1);
+    await expectNoMissingFiles(third.items);
   });
 
   it("makes the sibling again when the source changes under the same URL", async () => {
