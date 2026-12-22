@@ -2,6 +2,7 @@
    Standalone source from https://canvasui.dev/docs/components/blaze */
 
 import {
+  Children,
   useEffect,
   useRef,
   useState,
@@ -397,6 +398,7 @@ export function createBlaze(
   const sourceCtx = source.getContext("2d") as ElementImageContext | null;
   const paintable = source as PaintableCanvas;
   const htmlInCanvas = Boolean(
+    source.contains(content) &&
     sourceCtx &&
     typeof sourceCtx.drawElementImage === "function" &&
     typeof paintable.requestPaint === "function",
@@ -732,7 +734,11 @@ export function Blaze({ children, className, style, ...options }: BlazeProps) {
     supportsHtmlInCanvas,
     () => false,
   );
-  const native = supported && !failed;
+  /* Local addition: with nothing to wrap there is nothing to capture. Chrome
+     lays the empty wrapper out at zero width inside the canvas, and the effect,
+     clipped to its content's width, then stops 5% of the way across. */
+  const hasContent = Children.toArray(children).length > 0;
+  const native = supported && !failed && hasContent;
 
   useEffect(() => {
     const source = sourceRef.current;
