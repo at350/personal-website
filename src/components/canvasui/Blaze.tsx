@@ -133,6 +133,24 @@ float snoise (vec2 v) {
   return 130.0 * dot(m, g);
 }`;
 
+/* Local addition to the Canvas UI source. The glow spans only a few 8-bit
+   levels, which bands visibly on a pale page. Triangular noise of one level
+   hides the steps; it is fixed in screen space so it never shimmers, and the
+   colour and alpha noise differ because equal noise cancels out over white. */
+const DITHER = `
+float ditherHash (vec2 p) {
+  vec3 q = fract(vec3(p.xyx) * 0.1031);
+  q += dot(q, q.yzx + 33.33);
+  return fract((q.x + q.y) * q.z);
+}
+
+vec4 dither (vec4 color) {
+  vec2 p = gl_FragCoord.xy;
+  float rgbNoise = ditherHash(p) - ditherHash(p + 71.7);
+  float alphaNoise = ditherHash(p + 151.3) - ditherHash(p + 233.9);
+  return clamp(color + vec4(vec3(rgbNoise), alphaNoise) / 255.0, 0.0, 1.0);
+}`;
+
 const FIRE_FRAG = `#version 300 es
 precision highp float;
 in vec2 vUv;
@@ -152,6 +170,7 @@ uniform vec3 uSmokeColor;
 #define MOVE_DIR vec2(0.0, -1.0)
 #define MOVE_SPEED 0.5
 ${NOISE}
+${DITHER}
 
 float fbm (vec2 p) {
   float v = 0.0;
@@ -267,7 +286,7 @@ void main () {
   vec3 glow = uSmokeColor * 0.05 * uGlow * pow(1.0 - fy, 2.0);
   vec3 fire = (particles + smoke) * fade + glow;
 
-  outColor = vec4(fire, max(fire.r, max(fire.g, fire.b)));
+  outColor = dither(vec4(fire, max(fire.r, max(fire.g, fire.b))));
 }`;
 
 const FRAG = `#version 300 es
@@ -283,6 +302,7 @@ uniform float uDistortionScale;
 uniform float uMaxX;
 uniform float uHasContent;
 ${NOISE}
+${DITHER}
 
 float snoiseOctaves (vec2 uv, int octaves, float alpha, float beta, vec2 gamma, float delta) {
   vec2 pos = uv;
@@ -317,7 +337,7 @@ void main () {
       return;
     }
     vec4 fire = texture(uFire, uv);
-    outColor = vec4(fire.rgb, clamp(fire.a * 0.85, 0.0, 1.0));
+    outColor = dither(vec4(fire.rgb, clamp(fire.a * 0.85, 0.0, 1.0)));
     return;
   }
 
