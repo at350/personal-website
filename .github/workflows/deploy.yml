@@ -38,6 +38,12 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      # The overlaid snapshot may predate right-sizing, or come from a refresh
+      # that found no working feed and stopped before it. Offline, idempotent,
+      # a few seconds, and it exits 0 whatever happens to one picture.
+      - name: Right-size the media snapshot
+        run: npm run refresh-media -- --right-size-only
+
       - name: Lint
         run: npm run lint
 
