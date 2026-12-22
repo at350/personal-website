@@ -12,11 +12,14 @@
    ignite stage rises to z 1 with a transparent background, so the burning
    book (WebGL canvas) occludes the fire while it reads through everywhere
    the scene leaves unpainted. A negative z-index would not work — the body
-   background paints over it. */
+   background paints over it. The layer paints --void itself: index.html's
+   inline white body background would otherwise replace the reading desk and
+   swallow the edges of the white pages. */
 .ignite-blaze {
   position: fixed;
   inset: 0;
   z-index: 0;
+  background: var(--void);
   pointer-events: none;
 }
 
@@ -49,7 +52,7 @@ html.ignite-active .cursor-orb {
 
 .bstage.bstage--ignite {
   /* Transparent, and lifted above the fixed .ignite-blaze (z 0) so the fire
-     reads through from behind while the body keeps painting --void under it. */
+     and the --void it is painted on read through from behind. */
   background: transparent;
   z-index: 1;
   touch-action: none;
