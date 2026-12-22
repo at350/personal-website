@@ -68,6 +68,8 @@ const cdp = await context.newCDPSession(page);
 if (CPU !== 1) await cdp.send("Emulation.setCPUThrottlingRate", { rate: CPU });
 
 const ready = () => page.waitForFunction(() => window.__perf?.marks?.ready, null, { timeout: 120000, polling: 50 });
+/** Eleven spreads: a cover, nine pairs of pages and a back cover. */
+const everyPage = () => page.waitForFunction(() => window.__perf?.pages.length >= 20, null, { timeout: 120000, polling: 50 });
 const waitTurn = async () => {
   const t0 = Date.now();
   while (Date.now() - t0 < 600 && (await page.evaluate(() => document.querySelector(".bstage")?.getAttribute("aria-busy"))) !== "true") await sleep(10);
@@ -90,6 +92,7 @@ async function prepare() {
   if (SCENARIO === "load") return;
   await page.goto(URL_BASE + "/", { waitUntil: "load" });
   await ready();
+  await everyPage();
   await page.mouse.move(720, 450, { steps: 4 });
   await sleep(2500);
   if (SCENARIO === "ignite" || SCENARIO === "drift") {
@@ -109,6 +112,7 @@ async function act() {
   } else if (SCENARIO === "load") {
     await page.goto(URL_BASE + "/", { waitUntil: "load" });
     await ready();
+    await everyPage();
     await sleep(1500);
   } else if (SCENARIO === "idle") {
     await sleep(3000);

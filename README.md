@@ -258,7 +258,8 @@ node scripts/bench/summarize.mjs bench-results/mine.json
 
 | Scenario | What it measures |
 |---|---|
-| `load` | cold load of `/` until the entry gate opens: FCP, LCP, capture span, book ready, blocking time, bytes |
+| `load` | cold load of `/`: FCP, LCP, when the book opens, when all 20 pages are drawn, blocking time, bytes |
+| `early` | four arrow turns the moment the book opens, while the other pages are still being drawn |
 | `idle` | the flat book at rest under the live DOM, then the breathing display pose: canvas redraws/s, renderer and GPU-process CPU |
 | `turns`, `riffle`, `drag` | six arrow turns, End/Home jumps, three fore-edge drags: frame p95/p99, janky frames, main-thread ms per frame |
 | `ignite`, `drift` | eight seconds of each mode under a moving pointer (drift also times the landing) |

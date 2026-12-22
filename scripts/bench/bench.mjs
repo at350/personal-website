@@ -5,7 +5,7 @@
 
    npm run build
    node scripts/bench/bench.mjs --dist dist --label mine --runs 3 \
-     --scenarios load,idle,turns,riffle,drag,ignite,drift,mobile --cpu 1,4
+     --scenarios load,early,idle,turns,riffle,drag,ignite,drift,mobile --cpu 1,4
 
    --dist <dir>   serve this build (default: dist) — or --url <origin>
    --cpu 1,4      CPU throttle rates (4 approximates a mid-range laptop)
@@ -25,7 +25,7 @@ const INSTRUMENT = readFileSync(join(HERE, "instrument.js"), "utf8");
 const args = parseArgs();
 const LABEL = args.label || "run";
 const RUNS = Number(args.runs || 3);
-const SCENARIOS = (args.scenarios || "load,idle,turns,riffle,drag,ignite,drift,mobile").split(",");
+const SCENARIOS = (args.scenarios || "load,early,idle,turns,riffle,drag,ignite,drift,mobile").split(",");
 const CPU_RATES = (args.cpu || "1").split(",").map(Number);
 const OUT = args.out || join(ROOT, "bench-results", `${LABEL}.json`);
 const VERBOSE = Boolean(args.verbose);
@@ -269,9 +269,22 @@ async function waitReady(page, timeout = 90000) {
   await page.waitForFunction(() => window.__perf?.marks?.ready, null, { timeout, polling: 50 });
 }
 
+/** Eleven spreads: a cover, nine pairs of pages and a back cover. */
+const PAGE_FACES = 20;
+
+/** The book opens on the pages it rests on and draws the others behind them. */
+async function waitPages(page, timeout = 90000) {
+  await page.waitForFunction((faces) => window.__perf?.pages.length >= faces, PAGE_FACES, {
+    timeout,
+    polling: 50,
+  });
+}
+
+/** Opens the book with every page drawn, so what follows measures the book. */
 async function openBook(ctx, path = "/") {
   await ctx.page.goto(URL_BASE + path, { waitUntil: "load", timeout: 90000 });
   await waitReady(ctx.page);
+  await waitPages(ctx.page);
 }
 
 async function busy(page) {
@@ -299,17 +312,24 @@ const scenarios = {
     const { page, cdp } = ctx;
     await page.goto(URL_BASE + "/", { waitUntil: "load", timeout: 90000 });
     await waitReady(page);
+    await waitPages(page);
     await sleep(1500);
     // Count live DOM, not detached capture clones still awaiting collection.
     await cdp.send("HeapProfiler.collectGarbage");
     const m = await cdpMetrics(cdp);
-    const r = await page.evaluate(() => {
+    const r = await page.evaluate((faces) => {
       const P = window.__perf;
       const nav = performance.getEntriesByType("navigation")[0];
       const res = performance.getEntriesByType("resource");
-      const sum = (f) => res.filter(f).reduce((a, e) => a + (e.encodedBodySize || 0), 0);
+      // What crossed the network: a file read again from the cache costs none.
+      const sent = res.filter((e) => e.transferSize > 0);
+      const sum = (f) => sent.filter(f).reduce((a, e) => a + (e.encodedBodySize || 0), 0);
       const readyAt = P.marks.ready;
-      const caps = P.captureTimes.filter(([, text]) => /^\s*0?[1-9]|^\s*[1-9]/.test(text) && !/^00/.test(text));
+      const allPages = P.pages[faces - 1];
+      const blocking = (from, to) =>
+        P.longTasks
+          .filter(([s]) => s >= from && s < to)
+          .reduce((a, [, d]) => a + Math.max(0, d - 50), 0);
       return {
         fcp: P.fcp,
         lcp: P.lcp,
@@ -317,31 +337,48 @@ const scenarios = {
         domContentLoaded: nav.domContentLoadedEventEnd,
         loadEvent: nav.loadEventEnd,
         stageMounted: P.marks.stage,
-        firstCapture: caps.length ? caps[0][0] : null,
-        lastCapture: caps.length ? caps[caps.length - 1][0] : null,
+        firstPage: P.pages[0],
+        allPages,
         ready: readyAt,
         firstDraw: P.firstDraw,
-        blockingToReadyMs: P.longTasks
-          .filter(([s]) => s < readyAt + 1000)
-          .reduce((a, [, d]) => a + Math.max(0, d - 50), 0),
-        longTasksToReady: P.longTasks.filter(([s]) => s < readyAt + 1000).length,
+        blockingToReadyMs: blocking(0, readyAt),
+        blockingToAllPagesMs: blocking(0, allPages),
         maxLongTaskMs: P.longTasks.reduce((a, [, d]) => Math.max(a, d), 0),
         jsKB: sum((e) => e.initiatorType === "script" || /\.js(\?|$)/.test(e.name)) / 1024,
         cssKB: sum((e) => /\.css(\?|$)/.test(e.name)) / 1024,
         fontKB: sum((e) => /\.(woff2?|ttf|otf)(\?|$)/.test(e.name)) / 1024,
         imgKB: sum((e) => /\.(png|jpe?g|webp|avif|gif|svg)(\?|$)/.test(e.name)) / 1024,
         totalKB: (sum(() => true) + (nav.encodedBodySize || 0)) / 1024,
-        requests: res.length + 1,
-        uploadsAtReady: P.uploads,
-        uploadMPixAtReady: P.uploadPixels / 1e6,
+        requests: sent.length + 1,
+        uploads: P.uploads,
+        uploadMPix: P.uploadPixels / 1e6,
       };
-    });
-    r.captureSpanMs = r.firstCapture && r.lastCapture ? r.lastCapture - (r.stageMounted ?? r.firstCapture) : null;
+    }, PAGE_FACES);
     r.mainThreadMsToSettle = m.TaskDuration * 1000;
     r.scriptMsToSettle = m.ScriptDuration * 1000;
     r.heapMB = m.JSHeapUsedSize / 1048576;
     r.domNodes = m.Nodes;
     return r;
+  },
+
+  /* A reader who starts turning at once, while the book is still drawing the
+     pages behind the one it opened on. */
+  async early(ctx) {
+    const { page } = ctx;
+    await page.goto(URL_BASE + "/", { waitUntil: "load", timeout: 90000 });
+    await waitReady(page);
+    const perTurn = [];
+    const win = await measureWindow(ctx, async () => {
+      for (let i = 0; i < 4; i += 1) {
+        const t0 = Date.now();
+        await page.keyboard.press("ArrowRight");
+        await waitTurn(page);
+        perTurn.push(Date.now() - t0);
+      }
+    });
+    win.turnMs = median(perTurn);
+    win.slowestTurnMs = Math.max(...perTurn);
+    return win;
   },
 
   async idle(ctx) {
@@ -503,7 +540,9 @@ const scenarios = {
       const P = window.__perf;
       const nav = performance.getEntriesByType("navigation")[0];
       const res = performance.getEntriesByType("resource");
-      const sum = (f) => res.filter(f).reduce((a, e) => a + (e.encodedBodySize || 0), 0);
+      // What crossed the network: a file read again from the cache costs none.
+      const sent = res.filter((e) => e.transferSize > 0);
+      const sum = (f) => sent.filter(f).reduce((a, e) => a + (e.encodedBodySize || 0), 0);
       return {
         fcp: P.fcp,
         lcp: P.lcp,
@@ -514,7 +553,7 @@ const scenarios = {
         longTasks: P.longTasks.length,
         jsKB: sum((e) => /\.js(\?|$)/.test(e.name)) / 1024,
         totalKB: (sum(() => true) + (nav.encodedBodySize || 0)) / 1024,
-        requests: res.length + 1,
+        requests: sent.length + 1,
       };
     });
     r.mainThreadMs = m.TaskDuration * 1000;
