@@ -2,6 +2,7 @@
    one key light, honest shadows. World units are CSS pixels. */
 
 import { useEffect, useMemo, useRef } from "react";
+import "./threeCatalogue";
 import * as THREE from "three";
 import { RectAreaLightUniformsLib } from "three/examples/jsm/lights/RectAreaLightUniformsLib.js";
 import { useFrame, useLoader, useThree } from "@react-three/fiber";

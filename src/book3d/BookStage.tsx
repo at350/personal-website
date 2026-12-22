@@ -4,7 +4,7 @@
 
 import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from "react";
 import { Canvas } from "@react-three/fiber";
-import { useReducedMotion } from "motion/react";
+import { useReducedMotion } from "@/lib/useReducedMotion";
 import * as THREE from "three";
 import { SPREADS, pageLabel, spreadPages } from "@/magazine/folio";
 import {
