@@ -33,4 +33,7 @@ export interface SpreadBinding {
   Component: SpreadComponent;
   /** Faces that run full-bleed art: folio + running head are suppressed there. */
   fullBleed?: { verso?: boolean; recto?: boolean };
+  /** The page goes on changing once it is mounted (it measures itself, or
+      shows pictures as they load), so a capture has to let it settle. */
+  settlesAfterMount?: boolean;
 }

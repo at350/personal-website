@@ -1,15 +1,15 @@
 /* Live DOM pages → crisp WebGL textures.
-   A hidden "farm" renders every page face at a fixed size; html-to-image
-   rasterizes them on demand (2×), and the store hands three.js textures to
-   the book. The visible spread is always real DOM — textures only ever show
-   while paper is moving. */
+   A hidden "farm" renders every page face at a fixed size, faceRaster.ts draws
+   each to a canvas at the display's own pixels, and the store hands three.js
+   textures to the book. The visible spread is always real DOM — textures only
+   ever show while paper is moving. */
 
 import { useEffect } from "react";
 import * as THREE from "three";
-import { toCanvas } from "html-to-image";
 import { FACES, SPREADS } from "@/magazine/folio";
+import { ISSUE } from "@/magazine/issue-map";
 import { PageFace, hasPageFace } from "@/magazine/PageFace";
-import { captureStyleProperties } from "./captureStyles";
+import { isOffPage, rasterizeFace, type FaceRasterOptions } from "./faceRaster";
 
 export const CAPTURE_W = 640;
 export const CAPTURE_H = (CAPTURE_W * 4) / 3;
@@ -98,13 +98,20 @@ function emitProgress() {
 
 /** The farm lives far off-screen, where `loading="lazy"` sources never start
     loading — captured pages would keep their skeleton state forever. Promote
-    them to eager and wait (bounded) for the pixels before rasterizing. */
+    them to eager and wait (bounded) for the pixels before rasterizing. The
+    library's wall runs on past its page: what is down there drifts into view
+    later, so it loads as well, after the rest and with nothing waiting. */
 const IMAGE_SETTLE_TIMEOUT = 4000;
 async function settleImages(root: HTMLElement): Promise<void> {
   const images = Array.from(root.querySelectorAll("img"));
+  const page = root.getBoundingClientRect();
+  const promote = (image: HTMLImageElement) => {
+    if (image.loading === "lazy") image.loading = "eager";
+  };
   await Promise.all(
     images.map((image) => {
-      if (image.loading === "lazy") image.loading = "eager";
+      if (isOffPage(image, page)) return Promise.resolve();
+      promote(image);
       if (image.complete) return Promise.resolve();
       return new Promise<void>((resolve) => {
         const done = () => {
@@ -119,6 +126,7 @@ async function settleImages(root: HTMLElement): Promise<void> {
       });
     }),
   );
+  images.forEach(promote);
 }
 
 function nextPaint(): Promise<void> {
@@ -132,71 +140,72 @@ function nextPaint(): Promise<void> {
   });
 }
 
-/** Safari often returns an all-white canvas from an off-viewport foreignObject
-    clone. Sample a coarse grid; any ink or photo means the page is real. */
+/** Side of the tile a page is folded into. */
+const TILE = 128;
+
+/** Whether there is nothing on it: Safari often returns an all-white canvas for
+    the clone html-to-image makes. The page is folded into one small tile that
+    keeps the darkest of all that lands on it, so a line of small type on an
+    otherwise empty page counts too, and only the tile is read back. Reading the
+    page's own canvas would move it out of the GPU, and slow its upload into
+    WebGL. */
 export function canvasLooksBlank(canvas: HTMLCanvasElement): boolean {
-  const width = canvas.width;
-  const height = canvas.height;
+  const { width, height } = canvas;
   if (!width || !height) return true;
-  const stepX = Math.max(1, Math.floor(width / 8));
-  const stepY = Math.max(1, Math.floor(height / 8));
-  const grid = sampleGridThroughProbe(canvas, stepX, stepY);
-  if (grid) {
-    const columns = Math.ceil(width / stepX);
-    for (let y = 0, row = 0; y < height; y += stepY, row += 1) {
-      for (let x = 0, column = 0; x < width; x += stepX, column += 1) {
-        const offset = (row * columns + column) * 4;
-        if (grid[offset]! < 250 || grid[offset + 1]! < 250 || grid[offset + 2]! < 250) {
-          return false;
-        }
-        if (grid[offset + 3]! < 250) return false;
-      }
-    }
-    return true;
-  }
   try {
-    const context = canvas.getContext("2d");
-    if (!context || typeof context.getImageData !== "function") return false;
-    for (let y = 0; y < height; y += stepY) {
-      for (let x = 0; x < width; x += stepX) {
-        const pixel = context.getImageData(x, y, 1, 1).data;
-        if (pixel[0]! < 250 || pixel[1]! < 250 || pixel[2]! < 250) return false;
-        if (pixel[3]! < 250) return false;
-      }
+    const tile = document.createElement("canvas");
+    tile.width = tile.height = TILE;
+    const context = tile.getContext("2d");
+    if (!context) return false;
+    context.fillStyle = "#ffffff";
+    context.fillRect(0, 0, TILE, TILE);
+    context.globalCompositeOperation = "darken";
+    for (let y = 0; y < height; y += TILE) {
+      for (let x = 0; x < width; x += TILE) context.drawImage(canvas, -x, -y);
     }
-    return true;
+    return context.getImageData(0, 0, TILE, TILE).data.every((value) => value >= 250);
   } catch {
     // A tainted canvas still holds pixels; we just cannot inspect them.
     return false;
   }
 }
 
-/** Copies the sample grid's pixels 1:1 into a tiny canvas and reads them back
-    once. Reading each sample straight off the page canvas cost a GPU
-    round-trip apiece — and after a few, Chrome moves the canvas to software,
-    which then slows its upload into WebGL. Returns null where OffscreenCanvas
-    is unavailable, and the caller samples the canvas directly as before. */
-function sampleGridThroughProbe(
-  canvas: HTMLCanvasElement,
-  stepX: number,
-  stepY: number,
-): Uint8ClampedArray | null {
-  if (typeof OffscreenCanvas === "undefined") return null;
+/** Some pages go on changing once they mount: the library measures its wall,
+    then shows each thumbnail as it loads. Those get a frame to settle, their
+    pictures, and a frame to show them. Any other page is final as it stands,
+    and the rasterizer fetches the pictures it needs itself. */
+async function settleFace(face: HTMLElement, key: string): Promise<void> {
+  if (!ISSUE[Number.parseInt(key, 10)]?.settlesAfterMount) return;
+  await nextPaint();
+  await settleImages(face);
+  await nextPaint();
+}
+
+async function rasterize(face: HTMLElement): Promise<HTMLCanvasElement> {
+  const options: FaceRasterOptions = {
+    pixelRatio: capturePixelRatio(),
+    width: CAPTURE_W,
+    height: CAPTURE_H,
+    backgroundColor: "#ffffff",
+    imagePlaceholder: IMAGE_PLACEHOLDER,
+  };
   try {
-    const columns = Math.ceil(canvas.width / stepX);
-    const rows = Math.ceil(canvas.height / stepY);
-    const probe = new OffscreenCanvas(columns, rows).getContext("2d");
-    if (!probe) return null;
-    probe.imageSmoothingEnabled = false;
-    for (let row = 0; row < rows; row += 1) {
-      for (let column = 0; column < columns; column += 1) {
-        probe.drawImage(canvas, column * stepX, row * stepY, 1, 1, column, row, 1, 1);
-      }
+    const canvas = await rasterizeFace(face, options);
+    if (!canvasLooksBlank(canvas)) return canvas;
+  } catch (error) {
+    if (import.meta.env.DEV && !import.meta.env.TEST) {
+      console.warn("The page rasterizer failed; trying html-to-image.", error);
     }
-    return probe.getImageData(0, 0, columns, rows).data;
-  } catch {
-    return null;
   }
+
+  const { rasterizeWithHtmlToImage } = await import("./htmlToImageRaster");
+  await document.fonts.ready;
+  await nextPaint();
+  await settleImages(face);
+  const canvas = await rasterizeWithHtmlToImage(face, options);
+  if (!canvasLooksBlank(canvas)) return canvas;
+  await nextPaint();
+  return rasterizeWithHtmlToImage(face, options);
 }
 
 function capture(key: string, refresh = false): Promise<boolean> {
@@ -211,39 +220,8 @@ function capture(key: string, refresh = false): Promise<boolean> {
     );
     if (!el) return false;
 
-    await document.fonts.ready;
-    await nextPaint();
-    await settleImages(el);
-    // Only the properties anything on the page can set (captureStyles.ts);
-    // undefined falls back to html-to-image copying every property.
-    const includeStyleProperties = captureStyleProperties(el);
-    const options = {
-      pixelRatio: capturePixelRatio(),
-      width: CAPTURE_W,
-      height: CAPTURE_H,
-      backgroundColor: "#ffffff",
-      imagePlaceholder: IMAGE_PLACEHOLDER,
-      ...(includeStyleProperties ? { includeStyleProperties } : {}),
-    };
-
-    const rasterize = async () => {
-      try {
-        return await toCanvas(el, options);
-      } catch {
-        // Remote thumbnails must never hold the book hostage. A second pass
-        // preserves all typography and layout while omitting only failed images.
-        return await toCanvas(el, {
-          ...options,
-          filter: (node) => !(node instanceof HTMLImageElement),
-        });
-      }
-    };
-
-    let canvas = await rasterize();
-    if (canvasLooksBlank(canvas)) {
-      await nextPaint();
-      canvas = await rasterize();
-    }
+    await settleFace(el, key);
+    const canvas = await rasterize(el);
     if (canvasLooksBlank(canvas) && refresh) return false;
 
     const texture = new THREE.CanvasTexture(canvas);

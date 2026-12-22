@@ -241,6 +241,14 @@ should score 0.99 and up, but a resize will not, because Chrome and Firefox
 shrink a large image with a cheap filter and a right-sized file comes out
 smoother (jagged lettering scores 0.8 against its smooth self).
 
+**Captured pages.** While paper moves, the book shows a picture of each page,
+so the picture has to match the live page or the change-over shows.
+`node scripts/bench/page-parity.mjs` compares all 20 with the pages they stand
+in for, in Chrome or with `--engine webkit` / `firefox`, and writes a
+live / captured / difference sheet for each. It fails when the book had to fall
+back to `html-to-image`. Run it after changing `faceRaster.ts`, or after
+styling a page in a way no other page is styled.
+
 **Finding the cause.** `scripts/bench/profile.mjs` traces one scenario and
 prints the main thread's top self-time functions and event mix; profile an
 unminified build (`npx vite build --minify false --outDir …`) for readable
@@ -257,9 +265,14 @@ hot spot with a direct A/B before optimizing it.
   records it: object transforms and visibility, geometry and texture
   versions, material properties, shader uniforms (`material.uniforms`, or an
   injected program's `userData.<name>.uniforms`).
-- `src/book3d/captureStyles.ts` copies only the computed properties some
-  author rule, inline style, or UA rule can set. Verify capture changes
-  pixel-for-pixel against a full copy before shipping them.
+- `src/book3d/faceRaster.ts` draws a face from its own markup, the site's
+  stylesheets, and the attributes of the elements around it. Two things do not
+  come through and would need handling there: a rule that depends on the
+  face's siblings, and a picture file named in a stylesheet (use an `<img>` or an
+  inline `background-image`).
+- `src/book3d/captureStyles.ts`, now only behind the `html-to-image` fallback,
+  copies only the computed properties some author rule, inline style, or UA
+  rule can set. Verify a change to it pixel-for-pixel against a full copy.
 
 ## Type
 

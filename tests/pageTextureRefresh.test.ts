@@ -1,10 +1,17 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
-  toCanvas: vi.fn(),
+  rasterizeFace: vi.fn(),
+  rasterizeWithHtmlToImage: vi.fn(),
 }));
 
-vi.mock("html-to-image", () => ({ toCanvas: mocks.toCanvas }));
+vi.mock("@/book3d/faceRaster", async (original) => ({
+  ...(await original<object>()),
+  rasterizeFace: mocks.rasterizeFace,
+}));
+vi.mock("@/book3d/htmlToImageRaster", () => ({
+  rasterizeWithHtmlToImage: mocks.rasterizeWithHtmlToImage,
+}));
 
 import {
   dropAllTextures,
@@ -38,15 +45,16 @@ function canvas(): HTMLCanvasElement {
 }
 
 async function seedSpread(spread: number) {
-  mocks.toCanvas.mockResolvedValue(canvas());
+  mocks.rasterizeFace.mockResolvedValue(canvas());
   await refreshSpreadTextures(spread);
-  mocks.toCanvas.mockReset();
+  mocks.rasterizeFace.mockReset();
 }
 
 beforeEach(() => {
   dropAllTextures();
   document.body.replaceChildren();
-  mocks.toCanvas.mockReset();
+  mocks.rasterizeFace.mockReset();
+  mocks.rasterizeWithHtmlToImage.mockReset().mockRejectedValue(new Error("no fallback"));
   vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => {
     cb(0);
     return 0;
@@ -74,7 +82,7 @@ describe("page texture refresh barrier", () => {
     mountSpread(7);
     const first = deferred<HTMLCanvasElement>();
     const second = deferred<HTMLCanvasElement>();
-    mocks.toCanvas
+    mocks.rasterizeFace
       .mockReturnValueOnce(first.promise)
       .mockReturnValueOnce(second.promise);
 
@@ -97,7 +105,7 @@ describe("page texture refresh barrier", () => {
     await seedSpread(7);
     const first = deferred<HTMLCanvasElement>();
     const second = deferred<HTMLCanvasElement>();
-    mocks.toCanvas
+    mocks.rasterizeFace
       .mockReturnValueOnce(first.promise)
       .mockReturnValueOnce(second.promise)
       .mockResolvedValue(canvas());
@@ -109,20 +117,20 @@ describe("page texture refresh barrier", () => {
     second.resolve(canvas());
     await expect(refresh).resolves.toBe(true);
 
-    expect(mocks.toCanvas).toHaveBeenCalledTimes(4);
+    expect(mocks.rasterizeFace).toHaveBeenCalledTimes(4);
     expect(isSpreadTextureFresh(7)).toBe(true);
   });
 
   it("keeps a failed refresh dirty and allows a later retry", async () => {
     mountSpread(7);
     await seedSpread(7);
-    mocks.toCanvas.mockRejectedValue(new Error("capture failed"));
+    mocks.rasterizeFace.mockRejectedValue(new Error("capture failed"));
 
     await expect(refreshSpreadTextures(7)).resolves.toBe(false);
     expect(isSpreadTextureFresh(7)).toBe(false);
     await expect(waitForSpreadTextures(7)).resolves.toBe(false);
 
-    mocks.toCanvas.mockReset().mockResolvedValue(canvas());
+    mocks.rasterizeFace.mockReset().mockResolvedValue(canvas());
     await expect(refreshSpreadTextures(7)).resolves.toBe(true);
     expect(isSpreadTextureFresh(7)).toBe(true);
   });
@@ -133,7 +141,7 @@ describe("page texture refresh barrier", () => {
     await seedSpread(4);
     await seedSpread(7);
     const pending = deferred<HTMLCanvasElement>();
-    mocks.toCanvas
+    mocks.rasterizeFace
       .mockImplementationOnce(() => pending.promise)
       .mockImplementationOnce(() => pending.promise)
       .mockResolvedValue(canvas());

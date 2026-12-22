@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
-import { CAPTURE_FARM_STYLE, canvasLooksBlank } from "@/book3d/pageTextures";
+import { CAPTURE_FARM_STYLE } from "@/book3d/pageTextures";
 
 describe("Safari page-texture capture", () => {
   it("keeps the farm in the visual viewport instead of translating it off-screen", () => {
@@ -10,37 +10,6 @@ describe("Safari page-texture capture", () => {
     expect(CAPTURE_FARM_STYLE.opacity).toBeGreaterThan(0);
     expect(CAPTURE_FARM_STYLE.overflow).toBe("hidden");
     expect(JSON.stringify(CAPTURE_FARM_STYLE)).not.toContain("20000");
-  });
-
-  it("treats an all-white canvas as blank and ink as a real page", () => {
-    const blank = document.createElement("canvas");
-    blank.width = 8;
-    blank.height = 8;
-    const blankContext = {
-      getImageData: () => ({ data: new Uint8ClampedArray([255, 255, 255, 255]) }),
-    };
-    blank.getContext = (() =>
-      blankContext) as unknown as typeof blank.getContext;
-    expect(canvasLooksBlank(blank)).toBe(true);
-
-    const printed = document.createElement("canvas");
-    printed.width = 8;
-    printed.height = 8;
-    const printedContext = {
-      getImageData: () => ({ data: new Uint8ClampedArray([14, 14, 12, 255]) }),
-    };
-    printed.getContext = (() =>
-      printedContext) as unknown as typeof printed.getContext;
-    expect(canvasLooksBlank(printed)).toBe(false);
-  });
-
-  it("does not inspect a canvas whose 2d context cannot be read", () => {
-    const canvas = document.createElement("canvas");
-    canvas.width = 4;
-    canvas.height = 4;
-    canvas.getContext = (() =>
-      ({})) as unknown as typeof canvas.getContext;
-    expect(canvasLooksBlank(canvas)).toBe(false);
   });
 });
 
