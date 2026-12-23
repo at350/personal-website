@@ -27,7 +27,11 @@ interface RefreshScript {
   fromAnyApiLinkedIn: (json: unknown) => unknown[];
   fromGoodreadsRss: (xml: string, shelf?: string) => unknown[];
   fromLetterboxdRss: (xml: string) => unknown[];
-  anyapiDue: (env: Record<string, string>, now?: Date) => boolean;
+  anyapiDue: (
+    env: Record<string, string>,
+    lastAttempt?: unknown,
+    now?: Date,
+  ) => boolean;
   snapshotUnchanged: (previous: unknown[], next: unknown[]) => boolean;
   carriedUnconfigured: (previous: unknown[], feedNames: string[]) => unknown[];
   isRssDocument: (xml: unknown) => boolean;
@@ -849,35 +853,34 @@ describe("fromAnyApiLinkedIn", () => {
 
 describe("anyapiDue", () => {
   // The paid lanes refresh twice a week rather than on all 12 daily cycles.
+  // How that holds up against the runs GitHub really delivers, and what main()
+  // spends, is in refreshCadence.test.ts.
   const at = (y: number, m: number, d: number, h: number) =>
     new Date(Date.UTC(y, m, d, h, 17));
 
-  it("comes due on exactly two of the week's 84 cron cycles", async () => {
+  it("comes due on two of the week's 84 cron cycles when all of them run", async () => {
     const { anyapiDue } = await loadScript();
     const fired: string[] = [];
+    let last: string | undefined = at(2026, 7, 13, 6).toISOString();
     // 2026-08-16 is a Sunday; walk a full week of the `17 */2 * * *` cron.
     for (let day = 0; day < 7; day += 1) {
       for (let hour = 0; hour < 24; hour += 2) {
         const when = at(2026, 7, 16 + day, hour);
-        if (anyapiDue({}, when)) {
+        if (anyapiDue({}, last, when)) {
           fired.push(`${when.getUTCDay()}@${when.getUTCHours()}`);
+          last = when.toISOString();
         }
       }
     }
     expect(fired).toEqual(["1@6", "4@6"]); // Monday and Thursday, 06:17 UTC
   });
 
-  it("only fires on an hour the cron actually runs", async () => {
-    const { anyapiDue } = await loadScript();
-    // The cron fires on even hours; an odd refresh hour would never come due.
-    expect(anyapiDue({}, at(2026, 7, 17, 7))).toBe(false);
-    expect(anyapiDue({}, at(2026, 7, 17, 6))).toBe(true);
-  });
-
   it("ANYAPI_ALWAYS=1 forces a fetch for a manual run", async () => {
     const { anyapiDue } = await loadScript();
-    expect(anyapiDue({ ANYAPI_ALWAYS: "1" }, at(2026, 7, 16, 3))).toBe(true);
-    expect(anyapiDue({ ANYAPI_ALWAYS: "0" }, at(2026, 7, 16, 3))).toBe(false);
+    const now = at(2026, 7, 16, 3);
+    const last = at(2026, 7, 16, 1).toISOString();
+    expect(anyapiDue({ ANYAPI_ALWAYS: "1" }, last, now)).toBe(true);
+    expect(anyapiDue({ ANYAPI_ALWAYS: "0" }, last, now)).toBe(false);
   });
 });
 

@@ -4,9 +4,14 @@
 // snapshot is rewritten only when at least one feed succeeded, so a bad cron
 // run can never blank the library. A feed that fails — or answers with no
 // usable items — keeps whatever it contributed to the previous snapshot, so
-// one source going dark never deletes another source's history. The site
-// merges this snapshot with the hand-verified seed at load time (seed wins on
-// id collisions — see src/lib/media/store.ts). Always exits 0 (cron-safe).
+// one source going dark never deletes another source's history. Letterboxd's
+// feed holds only the newest films, so what it returns is laid over the films
+// already published rather than put in their place
+// (scripts/lib/film-history.mjs). The snapshot also remembers when each paid
+// lane was last tried (`anyapiAttempts`), which is what holds those lanes to
+// twice a week. The site merges this snapshot with the hand-verified seed at
+// load time (seed wins on id collisions — see src/lib/media/store.ts). Always
+// exits 0 (cron-safe).
 //
 // Thumbnails are mirrored into public/media/thumbs/, and any wider than its
 // plate can show gets a right-sized WebP sibling the item points at instead
@@ -23,6 +28,9 @@
 //   LETTERBOXD_USER            letterboxd username -> https://letterboxd.com/<user>/rss/
 //                              defaults to DEFAULT_LETTERBOXD_USER below, so
 //                              `npm run refresh-media` works with no env at all
+//   MEDIA_BASELINE_DIR         a copy of main's live.json and thumbs/, to recover
+//                              films the snapshot has lost; CI sets it, and
+//                              without it nothing is recovered
 //   GOODREADS_USER_ID          numeric goodreads user id -> the "read" and
 //                              "currently-reading" shelf feeds (free RSS);
 //                              defaults to DEFAULT_GOODREADS_USER_ID below
@@ -34,7 +42,8 @@
 //   LINKEDIN_PROFILE_URL       full public linkedin profile url;
 //                              defaults to DEFAULT_LINKEDIN_URL below
 //   ANYAPI_ALWAYS=1            fetch the paid X and linkedin lanes even when
-//                              they are not due (they refresh twice a week)
+//                              they are not due (each is tried once per
+//                              twice-weekly slot)
 //   X_BEARER_TOKEN + X_USER_ID X API v2 recent posts (fallback, only used
 //                              when ANYAPI_KEY is absent)
 
@@ -43,6 +52,7 @@ import { createHash } from "node:crypto";
 import { pathToFileURL } from "node:url";
 import process from "node:process";
 import { XMLParser } from "fast-xml-parser";
+import { withFilmHistory } from "./lib/film-history.mjs";
 
 const LIVE_JSON_URL = new URL("../src/lib/media/live.json", import.meta.url);
 const THUMBS_DIR_URL = new URL("../public/media/thumbs/", import.meta.url);
@@ -71,21 +81,40 @@ const LINKEDIN_POST_LIMIT = 10;
 // free. Neither social feed changes more than a few times a week, so refetching
 // them on all twelve of the day's cycles would spend ~$7/month re-reading
 // identical data. They refresh twice a week instead and carry their items
-// forward on every other cycle. The cron fires at :17 on even UTC hours
-// (17 */2 * * *), so the hour below must be even for this to ever come due.
-const ANYAPI_REFRESH_UTC_DAYS = new Set([1, 4]); // Monday and Thursday
-const ANYAPI_REFRESH_UTC_HOUR = 6;
+// forward on every other cycle.
+//
+// Twice a week is counted in slots, not in clock hours. The cron asks for a
+// run every two hours, but GitHub delivers a handful a day at times of its own
+// choosing, so a gate that wants the run to START in a given hour goes unmet
+// for weeks. A slot opens at the times below and stays open: the first run to
+// arrive after it, however late, makes the slot's one attempt.
+const ANYAPI_SLOT_UTC_DAYS = new Set([1, 4]); // Monday and Thursday
+const ANYAPI_SLOT_UTC_HOUR = 6;
+
+/** The most recent slot to have opened at or before `now`. */
+function latestAnyapiSlot(now) {
+  const slot = new Date(now);
+  slot.setUTCHours(ANYAPI_SLOT_UTC_HOUR, 0, 0, 0);
+  while (slot > now || !ANYAPI_SLOT_UTC_DAYS.has(slot.getUTCDay())) {
+    slot.setUTCDate(slot.getUTCDate() - 1);
+  }
+  return slot;
+}
 
 /**
- * Whether the paid AnyAPI lanes should actually fetch on this cycle.
- * ANYAPI_ALWAYS=1 forces one, which is what a manual run wants.
+ * Whether a paid AnyAPI lane should actually fetch on this cycle: it has not
+ * been tried since the latest slot opened. `lastAttempt` is the ISO time the
+ * snapshot recorded for that lane. One that is missing, unreadable, or in the
+ * future says nothing about this slot, so the lane is due — and trying it
+ * writes a good time over the bad one. ANYAPI_ALWAYS=1 forces a fetch, which
+ * is what a manual run wants.
  */
-function anyapiDue(env, now = new Date()) {
+function anyapiDue(env, lastAttempt, now = new Date()) {
   if (env.ANYAPI_ALWAYS === "1") return true;
-  return (
-    ANYAPI_REFRESH_UTC_DAYS.has(now.getUTCDay()) &&
-    now.getUTCHours() === ANYAPI_REFRESH_UTC_HOUR
-  );
+  const attempted =
+    typeof lastAttempt === "string" ? Date.parse(lastAttempt) : Number.NaN;
+  if (Number.isNaN(attempted) || attempted > now.getTime()) return true;
+  return attempted < latestAnyapiSlot(now).getTime();
 }
 
 // This site's own letterboxd account. A username is public, so it belongs in
@@ -583,7 +612,7 @@ async function fetchWithTimeout(url, options = {}, timeoutMs = FETCH_TIMEOUT_MS)
   }
 }
 
-function configuredFeeds(env) {
+function configuredFeeds(env, attempts = {}, now = new Date()) {
   const feeds = [];
   // `||`, not `??`: an unset repository secret arrives as an empty string.
   const letterboxdUser = env.LETTERBOXD_USER || DEFAULT_LETTERBOXD_USER;
@@ -640,7 +669,7 @@ function configuredFeeds(env) {
   if (env.ANYAPI_KEY && xHandle) {
     feeds.push({
       name: "x",
-      due: anyapiDue(env),
+      due: anyapiDue(env, attempts.x, now),
       run: async () => {
         const response = await fetchWithTimeout(
           ANYAPI_RUN_URL,
@@ -684,7 +713,7 @@ function configuredFeeds(env) {
   if (env.ANYAPI_KEY && linkedinUrl) {
     feeds.push({
       name: "linkedin",
-      due: anyapiDue(env),
+      due: anyapiDue(env, attempts.linkedin, now),
       run: async () => {
         const response = await fetchWithTimeout(
           ANYAPI_LINKEDIN_URL,
@@ -992,7 +1021,8 @@ async function pruneThumbnails(items, dir = THUMBS_DIR_URL) {
 // the file on every run even when not a single item moved — and in CI every
 // change is a published snapshot and a full Pages rebuild. Twelve cycles a day
 // of identical items is exactly the churn this guard exists to swallow: the
-// file is only rewritten when the items themselves differ.
+// file is only rewritten when the items themselves differ, or when a paid lane
+// was tried and the attempt has to be remembered (see recordAttempt).
 
 /**
  * One canonical text for a JSON value: keys sorted, undefined dropped, so
@@ -1075,18 +1105,55 @@ function carriedUnconfigured(previousItems, feedNames) {
   );
 }
 
-/** The previous snapshot's items, or [] when there is nothing readable yet. */
-async function previousItems() {
+/** The previous snapshot, with no items when there is nothing readable yet. */
+async function previousSnapshot() {
+  let parsed;
   try {
-    const parsed = JSON.parse(await readFile(LIVE_JSON_URL, "utf8"));
-    return Array.isArray(parsed?.items) ? parsed.items : [];
+    parsed = asRecord(JSON.parse(await readFile(LIVE_JSON_URL, "utf8")));
   } catch {
-    return [];
+    parsed = undefined;
   }
+  return {
+    ...parsed,
+    items: Array.isArray(parsed?.items) ? parsed.items : [],
+    anyapiAttempts: asRecord(parsed?.anyapiAttempts),
+  };
+}
+
+/**
+ * Writes down that a paid lane is about to be tried, BEFORE it is: the slot is
+ * spent whether the call then succeeds, fails, answers with nothing usable, or
+ * takes the run down with it. Everything else in live.json is written back as
+ * it was, so none of those endings can cost an item. A failed write throws,
+ * and the caller must not make the call: spending that cannot be recorded
+ * would be spent again on the next run.
+ *
+ * live.json is where this lives because the media-snapshot branch carries that
+ * file from one CI run to the next, and the site ignores the extra field. The
+ * publish step compares tree ids, so a run that found nothing new still
+ * publishes and deploys once to save the time — at most once per lane per
+ * slot, and once for the pair when both are tried in the same run, as they
+ * normally are.
+ */
+async function recordAttempt(snapshot, lane, now) {
+  const anyapiAttempts = {
+    ...snapshot.anyapiAttempts,
+    [lane]: now.toISOString(),
+  };
+  await writeFile(
+    LIVE_JSON_URL,
+    `${JSON.stringify({ ...snapshot, anyapiAttempts }, null, 2)}\n`,
+  );
+  snapshot.anyapiAttempts = anyapiAttempts;
 }
 
 async function main() {
-  const feeds = configuredFeeds(process.env);
+  // One clock reading for the whole run, so the time a lane was judged due at
+  // is the time recorded for it: a run that straddles a slot's opening cannot
+  // use the new slot up by accident.
+  const now = new Date();
+  const snapshot = await previousSnapshot();
+  const feeds = configuredFeeds(process.env, snapshot.anyapiAttempts, now);
   if (feeds.length === 0) {
     console.log(
       "refresh-media: no feeds configured " +
@@ -1098,7 +1165,7 @@ async function main() {
 
   // Each feed name doubles as the `source` its items carry, so a feed that
   // fails this run can hand back exactly what it contributed last run.
-  const previous = await previousItems();
+  const previous = snapshot.items;
   const items = [];
   let succeeded = 0;
   for (const feed of feeds) {
@@ -1117,6 +1184,8 @@ async function main() {
 
     let feedItems;
     try {
+      // Only the paid lanes carry `due` at all.
+      if (feed.due) await recordAttempt(snapshot, feed.name, now);
       feedItems = await feed.run();
     } catch (error) {
       feedItems = undefined;
@@ -1144,6 +1213,14 @@ async function main() {
       continue;
     }
 
+    // The diary is longer than its feed: put back the films it left out.
+    if (feed.name === "letterboxd") {
+      feedItems = await withFilmHistory(feedItems, previous, {
+        baselineDir: process.env.MEDIA_BASELINE_DIR,
+        thumbsDir: THUMBS_DIR_URL,
+      });
+    }
+
     items.push(...feedItems);
     succeeded += 1;
     console.log(`refresh-media: ${feed.name}: ok, ${feedItems.length} item(s)`);
@@ -1164,7 +1241,8 @@ async function main() {
 
   if (succeeded === 0) {
     console.warn(
-      "refresh-media: every configured feed failed; leaving live.json untouched.",
+      "refresh-media: every feed tried this run failed; " +
+        "leaving live.json's items untouched.",
     );
     return;
   }
@@ -1176,12 +1254,17 @@ async function main() {
     console.log(
       `refresh-media: unchanged — ${next.items.length} item(s) from ` +
         `${succeeded}/${feeds.length} feed(s) match the previous snapshot; ` +
-        "leaving src/lib/media/live.json untouched.",
+        "leaving src/lib/media/live.json's items untouched.",
     );
     return;
   }
-  const snapshot = { items: next.items, generatedAt: new Date().toISOString() };
-  await writeFile(LIVE_JSON_URL, `${JSON.stringify(snapshot, null, 2)}\n`);
+  const written = {
+    items: next.items,
+    generatedAt: new Date().toISOString(),
+    // Undefined, and so not written, until a paid lane has first been tried.
+    anyapiAttempts: snapshot.anyapiAttempts,
+  };
+  await writeFile(LIVE_JSON_URL, `${JSON.stringify(written, null, 2)}\n`);
   console.log(
     `refresh-media: wrote ${next.items.length} item(s) from ` +
       `${succeeded}/${feeds.length} feed(s) to src/lib/media/live.json ` +
@@ -1192,7 +1275,8 @@ async function main() {
 
 /**
  * Right-sizes the thumbnails the snapshot on disk already mirrors, without
- * asking any feed. `generatedAt` is left alone: nothing was fetched.
+ * asking any feed. `generatedAt` and `anyapiAttempts` are left alone: nothing
+ * was fetched.
  */
 async function rightSizeOnly() {
   let snapshot;

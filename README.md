@@ -115,7 +115,8 @@ short.
 The library restocks itself. `.github/workflows/refresh-media.yml` runs
 **every two hours**: it reads each configured feed, mirrors every remote image
 into `public/media/thumbs/`, and publishes a new `src/lib/media/live.json`
-when the items actually changed (the `generatedAt` stamp alone never counts).
+when the items actually changed (the `generatedAt` stamp alone never counts;
+the one other thing worth publishing is that a paid lane was tried, below).
 A film logged on [letterboxd.com/alantai](https://letterboxd.com/alantai/)
 is on the site within one cycle, and it needs no configuring at all — the
 username lives in `scripts/refresh-media.mjs` as `DEFAULT_LETTERBOXD_USER`.
@@ -141,7 +142,8 @@ cannot churn the published snapshot; it is remade only when its source
 changes. No item is ever published pointing at a file that is not there: a
 sibling that has gone missing falls back to its original, and a picture with
 nothing left behind it is dropped from its item, with a warning, until the
-feed hands it over again. `npm run refresh-media -- --right-size-only` does
+feed hands it over again (never, for a film older than its feed).
+`npm run refresh-media -- --right-size-only` does
 just these steps for the snapshot on disk, asking no feed — that is how
 `main`'s baseline gets its siblings. The rules live in
 `scripts/lib/right-size.mjs`.
@@ -159,7 +161,7 @@ actually serving:
 git fetch origin media-snapshot && git show FETCH_HEAD:src/lib/media/live.json
 ```
 
-Three details in that workflow are load-bearing:
+Four details in that workflow are load-bearing:
 
 - **Both workflows overlay the branch before anything else.**
   `.github/actions/overlay-media-snapshot` fetches `media-snapshot` (falling
@@ -185,13 +187,38 @@ Three details in that workflow are load-bearing:
   cannot retire one. To retire a source, delete the branch
   (`git push origin --delete media-snapshot`); the overlay's missing-branch
   fallback then rebuilds from `main`'s baseline on the next refresh.
+- **The film log is longer than its feed.** Letterboxd's RSS holds only the
+  newest diary entries: fifty of them once, ten now. What it returns is laid
+  over the films already published (`scripts/lib/film-history.mjs`): the feed
+  wins for every film in it, films from before its oldest entry stay, and one
+  the feed should show but does not was deleted on Letterboxd and goes.
+  Nothing limits how many are kept. The films lost before this rule existed
+  are recovered from `main`'s baseline, which the workflow sets aside before
+  the overlay and names in `MEDIA_BASELINE_DIR`. Only films older than both
+  the feed and the live snapshot come back that way, so a film deleted on
+  Letterboxd is not revived later.
+
+**To retire a film on purpose**, delete it on Letterboxd if it is still among
+the entries in the feed; it leaves the site within one cycle. The feed cannot
+report an older one, so that takes both copies. Bring `main`'s baseline up to
+the live snapshot first, or the films logged since it was last refreshed go too:
+
+```bash
+git fetch origin media-snapshot
+git restore --source=FETCH_HEAD --staged --worktree src/lib/media/live.json public/media/thumbs
+```
+
+Then delete the film's entry from `live.json` and its poster from
+`public/media/thumbs/`, commit, delete the branch
+(`git push origin --delete media-snapshot`), and push `main`: the deploy that
+push starts builds from the edited baseline.
 
 Run it by hand with `npm run refresh-media`, or from the Actions tab. Optional
 repo secrets, none required:
 
 | Secret | Purpose |
 |---|---|
-| `LETTERBOXD_USER` | Point the film log at a different account |
+| `LETTERBOXD_USER` | Point the film log at a different account (films already in the snapshot and in `main`'s baseline stay, so clear them from both first) |
 | `GOODREADS_USER_ID` | Point the bookshelf at a different Goodreads account (the numeric id from its profile URL) |
 | `SUBSTACK_RSS_URL` | Substack feed URL once the newsletter exists |
 | `ANYAPI_KEY` | Recent X **and** LinkedIn posts via [AnyAPI](https://getanyapi.com) — one key, both lanes |
@@ -210,18 +237,30 @@ Neither is free, and unlike letterboxd's RSS they bill per call — X a flat
 $0.00075, LinkedIn ~$0.0195 because it charges per post returned. Since
 neither account posts more than a few times a week, refetching them on all
 twelve of the day's cycles would spend ~$7 a month re-reading identical data.
-**They refresh twice a week instead** — Monday and Thursday at 06:17 UTC —
-and carry their items forward untouched on every other cycle, which costs
-about **18¢ a month** for the pair. Letterboxd keeps its two-hour cadence.
-`ANYAPI_ALWAYS=1` forces a fetch, which is what a manual run wants:
+**They refresh twice a week instead** and carry their items forward untouched
+on every other cycle, which costs about **18¢ a month** for the pair.
+Letterboxd keeps its two-hour cadence.
+
+A slot opens on Monday and Thursday at 06:00 UTC, and the first run to arrive
+after it does the fetching, however late: GitHub starts scheduled runs when it
+likes and drops most of them, so a lane that waited for one particular hour
+would go weeks without a refresh. Each lane gets **one attempt per slot**,
+whatever comes of it. The time is written to `anyapiAttempts` in `live.json`
+before the call is made, so a failure or an empty answer keeps the previous
+posts and waits for the next slot rather than paying again two hours later.
+Saving that time is a change to the snapshot, so a slot with nothing new still
+publishes once. The record travels on the `media-snapshot` branch: delete the
+branch, or run the workflow from another one, and the next run on `main` may
+pay for a slot again. `ANYAPI_ALWAYS=1` forces a fetch, which is what a manual
+run wants, and counts as the slot's attempt:
 
 ```bash
 ANYAPI_KEY=... ANYAPI_ALWAYS=1 npm run refresh-media
 ```
 
 From the Actions tab, run **refresh media** and tick **force_social** for the
-same effect — otherwise a manual run still honours the twice-weekly gate and
-the two social lanes just carry forward.
+same effect — otherwise a manual run still honours the twice-weekly slots, and
+once a slot has had its attempt the two social lanes just carry forward.
 
 Neither lane republishes anyone else's words. An X repost (`RT @…`) is
 dropped outright, and a LinkedIn quote post keeps only the author's own
