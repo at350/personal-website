@@ -61,9 +61,15 @@ const FETCH_TIMEOUT_MS = 10_000;
 // AnyAPI proxies a live scrape rather than serving a cached file: its
 // published p99 for this SKU is ~9.8s, which the shared 10s budget would clip
 // into a spurious failure most nights. Give that one call room.
-const ANYAPI_RUN_URL = "https://api.getanyapi.com/v1/run/twitter.user_posts";
+//
+// max_cost_usd is a ceiling on each call. AnyAPI serves from its cheapest
+// source and falls back to dearer ones, and the dearest LinkedIn source bills
+// per post: ten times the flat price or more. Under the ceiling that source is
+// skipped, and if no cheaper one can answer the call is refused, unbilled.
+const ANYAPI_RUN_URL =
+  "https://api.getanyapi.com/v1/run/twitter.user_posts?max_cost_usd=0.001";
 const ANYAPI_LINKEDIN_URL =
-  "https://api.getanyapi.com/v1/run/linkedin.profile_posts_full";
+  "https://api.getanyapi.com/v1/run/linkedin.profile_posts_full?max_cost_usd=0.01";
 const ANYAPI_TIMEOUT_MS = 20_000;
 
 // X's public syndication payload, the only place a post's attached media is
@@ -76,10 +82,10 @@ const X_SYNDICATION_GIVE_UP_AFTER = 3;
 
 const LINKEDIN_POST_LIMIT = 10;
 
-// Both AnyAPI lanes cost money per call — X a flat $0.00075, LinkedIn ~$0.0195
-// for ten posts because it bills per post returned — while letterboxd's RSS is
+// Both AnyAPI lanes cost money per call — X $0.00025 and LinkedIn $0.004, as
+// quoted in December 2026 — while letterboxd's RSS is
 // free. Neither social feed changes more than a few times a week, so refetching
-// them on all twelve of the day's cycles would spend ~$7/month re-reading
+// them on all twelve of the day's cycles would spend ~$1.50/month re-reading
 // identical data. They refresh twice a week instead and carry their items
 // forward on every other cycle.
 //

@@ -196,9 +196,11 @@ describe("the cadence against the runs GitHub really delivered", () => {
 
 /* --- main(), end to end ---------------------------------------------------- */
 
-const X_URL = "https://api.getanyapi.com/v1/run/twitter.user_posts";
+// The ceiling is part of the address: a call without one fails these tests.
+const X_URL =
+  "https://api.getanyapi.com/v1/run/twitter.user_posts?max_cost_usd=0.001";
 const LINKEDIN_URL =
-  "https://api.getanyapi.com/v1/run/linkedin.profile_posts_full";
+  "https://api.getanyapi.com/v1/run/linkedin.profile_posts_full?max_cost_usd=0.01";
 const DIRECT_X_URL = "https://api.x.com/";
 
 type Answer = { status?: number; body?: string };

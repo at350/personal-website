@@ -233,12 +233,16 @@ One `ANYAPI_KEY` lights up both social lanes without an X developer plan:
 `linkedin.profile_posts_full` for the LinkedIn profile. Both land in the
 library as `post` items, so the **POSTS** chip shows them together.
 
-Neither is free, and unlike letterboxd's RSS they bill per call — X a flat
-$0.00075, LinkedIn ~$0.0195 because it charges per post returned. Since
+Neither is free, and unlike letterboxd's RSS they bill per call — X $0.00025
+and LinkedIn $0.004, as quoted in December 2026. Since
 neither account posts more than a few times a week, refetching them on all
-twelve of the day's cycles would spend ~$7 a month re-reading identical data.
+twelve of the day's cycles would spend ~$1.50 a month re-reading identical data.
 **They refresh twice a week instead** and carry their items forward untouched
-on every other cycle, which costs about **18¢ a month** for the pair.
+on every other cycle, which costs about **4¢ a month** for the pair.
+Each call also carries a ceiling (`max_cost_usd`: 0.1¢ for X, 1¢ for LinkedIn),
+so the slots can never add up to more than about 10¢ a month. AnyAPI skips any
+source dearer than that and refuses the call, unbilled, if none is left; the
+posts then stay as they were until the next slot.
 Letterboxd keeps its two-hour cadence.
 
 A slot opens on Monday and Thursday at 06:00 UTC, and the first run to arrive

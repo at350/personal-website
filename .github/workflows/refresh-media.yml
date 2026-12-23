@@ -25,7 +25,7 @@
 # ANYAPI_KEY turns on BOTH social feeds (getanyapi.com) with one credential:
 # recent X posts and recent LinkedIn posts. Those two lanes cost money per
 # call, so unlike the free letterboxd RSS they refresh twice a week and carry
-# their items forward on every other cycle — together about 18 cents a month.
+# their items forward on every other cycle — together about 4 cents a month.
 # A slot opens on Monday and Thursday at 06:00 UTC, and the first run to arrive
 # after it makes the one attempt: GitHub delivers this cron late and drops most
 # of its runs, so nothing here may depend on a run landing in a given hour.
