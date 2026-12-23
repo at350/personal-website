@@ -2,8 +2,8 @@
 # thumbnails under public/media/thumbs/) from configured feeds (letterboxd,
 # goodreads, substack, X, LinkedIn) and publishes it when it changed, so the deployed
 # site updates itself without a server. The script exits 0 even when every
-# feed fails, and only rewrites the snapshot when at least one succeeds and
-# the item list actually differs from the previous one.
+# feed fails, and only rewrites the snapshot's items when at least one succeeds
+# and the item list actually differs from the previous one.
 #
 # The snapshot never lands on main. It lives on the `media-snapshot` branch
 # as ONE parentless commit holding only the two snapshot paths; each changed
@@ -24,10 +24,17 @@
 #
 # ANYAPI_KEY turns on BOTH social feeds (getanyapi.com) with one credential:
 # recent X posts and recent LinkedIn posts. Those two lanes cost money per
-# call, so unlike the free letterboxd RSS they refresh twice a week (Monday
-# and Thursday, 06:17 UTC) and carry their items forward on every other cycle
-# — together about 18 cents a month. Without the key the script falls back to
-# the direct X API, which needs X_BEARER_TOKEN + X_USER_ID and a paid plan.
+# call, so unlike the free letterboxd RSS they refresh twice a week and carry
+# their items forward on every other cycle — together about 4 cents a month.
+# A slot opens on Monday and Thursday at 06:00 UTC, and the first run to arrive
+# after it makes the one attempt: GitHub delivers this cron late and drops most
+# of its runs, so nothing here may depend on a run landing in a given hour.
+# Each lane's attempt is recorded in live.json before the call is made, whatever
+# comes of it, so a slot can publish (and deploy) once with no new items. The
+# record only reaches the next run by being published: a run on another ref, or
+# one whose publish fails, spends without the next run on main knowing.
+# Without the key the script falls back to the direct X API, which needs
+# X_BEARER_TOKEN + X_USER_ID and a paid plan.
 name: refresh media
 
 on:
@@ -60,6 +67,21 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # The overlay below replaces this checkout's own snapshot, and that copy
+      # still has films the live one lost when letterboxd's feed shrank from
+      # fifty entries to ten. Set it aside, outside the checkout so it can never
+      # be published, for the script to recover them from
+      # (scripts/lib/film-history.mjs).
+      - name: Set the baseline snapshot aside
+        run: |
+          set -euo pipefail
+          baseline="$RUNNER_TEMP/media-baseline"
+          mkdir -p "$baseline"
+          cp src/lib/media/live.json "$baseline/live.json"
+          if [ -d public/media/thumbs ]; then
+            cp -R public/media/thumbs "$baseline/thumbs"
+          fi
+
       # Before the script runs, so that carry-forward reads the live snapshot
       # (not main's stale baseline) and so the tree recorded here is what the
       # result is compared against.
@@ -79,6 +101,9 @@ jobs:
           # Unset is fine: the script falls back to the account baked into it
           # (DEFAULT_LETTERBOXD_USER). Set the secret only to point elsewhere.
           LETTERBOXD_USER: ${{ secrets.LETTERBOXD_USER }}
+          # Films older than the feed and missing from the live snapshot are
+          # recovered from here; see the step that sets it aside.
+          MEDIA_BASELINE_DIR: ${{ runner.temp }}/media-baseline
           # Unset is fine here too: the script falls back to the numeric id
           # baked into it (DEFAULT_GOODREADS_USER_ID). Set the secret only to
           # point the bookshelf at another account.
@@ -89,8 +114,9 @@ jobs:
           # defaults baked into the script, and with no key both feeds are
           # simply skipped and the previous snapshot's posts carry forward.
           ANYAPI_KEY: ${{ secrets.ANYAPI_KEY }}
-          # Empty on a scheduled run, so the twice-weekly gate applies; "1"
-          # only when a human ticks the box on a manual dispatch.
+          # Empty on a scheduled run, so the twice-weekly slots apply; "1"
+          # only when a human ticks the box on a manual dispatch. A forced
+          # fetch counts as the attempt for the slot it lands in.
           ANYAPI_ALWAYS: ${{ inputs.force_social && '1' || '' }}
           X_HANDLE: ${{ secrets.X_HANDLE }}
           LINKEDIN_PROFILE_URL: ${{ secrets.LINKEDIN_PROFILE_URL }}

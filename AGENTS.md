@@ -51,7 +51,11 @@ Non-obvious notes:
   CI reads the previous snapshot from that branch, a source's items cannot be
   retired by editing `main`'s `live.json` — delete the branch instead
   (`git push origin --delete media-snapshot`) and the next refresh rebuilds
-  from `main`'s baseline.
+  from `main`'s baseline. Films are the one lane kept past what their feed
+  returns: letterboxd's RSS holds only the newest ten, so older films stay in
+  the snapshot (`scripts/lib/film-history.mjs`), and a missing one older than
+  everything in it is recovered from `main`'s baseline. README → Library
+  refresh says how to retire one.
 - Pictures wider than their slot can show get a right-sized WebP sibling and
   the original stays beside it: `<hash>.w640.webp` for media thumbnails
   (written by `refresh-media`, or `npm run refresh-media -- --right-size-only`
