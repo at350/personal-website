@@ -1,6 +1,6 @@
 # Refreshes the media snapshot (src/lib/media/live.json plus the mirrored
 # thumbnails under public/media/thumbs/) from configured feeds (letterboxd,
-# goodreads, substack, X, LinkedIn) and publishes it when it changed, so the deployed
+# goodreads, substack, X, LinkedIn, Instagram reels) and publishes it when it changed, so the deployed
 # site updates itself without a server. The script exits 0 even when every
 # feed fails, and only rewrites the snapshot when at least one succeeds and
 # the item list actually differs from the previous one.
@@ -20,13 +20,14 @@
 #
 # Configure repository secrets (all optional — unset feeds are skipped):
 #   LETTERBOXD_USER, GOODREADS_USER_ID, SUBSTACK_RSS_URL, ANYAPI_KEY,
-#   X_HANDLE, LINKEDIN_PROFILE_URL, X_BEARER_TOKEN, X_USER_ID
+#   X_HANDLE, LINKEDIN_PROFILE_URL, INSTAGRAM_HANDLE, X_BEARER_TOKEN, X_USER_ID
 #
-# ANYAPI_KEY turns on BOTH social feeds (getanyapi.com) with one credential:
-# recent X posts and recent LinkedIn posts. Those two lanes cost money per
+# ANYAPI_KEY turns on ALL THREE social feeds (getanyapi.com) with one
+# credential: recent X posts, LinkedIn posts, and Instagram reels (@its.alantai
+# unless INSTAGRAM_HANDLE says otherwise). Those lanes cost money per
 # call, so unlike the free letterboxd RSS they refresh twice a week (Monday
 # and Thursday, 06:17 UTC) and carry their items forward on every other cycle
-# — together about 18 cents a month. Without the key the script falls back to
+# — together about 18 cents a month (reels add about half a cent). Without the key the script falls back to
 # the direct X API, which needs X_BEARER_TOKEN + X_USER_ID and a paid plan.
 name: refresh media
 
@@ -37,7 +38,7 @@ on:
     inputs:
       force_social:
         description: >-
-          Fetch the paid X and LinkedIn lanes even when they are not due.
+          Fetch the paid X, LinkedIn, and Instagram lanes even when they are not due.
           They normally refresh twice a week; tick this to pull them now.
         type: boolean
         default: false
@@ -94,6 +95,8 @@ jobs:
           ANYAPI_ALWAYS: ${{ inputs.force_social && '1' || '' }}
           X_HANDLE: ${{ secrets.X_HANDLE }}
           LINKEDIN_PROFILE_URL: ${{ secrets.LINKEDIN_PROFILE_URL }}
+          # Reels lane, same key. Unset falls back to DEFAULT_INSTAGRAM_HANDLE.
+          INSTAGRAM_HANDLE: ${{ secrets.INSTAGRAM_HANDLE }}
           # Only consulted when ANYAPI_KEY is absent — never both, since two
           # feeds named "x" would double-count and corrupt carry-forward.
           X_BEARER_TOKEN: ${{ secrets.X_BEARER_TOKEN }}
