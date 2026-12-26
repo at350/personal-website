@@ -102,6 +102,13 @@ describe("the stacked reader", () => {
       expect(history.state.place).toBe(400);
     });
 
+    it.each(["beforeunload", "pagehide"])("notes the last scroll at %s, reported or not", (leaving) => {
+      open();
+      scrolledTo(3000);
+      window.dispatchEvent(new Event(leaving));
+      expect(history.state).toEqual({ key: "a", idx: 2, place: 3000 });
+    });
+
     it("leaves a reader alone whom the browser has put back", () => {
       history.replaceState({ place: 900 }, "");
       scrolledTo(1500);

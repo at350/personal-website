@@ -667,6 +667,7 @@ async function fetchWithTimeout(url, options = {}, timeoutMs = FETCH_TIMEOUT_MS)
 }
 
 function configuredFeeds(env, attempts = {}, now = new Date()) {
+  /** @type {{ name: string, due?: boolean, run: (job: { previous: any[], outcomes: any[] }) => Promise<any[]> }[]} */
   const feeds = [];
   // `||`, not `??`: an unset repository secret arrives as an empty string.
   const letterboxdUser = env.LETTERBOXD_USER || DEFAULT_LETTERBOXD_USER;
@@ -724,7 +725,7 @@ function configuredFeeds(env, attempts = {}, now = new Date()) {
     feeds.push({
       name: "x",
       due: anyapiDue(env, attempts.x, now),
-      run: async () => {
+      run: async ({ previous, outcomes }) => {
         const response = await fetchWithTimeout(
           ANYAPI_RUN_URL,
           {
@@ -740,11 +741,13 @@ function configuredFeeds(env, attempts = {}, now = new Date()) {
           ANYAPI_TIMEOUT_MS,
         );
         const posts = fromAnyApiX(await response.json(), xHandle);
-        const withMedia = await attachXMedia(posts);
+        const { found, kept, gaveUp } = await attachXMedia(posts, previous);
         console.log(
-          `refresh-media: x: ${withMedia} of ${posts.length} post(s) ` +
-            "carry an image",
+          `refresh-media: x: ${found + kept} of ${posts.length} post(s) ` +
+            `carry an image (${kept} from the previous snapshot)`,
         );
+        // The posts still arrive without them, so only this says they stopped.
+        outcomes.push({ feed: "x pictures", ok: !gaveUp, paid: true });
         return posts;
       },
     });
@@ -799,39 +802,52 @@ function syndicationToken(id) {
 }
 
 /**
- * Give each X post its picture. Best-effort by design: a post without media,
- * a failed lookup, or a reshaped payload simply leaves `image` unset, and the
- * post itself is never dropped over it.
+ * Give each X post its picture. Best-effort by design: a post is never dropped
+ * over a lookup. One that X answered has the picture X named, or none. One
+ * whose lookup failed, or was never made, keeps the picture it was published
+ * with: the posts are asked for again on every refresh, so a bad day at X would
+ * otherwise take down pictures the site already holds.
  */
-async function attachXMedia(items) {
+async function attachXMedia(items, previous = []) {
+  const published = new Map(previous.map((item) => [item?.id, item?.image]));
   let found = 0;
+  let kept = 0;
   let misses = 0;
+  let reason = "";
   for (const item of items) {
     const id = item.id.slice(2);
-    if (!/^\d+$/.test(id)) continue;
-    if (misses >= X_SYNDICATION_GIVE_UP_AFTER) break;
-    const url =
-      `${X_SYNDICATION_URL}?id=${encodeURIComponent(id)}` +
-      `&token=${syndicationToken(id)}&lang=en`;
-    try {
-      const response = await fetchWithTimeout(url, {}, X_SYNDICATION_TIMEOUT_MS);
-      const image = xMediaFromSyndication(await response.json(), item.title);
-      if (image) {
-        item.image = image;
-        found += 1;
+    if (/^\d+$/.test(id) && misses < X_SYNDICATION_GIVE_UP_AFTER) {
+      const url =
+        `${X_SYNDICATION_URL}?id=${encodeURIComponent(id)}` +
+        `&token=${syndicationToken(id)}&lang=en`;
+      try {
+        const response = await fetchWithTimeout(url, {}, X_SYNDICATION_TIMEOUT_MS);
+        const image = xMediaFromSyndication(await response.json(), item.title);
+        if (image) {
+          item.image = image;
+          found += 1;
+        }
+        misses = 0;
+        continue;
+      } catch (error) {
+        misses += 1;
+        reason = error?.message ?? String(error);
       }
-      misses = 0;
-    } catch {
-      misses += 1;
+    }
+    const image = published.get(item.id);
+    if (image) {
+      item.image = image;
+      kept += 1;
     }
   }
-  if (misses >= X_SYNDICATION_GIVE_UP_AFTER) {
+  const gaveUp = misses >= X_SYNDICATION_GIVE_UP_AFTER;
+  if (gaveUp) {
     console.warn(
-      "refresh-media: x: syndication lookups kept failing; " +
-        "posts keep their copy but lose their pictures this run",
+      `refresh-media: x: gave up on pictures after ${misses} failed lookups ` +
+        `in a row (${reason}); posts keep the ones they had`,
     );
   }
-  return found;
+  return { found, kept, gaveUp };
 }
 
 // --- thumbnail mirror -------------------------------------------------------
@@ -1257,7 +1273,7 @@ async function main() {
     try {
       // Only the paid lanes carry `due` at all.
       if (feed.due) await recordAttempt(snapshot, feed.name, now);
-      feedItems = await feed.run();
+      feedItems = await feed.run({ previous, outcomes });
     } catch (error) {
       feedItems = undefined;
       console.warn(
@@ -1405,6 +1421,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
 export {
   anyapiDue,
   assertRssBody,
+  attachXMedia,
   carriedUnconfigured,
   fromAnyApiLinkedIn,
   fromAnyApiX,

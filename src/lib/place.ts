@@ -27,14 +27,19 @@ export function keepPlace(): () => void {
     window.clearTimeout(resting);
     resting = window.setTimeout(note, REST_MS);
   };
+  /* A busy page can be left before it has reported the last scroll. A reload
+     in Chrome has read the entry by pagehide, so it is noted before that too;
+     an iPhone has only pagehide. */
   const onLeave = () => {
-    if (resting) note();
+    if (resting || window.scrollY !== (keptPlace() ?? 0)) note();
   };
   window.addEventListener("scroll", onScroll, { passive: true });
+  window.addEventListener("beforeunload", onLeave);
   window.addEventListener("pagehide", onLeave);
   return () => {
     window.clearTimeout(resting);
     window.removeEventListener("scroll", onScroll);
+    window.removeEventListener("beforeunload", onLeave);
     window.removeEventListener("pagehide", onLeave);
   };
 }

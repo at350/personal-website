@@ -49,6 +49,10 @@ const PHONE = {
 };
 const ON_ITS_SIDE = { ...PHONE, viewport: { width: 750, height: 342 } };
 const DESKTOP = { viewport: { width: 1440, height: 900 } };
+/* The book lies flat over some fifty frames, however long each takes to draw.
+   Without a graphics card a big window draws two or three a second, and a busy
+   machine then runs out of time. The book itself is the same in this one. */
+const SMALL_DESKTOP = { viewport: { width: 1000, height: 640 } };
 /* A desktop window at 200% zoom has half the room, in pixels twice the size. */
 const ZOOMED = { viewport: { width: 720, height: 450 }, deviceScaleFactor: 2 };
 const READER = { ...DESKTOP, reducedMotion: "reduce" };
@@ -72,7 +76,7 @@ const everyJob = [
   { name: "phone", device: PHONE, route: "/projects/" },
   { name: "wide", device: READER, route: `${routes.find((r) => r.startsWith("/writing/"))}/` },
   { name: "book", device: DESKTOP, route: "/", visit: turnThePage },
-  { name: "keys", device: DESKTOP, route: "/library", visit: keysReachThePage },
+  { name: "keys", device: SMALL_DESKTOP, route: "/library", visit: keysReachThePage },
   { name: "lost", device: DESKTOP, route: "/projects", visit: readsOnWithoutGraphics },
   { name: "phone", device: PHONE, route: "/library", visit: wallFillsThePage },
   { name: "phone", device: PHONE, route: "/library", visit: wallPauses },
@@ -277,21 +281,24 @@ async function returnsToThePage(page) {
 
 async function returnsToThePlace(page) {
   const problems = [];
-  const depth = 3000;
-  const isBack = (after) =>
+  const isBack = (after, depth = 3000) =>
     page
       .waitForFunction((wanted) => Math.abs(window.scrollY - wanted) < 2, depth, { timeout: 15000 })
       .catch(async () => {
         const at = await page.evaluate(() => Math.round(window.scrollY));
         problems.push(`the reader is at ${at}px after ${after}, not ${depth}px`);
       });
-  await page.evaluate((to) => window.scrollTo(0, to), depth);
+  await page.evaluate(() => window.scrollTo(0, 3000));
   await page.waitForTimeout(500);
   await page.reload();
   await isBack("a reload");
   await page.goto("about:blank");
   await page.goBack();
   await isBack("leaving and coming back");
+  // Gone before the page has come to rest.
+  await page.evaluate(() => window.scrollTo(0, 5000));
+  await page.reload();
+  await isBack("a reload straight after a scroll", 5000);
   return problems;
 }
 
