@@ -1,7 +1,8 @@
 import { Component, useCallback, useEffect, useLayoutEffect, type ReactNode } from "react";
 import { BrowserRouter, Route, Routes, useLocation, useNavigate } from "react-router";
 import {
-  bookLocationForSpread,
+  bookLocationForFace,
+  faceForBookLocation,
   isKnownRoute,
   spreadForBookLocation,
 } from "./magazine/folio";
@@ -30,9 +31,11 @@ import "./styles/ignite.css";
 import "./styles/drift.css";
 /* The touch reader is the phone's home. It weighs less than one picture, so it
    rides in the entry: a chunk of its own cost a phone a round trip and a blank
-   frame before the first page. Imported last, so single.css still follows
-   every other sheet, exactly where its chunk's link used to land. */
+   frame before the first page. Imported last but for the reader's own colours,
+   so single.css still follows every other sheet, exactly where its chunk's
+   link used to land. */
 import { SinglePageView } from "./single/SinglePageView";
+import "./styles/forced-colors.css";
 import { paintPicturesAtOnce, resumeReader, retireFirstPage } from "./single/firstPage";
 
 function IssueView() {
@@ -83,24 +86,26 @@ function SingleView({
   const location = useLocation();
   const navigate = useNavigate();
   const target = spreadForBookLocation(location.pathname, location.state);
+  const targetFace = faceForBookLocation(location.pathname, location.state);
 
   const onSettled = useCallback(
-    (index: number) => {
-      const destination = bookLocationForSpread(index);
-      if (destination.pathname !== location.pathname || target !== index) {
+    (face: number) => {
+      const destination = bookLocationForFace(face);
+      if (destination.pathname !== location.pathname || targetFace !== face) {
         navigate(destination.pathname, {
           replace: true,
           state: destination.state,
         });
       }
     },
-    [location.pathname, navigate, target],
+    [location.pathname, navigate, targetFace],
   );
 
   return (
     <SinglePageView
       targetSpread={target}
-      onSpreadSettled={onSettled}
+      targetFace={targetFace}
+      onFaceSettled={onSettled}
       canOpenBook={canOpenBook}
       onOpenBook={onOpenBook}
       onOpenReader={onOpenReader}

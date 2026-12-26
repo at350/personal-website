@@ -186,7 +186,7 @@ async function main() {
     console.error(error);
     process.exit(1);
   }
-  const { render, staticRoutes, sitemapRoutes, dispatches, FEED, SITE_URL: SITE } = press;
+  const { render, staticRoutes, sitemapRoutes, pictureHosts, dispatches, FEED, SITE_URL: SITE } = press;
 
   const shellPath = resolve(dist, "index.html");
   if (!existsSync(shellPath)) {
@@ -218,7 +218,7 @@ async function main() {
   };
   const routes = staticRoutes();
   for (const route of routes) {
-    const html = withPolicy(documentFor(shell, render(route), scripts));
+    const html = withPolicy(documentFor(shell, render(route), scripts), pictureHosts);
     demand(route, preloadedFiles(html));
     for (const file of [fileForRoute(dist, route), slashFileForRoute(dist, route)]) {
       if (!file) continue;
@@ -230,7 +230,7 @@ async function main() {
   /* GitHub Pages has no rewrite layer: an unknown path is served this file
      with a 404 status, and the app decides what to show. It stays a plain shell, default head and empty
      root, because there is no page to print. */
-  writeFileSync(resolve(dist, "404.html"), withPolicy(withoutBoot(shell)));
+  writeFileSync(resolve(dist, "404.html"), withPolicy(withoutBoot(shell), pictureHosts));
   writeFileSync(resolve(dist, ".nojekyll"), "");
 
   const listed = sitemapRoutes();

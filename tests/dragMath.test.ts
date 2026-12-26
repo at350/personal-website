@@ -7,6 +7,7 @@ import {
   edgeForDelta,
   flickVelocity,
   shouldEngage,
+  turnForSwipe,
 } from "@/single/dragMath";
 
 describe("turning a swipe into a page turn", () => {
@@ -87,5 +88,19 @@ describe("turning a swipe into a page turn", () => {
         { x: 90, t: 5 },
       ]),
     ).toBe(0);
+  });
+});
+
+describe("turnForSwipe", () => {
+  it("takes a long pull or a flick, either way", () => {
+    expect(turnForSwipe(0.6, 0)).toBe(1);
+    expect(turnForSwipe(-0.6, 0)).toBe(-1);
+    expect(turnForSwipe(0.1, 1)).toBe(1);
+    expect(turnForSwipe(-0.1, -1)).toBe(-1);
+  });
+
+  it("leaves a timid pull, and one thrown back at the end", () => {
+    expect(turnForSwipe(0.1, 0.1)).toBe(0);
+    expect(turnForSwipe(0.6, -1)).toBe(0);
   });
 });

@@ -12,6 +12,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 
 export function parseArgs(argv = process.argv.slice(2)) {
+  /** @type {{ _: string[], [flag: string]: any }} */
   const out = { _: [] };
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];

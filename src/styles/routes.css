@@ -8,7 +8,8 @@
 }
 
 .reading__column {
-  max-width: 58ch;
+  /* 58 characters of Newsreader. In ch, the sheet is wider until it arrives. */
+  max-width: 32.857em;
   width: 100%;
   background: var(--washi);
   padding: clamp(32px, 5vw, 72px);

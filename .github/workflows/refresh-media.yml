@@ -54,6 +54,10 @@ permissions:
   contents: write
   # Needed to dispatch the deploy workflow after publishing (see below).
   actions: write
+  # Opening an issue for a feed that has stopped, after a look at how it did in
+  # the runs before.
+  issues: write
+  checks: read
 
 # Never let two refreshes race for the same branch: a force-push cannot
 # conflict, but two overlapping runs could still publish out of order.
@@ -64,8 +68,10 @@ concurrency:
 jobs:
   refresh:
     runs-on: ubuntu-latest
+    # A run takes about one minute. A stuck one would hold up the next.
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       # The overlay below replaces this checkout's own snapshot, and that copy
       # still has films the live one lost when letterboxd's feed shrank from
@@ -89,7 +95,7 @@ jobs:
         id: overlay
         uses: ./.github/actions/overlay-media-snapshot
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           cache: npm
@@ -104,6 +110,7 @@ jobs:
           # Films older than the feed and missing from the live snapshot are
           # recovered from here; see the step that sets it aside.
           MEDIA_BASELINE_DIR: ${{ runner.temp }}/media-baseline
+          MEDIA_REPORT: ${{ runner.temp }}/feeds.json
           # Unset is fine here too: the script falls back to the numeric id
           # baked into it (DEFAULT_GOODREADS_USER_ID). Set the secret only to
           # point the bookshelf at another account.
@@ -124,6 +131,16 @@ jobs:
           # feeds named "x" would double-count and corrupt carry-forward.
           X_BEARER_TOKEN: ${{ secrets.X_BEARER_TOKEN }}
           X_USER_ID: ${{ secrets.X_USER_ID }}
+
+      # The refresh passes even when a feed fails, so nothing else would say
+      # that one has stopped. Not worth losing a good snapshot over, though.
+      - name: Open or close an issue for each feed
+        if: github.ref_name == 'main'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          MEDIA_REPORT: ${{ runner.temp }}/feeds.json
+        run: node scripts/feed-issues.mjs
 
       # Publishes the snapshot as a single commit with NO parent whose tree
       # holds only the two snapshot paths, then force-replaces the branch tip

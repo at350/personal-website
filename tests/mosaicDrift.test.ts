@@ -6,6 +6,7 @@ import {
   registerMosaicTrack,
   releaseMosaicDrift,
   resetMosaicDrift,
+  setMosaicPaused,
 } from "@/components/mosaicDrift";
 
 /** Just enough of a CSS animation for the clock: a time, a loop, a state. */
@@ -29,7 +30,10 @@ function trackWith(animation: ReturnType<typeof fakeAnimation> | null) {
   return track;
 }
 
-afterEach(() => resetMosaicDrift(false));
+afterEach(() => {
+  setMosaicPaused(false);
+  resetMosaicDrift(false);
+});
 
 describe("mosaicOffset", () => {
   it("is the keyframes' own travel at that point in the loop", () => {
@@ -99,5 +103,51 @@ describe("the book's hold on the drift", () => {
     const animation = fakeAnimation(30_000);
     registerMosaicTrack(trackWith(animation), "all:verso:0", false, false);
     expect(animation.playState).toBe("running");
+  });
+});
+
+describe("the reader's pause", () => {
+  it("stops a wall where it stands and lets it move on from there", () => {
+    const animation = fakeAnimation(30_000);
+    registerMosaicTrack(trackWith(animation), "all:verso:0", false, false);
+    animation.currentTime = 12_000;
+    setMosaicPaused(true);
+    expect(animation.playState).toBe("paused");
+    setMosaicPaused(false);
+    expect(animation.playState).toBe("running");
+    expect(animation.currentTime).toBe(12_000);
+  });
+
+  it("outlasts the book's hold and release", () => {
+    resetMosaicDrift(true);
+    const animation = fakeAnimation(30_000);
+    registerMosaicTrack(trackWith(animation), "all:verso:0", false, false);
+    releaseMosaicDrift();
+    animation.currentTime = 12_000;
+    setMosaicPaused(true);
+    holdMosaicDrift();
+    releaseMosaicDrift();
+    expect(animation.playState).toBe("paused");
+    expect(animation.currentTime).toBe(12_000);
+    // Nothing moved, so the textures captured at the hold are still true.
+    expect(mosaicDriftAdvanced()).toBe(false);
+  });
+
+  it("does not start a wall the book is holding", () => {
+    resetMosaicDrift(true);
+    const animation = fakeAnimation(30_000);
+    registerMosaicTrack(trackWith(animation), "all:verso:0", false, false);
+    setMosaicPaused(true);
+    setMosaicPaused(false);
+    expect(animation.playState).toBe("paused");
+    releaseMosaicDrift();
+    expect(animation.playState).toBe("running");
+  });
+
+  it("holds a column that arrives later, such as after a new filter", () => {
+    setMosaicPaused(true);
+    const animation = fakeAnimation(30_000);
+    registerMosaicTrack(trackWith(animation), "film:verso:0", false, false);
+    expect(animation.playState).toBe("paused");
   });
 });

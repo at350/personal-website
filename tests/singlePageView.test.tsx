@@ -206,6 +206,90 @@ describe("the touch reader", () => {
     expect(screen.getByRole("status").textContent).toContain(SPREADS[1]!.label);
   });
 
+  it("turns a page for every quick tap, and counts one back against one on", async () => {
+    stubMatchMedia(false);
+    const { container } = renderIssue({ targetSpread: 1 });
+    const [back, forward] = container.querySelectorAll<HTMLButtonElement>(".single__step");
+    const shown = () =>
+      [...container.querySelectorAll(".single__sheet")].findIndex(
+        (sheet) => sheet.getAttribute("data-role") === "under",
+      );
+    act(() => forward!.click());
+    act(() => forward!.click());
+    act(() => forward!.click());
+    act(() => forward!.click());
+    act(() => back!.click());
+    await waitFor(() => expect(shown()).toBe(4), { timeout: 4_000 });
+    expect(container.querySelector(".single__folio")?.textContent).toBe("05");
+  });
+
+  it("turns a page for every quick swipe, though the paper is still moving", async () => {
+    stubMatchMedia(false);
+    const { container } = renderIssue({ targetSpread: 1 });
+    const paper = paperOf(container);
+    swipe(paper, 320, 20);
+    swipe(paper, 320, 20);
+    swipe(paper, 320, 20);
+    swipe(paper, 20, 320);
+    await waitFor(
+      () => expect(container.querySelector(".single__folio")?.textContent).toBe("04"),
+      { timeout: 4_000 },
+    );
+  });
+
+  it("keeps the turning page in the first finger when a second one lands", async () => {
+    stubMatchMedia(true);
+    const { container, onSpreadSettled } = renderIssue();
+    const paper = paperOf(container);
+    act(() => {
+      paper.dispatchEvent(pointer("pointerdown", 320, 400, 0));
+      paper.dispatchEvent(pointer("pointermove", 250, 400, 50));
+      paper.dispatchEvent(Object.assign(pointer("pointerdown", 100, 500, 60), { pointerId: 2 }));
+      paper.dispatchEvent(pointer("pointermove", 20, 402, 200));
+      paper.dispatchEvent(pointer("pointerup", 20, 402, 210));
+    });
+    await waitFor(() => expect(onSpreadSettled).toHaveBeenCalledWith(1));
+  });
+
+  it("follows a link on the first tap after a swipe", async () => {
+    stubMatchMedia(true);
+    const { container, onSpreadSettled } = renderIssue();
+    const paper = paperOf(container);
+    swipe(paper, 320, 20);
+    await waitFor(() => expect(onSpreadSettled).toHaveBeenCalledWith(1));
+
+    // A touch screen sends no click for the swipe, so the tap's is the first.
+    const followed = vi.fn((event: Event) => event.preventDefault());
+    const link = document.createElement("a");
+    link.href = "/writing";
+    link.addEventListener("click", followed);
+    paper.append(link);
+    act(() => {
+      link.dispatchEvent(pointer("pointerdown", 200, 400, 900));
+      link.dispatchEvent(pointer("pointerup", 200, 400, 950));
+      link.click();
+    });
+    expect(followed).toHaveBeenCalledTimes(1);
+    link.remove();
+  });
+
+  it("does not run on after a key that was held down", async () => {
+    stubMatchMedia(false);
+    const { container } = renderIssue();
+    const press = (repeat: boolean) =>
+      act(() => {
+        window.dispatchEvent(
+          new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true, repeat }),
+        );
+      });
+    press(false);
+    for (let i = 0; i < 5; i += 1) press(true);
+    const folio = () => container.querySelector(".single__folio")?.textContent;
+    await waitFor(() => expect(folio()).toBe("02"), { timeout: 4_000 });
+    await act(() => new Promise((resolve) => setTimeout(resolve, 600)));
+    expect(folio()).toBe("02");
+  });
+
   it("cannot be turned off either end of the issue", () => {
     const { container } = renderIssue();
     const [back, forward] = Array.from(
@@ -250,6 +334,18 @@ describe("the touch reader", () => {
 
     // Turning away and back must not replay the masthead.
     expect(entrance.play.mock.calls.length).toBe(entrancesAfterMount);
+  });
+
+  it("opens on the page it is given, and says which page it rests on", async () => {
+    stubMatchMedia(true);
+    const onFaceSettled = vi.fn();
+    const second = faceForSpread(3) + 1;
+    renderIssue({ targetSpread: 3, targetFace: second, onFaceSettled });
+    expect(onFaceSettled).toHaveBeenLastCalledWith(second);
+    act(() => {
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true }));
+    });
+    await waitFor(() => expect(onFaceSettled).toHaveBeenLastCalledWith(second - 1));
   });
 
   it("lands a route on the spread's first face, never mid-spread", () => {

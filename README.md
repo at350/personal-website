@@ -16,6 +16,7 @@ npm run dev        # http://localhost:5173
 npm run build      # type-checks, bundles, prerenders every route, writes rss.xml + sitemap.xml
 npm test           # engine, folio math, content schemas, media normalizers
 npm run test:browser  # every page of the build in Chrome: errors, layout, accessibility
+npm run test:size     # the build against its size limits (scripts/size-limits.mjs)
 npm run lint
 ```
 
@@ -130,7 +131,7 @@ username lives in `scripts/refresh-media.mjs` as `DEFAULT_LETTERBOXD_USER`.
 Books work the same way: the Goodreads lane reads both the **read** and
 **currently-reading** shelves of
 [goodreads.com/user/show/169946288-alan-tai](https://www.goodreads.com/user/show/169946288-alan-tai)
-as free RSS on the same two-hour clock — no key, the numeric id lives
+from its public shelf widget on the same two-hour clock — no key, the numeric id lives
 beside the letterboxd username as `DEFAULT_GOODREADS_USER_ID` — and an
 open book lands with a **READING** mark until it moves to the read shelf.
 The X and LinkedIn lanes cost money per call, so they ride a slower clock;
@@ -325,6 +326,11 @@ machine's drift lands on both sides:
 ```bash
 npm run bench:ab -- ../baseline-dist dist --rounds 3
 ```
+
+**On each pull request**, the `speed` job opens main and the change on a slow
+phone line (`scripts/load-compare.mjs`) and fails when a first paint, a largest
+paint or the app's start is more than 5% and 100 ms later. It needs no
+graphics card, so it says nothing about the book's own drawing.
 
 **Pictures.** `node scripts/bench/image-audit.mjs` lists every image the
 book downloads for its 20 pages, with its bytes, its slot, and its `fill`: how

@@ -12,6 +12,7 @@ import { useEffect, useLayoutEffect, useSyncExternalStore } from "react";
 import { FACES, type PageSide } from "@/magazine/folio";
 import { ISSUE } from "@/magazine/issue-map";
 import { PageFace, hasPageFace } from "@/magazine/PageFace";
+import { savesData } from "@/lib/dataSaver";
 import { isOffPage, rasterizeFace, type FaceRasterOptions } from "./faceRaster";
 import {
   ALL_PAGE_KEYS,
@@ -510,10 +511,14 @@ function lineBack(): Promise<void> {
 }
 
 /** What is left to capture, nearest to the reader first; faces that have been
-    tried already come after those that have not. */
+    tried already come after those that have not. For a reader who saves data,
+    only what the next turn can show. */
 function facesToWarm(): string[] {
   const tries = (key: string) => unfinished.get(key) ?? 0;
+  const sparing = savesData();
+  const isNext = (key: string) => Math.abs(parseInt(key, 10) - restingSpread) <= 1;
   return facesByDistance(restingSpread)
+    .filter((key) => !sparing || isNext(key))
     .filter((key) => tries(key) < TRIES && (unfinished.has(key) || !cache.has(key)))
     .sort((a, b) => tries(a) - tries(b));
 }
