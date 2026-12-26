@@ -2,6 +2,7 @@ import { Link } from "react-router";
 import type { SpreadFaceProps } from "@/magazine/spread-types";
 import type { Project } from "@/lib/content-types";
 import { ProjectTechnologyList } from "@/components/ProjectTechnologyList";
+import { caseStudyFor, caseStudyPath } from "@/lib/case-studies";
 import { projects } from "@/lib/content";
 import { withBasePath } from "@/lib/basePath";
 import "@/styles/spreads/projects.css";
@@ -59,6 +60,15 @@ export function ProjectWell({ face, mode }: SpreadFaceProps) {
           className="proj-feature__links"
           aria-label={`${project.name} links`}
         >
+          {caseStudyFor(project.id) && (
+            <Link
+              className="proj-feature__link mono-label"
+              to={caseStudyPath(project.id)}
+              aria-label={`Read the case study: ${project.name}`}
+            >
+              Read the case study
+            </Link>
+          )}
           {project.links.map((link) => (
             <a
               key={`${link.kind}-${link.href}`}

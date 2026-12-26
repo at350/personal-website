@@ -1,0 +1,162 @@
+/* CASE STUDIES (/projects/<id>) — one sheet over the void, led by its
+   pictures. They run to both edges of the sheet; the text keeps one column. */
+
+.case {
+  --case-inset: clamp(22px, 6vw, 80px);
+  min-height: 100vh;
+  background: var(--void);
+  display: flex;
+  justify-content: center;
+  padding: clamp(0px, 6vw, 88px) clamp(0px, 3vw, 24px) clamp(0px, 8vw, 96px);
+}
+
+.case__sheet {
+  width: 100%;
+  max-width: 1120px;
+  background: var(--paper);
+  padding: clamp(36px, 5vw, 64px) var(--case-inset);
+  box-shadow: 0 14px 44px rgb(28 26 23 / 0.12);
+}
+
+.case__title {
+  font-family: var(--font-condensed);
+  font-weight: 400;
+  font-size: min(36vw, 380px);
+  line-height: 0.82;
+  letter-spacing: -0.02em;
+  /* Optical: the first letter's side bearing, so its stem meets the text. */
+  margin-left: -0.02em;
+  text-transform: uppercase;
+  color: var(--ink);
+}
+
+.case__dek {
+  margin-top: 1.1em;
+  max-width: 26ch;
+  font-family: var(--font-display);
+  font-size: clamp(24px, 3.6vw, 42px);
+  line-height: 1.18;
+  color: var(--ink);
+  text-wrap: balance;
+}
+
+.case__figure img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.case__figure figcaption {
+  margin-top: 12px;
+  font-family: var(--font-ui);
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--ink-2);
+}
+
+.case__opening,
+.case__figure:not([data-upright]) {
+  margin-inline: calc(-1 * var(--case-inset));
+}
+
+.case__opening {
+  margin-top: clamp(32px, 5vw, 60px);
+}
+
+.case__opening img {
+  object-fit: cover;
+}
+
+.case__figure:not([data-upright]) figcaption {
+  padding-inline: var(--case-inset);
+}
+
+.case__passage {
+  margin-top: clamp(44px, 7vw, 88px);
+}
+
+.case__text {
+  max-width: 34em;
+  margin-left: auto;
+  font-family: var(--font-body);
+  font-size: clamp(19px, 2vw, 23px);
+  line-height: 1.5;
+  color: var(--ink);
+  text-wrap: pretty;
+}
+
+.case__figures {
+  margin-top: clamp(36px, 6vw, 72px);
+}
+
+/* Upright pictures stand in a pair, the second one lower than the first. */
+.case__figures:has([data-upright]) {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 380px));
+  justify-content: space-between;
+  align-items: start;
+  gap: clamp(16px, 5vw, 64px);
+}
+
+.case__figure[data-upright]:nth-child(2) {
+  margin-top: clamp(32px, 8vw, 104px);
+}
+
+.case__figure[data-upright] img {
+  border: 1px solid var(--hairline);
+}
+
+.case__links {
+  margin-top: clamp(44px, 7vw, 88px);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 28px;
+  font-family: var(--font-ui);
+  font-size: 16px;
+}
+
+.case__links a,
+.case__foot a:first-child {
+  display: inline-flex;
+  align-items: center;
+  min-height: 28px;
+  color: var(--ink);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.25em;
+}
+
+.case a:is(:hover, :focus-visible) {
+  color: var(--red);
+}
+
+.case__foot {
+  margin-top: clamp(28px, 4vw, 48px);
+  border-top: 2px solid var(--ink);
+  padding-top: 20px;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 24px;
+  font-family: var(--font-ui);
+  font-size: 16px;
+}
+
+.case__next {
+  font-family: var(--font-condensed);
+  font-size: clamp(40px, 8vw, 88px);
+  line-height: 0.9;
+  text-align: right;
+  text-transform: uppercase;
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.case__next span {
+  display: block;
+  margin-bottom: 6px;
+  font-family: var(--font-ui);
+  font-size: 16px;
+  line-height: 1.4;
+  text-transform: none;
+}

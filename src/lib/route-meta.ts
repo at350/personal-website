@@ -5,7 +5,8 @@
    a scraper sees and the head a visitor's tab shows never disagree. */
 
 import { SPREADS, spreadForRoute } from "@/magazine/folio";
-import { dispatches, resume, siteMeta } from "@/lib/content";
+import { caseStudyFor } from "@/lib/case-studies";
+import { dispatches, projects, resume, siteMeta } from "@/lib/content";
 
 /* The production origin. The build passes it in from the environment (the
    deploy workflow sets SITE_URL) and the browser bundle has no `process`,
@@ -45,7 +46,7 @@ export interface RouteMeta {
   path: string;
   /** SITE_URL + path: what canonical, og:url and the sitemap all print. */
   url: string;
-  /** Dispatches are articles; every spread of the issue is the site itself. */
+  /** Dispatches and case studies are articles; every spread of the issue is the site itself. */
   type: "website" | "article";
 }
 
@@ -147,6 +148,21 @@ export function metaForPath(pathname: string): RouteMeta {
       return {
         title: `${dispatch.title} · ${dispatch.status} · ${BASE_TITLE}`,
         description: `${dispatch.status}: ${dispatch.dek}`,
+        path,
+        url: canonicalUrl(path),
+        type: "article",
+      };
+    }
+  }
+
+  /* A case study lives at /projects/<id>, under the same rule. */
+  if (segments.length === 3 && segments[1] === "projects") {
+    const study = caseStudyFor(segments[2]);
+    const project = projects.find((entry) => entry.id === study?.id);
+    if (study && project) {
+      return {
+        title: `${project.name}, a case study by ${BASE_TITLE}`,
+        description: study.description,
         path,
         url: canonicalUrl(path),
         type: "article",

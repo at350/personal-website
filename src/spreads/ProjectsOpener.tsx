@@ -1,10 +1,12 @@
 import { useId, useRef, useState } from "react";
+import { Link } from "react-router";
 import type { SpreadFaceProps, SpreadMode } from "@/magazine/spread-types";
 import {
   togglePersistentInteractionOpenKey,
   usePersistentInteraction,
 } from "@/magazine/persistent-interactions";
 import { ProjectTechnologyList } from "@/components/ProjectTechnologyList";
+import { caseStudyFor, caseStudyPath } from "@/lib/case-studies";
 import { projects } from "@/lib/content";
 import { withBasePath } from "@/lib/basePath";
 import "@/styles/spreads/projects.css";
@@ -147,6 +149,15 @@ function Index({ mode }: { mode: SpreadMode }) {
                           className="proj-index__links"
                           aria-label={`${project.name} links`}
                         >
+                          {caseStudyFor(project.id) && (
+                            <Link
+                              className="proj-index__link mono-label"
+                              to={caseStudyPath(project.id)}
+                              aria-label={`Read the case study: ${project.name}`}
+                            >
+                              Read the case study
+                            </Link>
+                          )}
                           {project.links.map((link) => (
                             <a
                               key={`${link.kind}-${link.href}`}

@@ -8,6 +8,7 @@ import { XMLValidator } from "fast-xml-parser";
 import { describe, expect, it } from "vitest";
 import { render, sitemapRoutes, staticRoutes } from "@/prerender/entry";
 import { SPREADS } from "@/magazine/folio";
+import { caseStudies } from "@/lib/case-studies";
 import { about, dispatches, siteMeta } from "@/lib/content";
 import { BASE_TITLE, FEED, OG_IMAGE, SITE_URL, metaForPath } from "@/lib/route-meta";
 import type { Dispatch } from "@/lib/content-types";
@@ -57,7 +58,10 @@ const expectedRoutes = new Set([
   ),
   "/reader",
   ...dispatches.map((d) => `/writing/${d.id}`),
+  ...caseStudies.map((study) => `/projects/${study.id}`),
 ]);
+
+const isArticle = (route: string) => /^\/(writing|projects)\//.test(route);
 
 describe("the press run", { timeout: 30_000 }, () => {
   it("runs with no window or document, as the build does", () => {
@@ -245,7 +249,7 @@ describe("the press run", { timeout: 30_000 }, () => {
       expect(meta.url).toBe(`${SITE_URL}${meta.path}`);
       expect(meta.title.length).toBeGreaterThan(0);
       expect(meta.description.length).toBeGreaterThan(0);
-      expect(meta.type).toBe(route.startsWith("/writing/") ? "article" : "website");
+      expect(meta.type).toBe(isArticle(route) ? "article" : "website");
       /* A canonical never chains: it names a printed route that is its own. */
       expect(expectedRoutes.has(meta.path), route).toBe(true);
       expect(metaForPath(meta.path).path, route).toBe(meta.path);
@@ -387,7 +391,7 @@ describe("the bindery", () => {
     const shell = SHELL.replace("<!--head:end-->", `<!--head:end-->${boot}`);
     for (const route of staticRoutes()) {
       const document = documentFor(shell, render(route));
-      const opensIssue = route !== "/reader" && !route.startsWith("/writing/");
+      const opensIssue = route !== "/reader" && !isArticle(route);
       expect(document.includes("preload()"), route).toBe(opensIssue);
       expect(document.includes("entry-press"), route).toBe(opensIssue);
       expect(document.includes('classList.add("js")'), route).toBe(!opensIssue);

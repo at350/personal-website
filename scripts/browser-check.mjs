@@ -35,7 +35,7 @@ const READER = { ...DESKTOP, reducedMotion: "reduce" };
 
 const { staticRoutes } = await import(pathToFileURL(resolve("dist-ssr/entry.js")).href);
 const routes = staticRoutes();
-const standalone = (route) => route === "/reader" || route.startsWith("/writing/");
+const standalone = (route) => route === "/reader" || /^\/(writing|projects)\//.test(route);
 
 const jobs = [
   ...routes.map((route) => ({ name: "phone", device: PHONE, route })),
