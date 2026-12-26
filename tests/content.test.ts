@@ -61,4 +61,48 @@ describe("content integrity", () => {
       expect(project.image.alt.length).toBeGreaterThan(20);
     }
   });
+
+  it("gives every role and note an address of its own", () => {
+    for (const ids of [resume.entries.map((e) => e.id), dispatches.map((d) => d.id)]) {
+      expect(ids).toEqual([...new Set(ids)]);
+      // They end up in web addresses.
+      for (const id of ids) expect(id).toMatch(/^[a-z0-9]+(?:-[a-z0-9]+)*$/);
+    }
+  });
+
+  it("links out over https, once to each place", () => {
+    const links = [...projects.flatMap((project) => project.links ?? []), ...contact.links]
+      .map(({ href }) => href)
+      .filter((href) => !href.startsWith("mailto:"));
+    for (const href of links) expect(new URL(href).protocol).toBe("https:");
+    expect(links).toEqual([...new Set(links)]);
+    for (const link of contact.links) {
+      expect(link.external, link.label).toBe(link.href.startsWith("https:"));
+    }
+  });
+
+  it("dates a role from a month to a later one, or to the present", () => {
+    // A term counts from the month it starts in.
+    const MONTHS = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" ");
+    const TERMS: Record<string, string> = { Winter: "Jan", Spring: "Apr", Summer: "Jun", Fall: "Sep" };
+    const count = (date: string) => {
+      const [, name = "", year] = /^([A-Z][a-z]+) (20\d\d)$/.exec(date) ?? [];
+      const month = MONTHS.indexOf(TERMS[name] ?? name);
+      return month < 0 ? NaN : Number(year) * 12 + month;
+    };
+    for (const { id, dates } of resume.entries) {
+      const [from = "", to = "", ...rest] = dates.split(" to ");
+      expect(rest, id).toEqual([]);
+      expect(count(from), id).toBeGreaterThan(0);
+      if (to !== "Present") expect(count(to), id).toBeGreaterThanOrEqual(count(from));
+    }
+  });
+
+  it("prints the notes newest first, none from the future", () => {
+    const published = dispatches.map((d) => d.published);
+    expect(published).toEqual([...published].sort().reverse());
+    // A day's grace: it can be tomorrow already where the note was written.
+    const tomorrow = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
+    for (const day of published) expect(day <= tomorrow, day).toBe(true);
+  });
 });
