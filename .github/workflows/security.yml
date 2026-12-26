@@ -38,14 +38,44 @@ jobs:
       - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           category: /language:${{ matrix.language }}
+          output: found
+
+      # The same list as the Security tab, for whoever can read only the log.
+      - run: |
+          jq -r '.runs[].results[] | "\(.ruleId)\t\(.locations[0].physicalLocation | "\(.artifactLocation.uri):\(.region.startLine)")"' found/*.sarif
 
   packages:
-    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
         with:
-          fail-on-severity: moderate
+          fetch-depth: 2
+
+      # A pull request answers for what it adds. An advisory published today
+      # for a package already on main is not its doing: the runs on main and
+      # the weekly one report that.
+      - name: Ask npm about the packages
+        run: |
+          audit() {
+            (cd "$1" && npm audit --package-lock-only --json || true) | jq -r '
+              if .auditReportVersion then
+                .vulnerabilities[].via[] | objects
+                | select(.severity | IN("moderate", "high", "critical"))
+                | "\(.severity)\t\(.name)\t\(.title)\t\(.url)"
+              else error("npm audit gave no report: \(.)") end' | sort -u
+          }
+          audit . > after.txt
+          touch before.txt
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            mkdir before
+            git show HEAD^1:package.json > before/package.json
+            git show HEAD^1:package-lock.json > before/package-lock.json
+            audit before > before.txt
+          fi
+          comm -13 before.txt after.txt | tee added.txt
+          if [ -s added.txt ]; then
+            echo "::error::These packages have published vulnerabilities."
+            exit 1
+          fi
+          echo "No new vulnerabilities."
