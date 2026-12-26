@@ -1,13 +1,25 @@
 version: 2
 updates:
-  # Minor and patch updates arrive as one pull request a week. html-to-image
-  # is pinned because the postinstall script patches that exact version.
+  # Minor and patch updates arrive as one pull request a week.
   - package-ecosystem: npm
     directory: /
     schedule:
       interval: weekly
     ignore:
+      # Pinned: the postinstall script patches that exact version.
       - dependency-name: html-to-image
+      # three breaks things in its minor versions and draws every page of the
+      # book, so it is updated by hand, with the pictures compared.
+      - dependency-name: three
+      - dependency-name: "@types/three"
+      # These cannot be installed yet: eslint-plugin-jsx-a11y stops at ESLint 9
+      # and typescript-eslint at TypeScript 6. Drop them when that changes.
+      - dependency-name: eslint
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@eslint/js"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: typescript
+        update-types: ["version-update:semver-major"]
     groups:
       minor-and-patch:
         update-types: [minor, patch]
