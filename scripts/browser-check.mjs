@@ -69,6 +69,10 @@ const jobs = [
   { name: "lost", device: DESKTOP, route: "/projects", visit: readsOnWithoutGraphics },
   { name: "phone", device: PHONE, route: "/library", visit: wallFillsThePage },
   { name: "phone", device: PHONE, route: "/library", visit: wallPauses },
+  { name: "touch", device: PHONE, route: "/projects", visit: everySwipeCounts },
+  { name: "touch", device: PHONE, route: "/writing", visit: tapAfterSwipeOpensTheNote },
+  { name: "return", device: PHONE, route: "/projects", visit: returnsToThePage },
+  { name: "return", device: DESKTOP, route: "/reader", visit: returnsToThePlace },
   // Every page of the issue on a sheet of its own; the open spread elsewhere.
   { name: "print", device: READER, route: "/reader", visit: printsOneToASheet },
   { name: "print", device: PHONE, route: "/projects", visit: printsOneToASheet },
@@ -194,6 +198,90 @@ async function wallPauses(page) {
   if ((await offsets()) !== stopped) problems.push("the library wall moves after Pause");
   await page.getByRole("button", { name: "Play the moving wall" }).first().click();
   if (!(await starts())) problems.push("the library wall stays still after Play");
+  return problems;
+}
+
+/** A finger drawn across the paper, as the browser reports a real one. */
+async function finger(page) {
+  const session = await page.context().newCDPSession(page);
+  const touch = (type, x) =>
+    session.send("Input.dispatchTouchEvent", {
+      type,
+      touchPoints: x === undefined ? [] : [{ x, y: 400 }],
+    });
+  return async (from, to) => {
+    await touch("touchStart", from);
+    for (let step = 1; step <= 8; step += 1) {
+      await touch("touchMove", from + ((to - from) * step) / 8);
+      await page.waitForTimeout(12);
+    }
+    await touch("touchEnd");
+  };
+}
+
+/** What is wrong when the phone does not come to rest on page `number`. */
+async function restsOn(page, number, after) {
+  const folio = page.locator("#root .single__folio");
+  await page
+    .waitForFunction(
+      (wanted) =>
+        document.querySelector("#root .single:not([data-busy]) .single__folio")?.textContent === wanted,
+      number,
+      { timeout: 15000 },
+    )
+    .catch(() => {});
+  const shown = await folio.textContent();
+  return shown === number ? [] : [`page ${shown} is open after ${after}, not ${number}`];
+}
+
+/** Swipes made while a page is still turning are pages too. */
+async function everySwipeCounts(page) {
+  const swipe = await finger(page);
+  for (let i = 0; i < 3; i += 1) await swipe(330, 60);
+  return restsOn(page, "11", "three quick swipes from 08");
+}
+
+async function tapAfterSwipeOpensTheNote(page) {
+  const swipe = await finger(page);
+  await swipe(330, 60);
+  const problems = await restsOn(page, "17", "a swipe from 16");
+  await swipe(60, 330);
+  problems.push(...(await restsOn(page, "16", "a swipe back from 17")));
+  await page.locator('#root [data-role="under"] a[href*="/writing/"]').first().tap();
+  const opened = await page.waitForURL("**/writing/*", { timeout: 3000 }).then(() => true, () => false);
+  if (!opened) problems.push("the first tap after a swipe does not open the note");
+  return problems;
+}
+
+/** The second page of a spread has no address, but it is still the page left. */
+async function returnsToThePage(page) {
+  await page.getByRole("button", { name: "Next page" }).click();
+  const problems = await restsOn(page, "09", "Next page from 08");
+  await page.reload();
+  problems.push(...(await restsOn(page, "09", "a reload on 09")));
+  await page.goto("about:blank");
+  await page.goBack();
+  problems.push(...(await restsOn(page, "09", "leaving 09 and coming back")));
+  return problems;
+}
+
+async function returnsToThePlace(page) {
+  const problems = [];
+  const depth = 3000;
+  const isBack = (after) =>
+    page
+      .waitForFunction((wanted) => Math.abs(window.scrollY - wanted) < 2, depth, { timeout: 15000 })
+      .catch(async () => {
+        const at = await page.evaluate(() => Math.round(window.scrollY));
+        problems.push(`the reader is at ${at}px after ${after}, not ${depth}px`);
+      });
+  await page.evaluate((to) => window.scrollTo(0, to), depth);
+  await page.waitForTimeout(500);
+  await page.reload();
+  await isBack("a reload");
+  await page.goto("about:blank");
+  await page.goBack();
+  await isBack("leaving and coming back");
   return problems;
 }
 
