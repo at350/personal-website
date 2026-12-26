@@ -38,6 +38,11 @@ describe("cover entrance", () => {
       type: "chars",
       ignore: ".editorial-terminal",
     });
+    // The one difference: SplitText labels a plain span, which ARIA forbids,
+    // so ours is given a role that may carry the label.
+    theirs
+      .querySelectorAll(".cover2__word")
+      .forEach((word) => word.setAttribute("role", "img"));
     const expected = theirs.innerHTML;
     split.revert();
 
