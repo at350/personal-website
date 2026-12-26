@@ -28,6 +28,11 @@ export const FLIP_VELOCITY_TOLERANCE = 0.05;
     integrate a huge step and fling the page. */
 export const MAX_STEP_SECONDS = 1 / 30;
 
+/** The longest step the arithmetic takes at once. Past about 1/34 s it stops
+    settling and throws the paper further each time, and a phone that saves
+    power draws only 30 frames a second. A longer frame is several steps. */
+const STABLE_STEP_SECONDS = 1 / 60;
+
 export function stepSpring(
   state: SpringState,
   target: number,
@@ -35,12 +40,16 @@ export function stepSpring(
   stiffness = FLIP_STIFFNESS,
   damping = FLIP_DAMPING,
 ): SpringState {
-  const dt = Math.min(Math.max(deltaSeconds, 0), MAX_STEP_SECONDS);
-  if (dt === 0) return state;
-  const acceleration =
-    -stiffness * (state.value - target) - damping * state.velocity;
-  const velocity = state.velocity + acceleration * dt;
-  return { value: state.value + velocity * dt, velocity };
+  const span = Math.min(Math.max(deltaSeconds, 0), MAX_STEP_SECONDS);
+  if (span === 0) return state;
+  const steps = Math.ceil(span / STABLE_STEP_SECONDS);
+  const dt = span / steps;
+  let { value, velocity } = state;
+  for (let step = 0; step < steps; step += 1) {
+    velocity += (-stiffness * (value - target) - damping * velocity) * dt;
+    value += velocity * dt;
+  }
+  return { value, velocity };
 }
 
 /** Landed: within a subpixel of the target and no longer carrying energy. */

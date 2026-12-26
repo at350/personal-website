@@ -1139,13 +1139,17 @@ export function BookStage({
           const edge = dx < 0 ? "fore" : "back";
           if (edge === "fore" && state.current >= TOTAL - 1) return;
           if (edge === "back" && state.current <= 0) return;
-          // A drag is not a click: swallow the click that would follow.
+          // A drag is not a click: swallow the click that would follow. A
+          // finger's drag, or one let go outside the window, sends none, so
+          // the next press gives the click back to the reader.
+          const swallow = (ce: MouseEvent) => {
+            ce.stopPropagation();
+            ce.preventDefault();
+          };
+          window.addEventListener("click", swallow, { capture: true, once: true });
           window.addEventListener(
-            "click",
-            (ce) => {
-              ce.stopPropagation();
-              ce.preventDefault();
-            },
+            "pointerdown",
+            () => window.removeEventListener("click", swallow, true),
             { capture: true, once: true },
           );
           startDrag(edge, downX, downY, pointerId);
@@ -1521,7 +1525,9 @@ export function BookStage({
         heldArrowKeys.current[key] = true;
         heldArrowKeys.current.active = arrowDirection;
         setHeldDirection(arrowDirection);
-        goAdjacent(arrowDirection);
+        // Pressed while paper is moving, a key still means a page: it waits its
+        // turn as a tap does, however soon it is let go.
+        if (!goAdjacent(arrowDirection)) enqueueAdjacent(arrowDirection);
         return;
       }
       if ((e.key === "Home" || e.key === "End") && e.repeat) {
@@ -1572,6 +1578,7 @@ export function BookStage({
     };
   }, [
     driftRequested,
+    enqueueAdjacent,
     goAbsolute,
     goAdjacent,
     modeLocked,

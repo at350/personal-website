@@ -10,11 +10,11 @@ import {
 const FRAME = 1 / 60;
 
 /** Run the spring until it lands, returning the path it took. */
-function settle(from: SpringState, target: number, maxFrames = 600) {
+function settle(from: SpringState, target: number, maxFrames = 600, frameSeconds = FRAME) {
   const path = [from.value];
   let state = from;
   for (let frame = 0; frame < maxFrames; frame += 1) {
-    state = stepSpring(state, target, FRAME);
+    state = stepSpring(state, target, frameSeconds);
     path.push(state.value);
     if (springAtRest(state, target)) return { state, path, frames: frame + 1 };
   }
@@ -32,6 +32,13 @@ describe("the single-page settle", () => {
 
   it("never overshoots — paper that bounces past flat reads as rubber", () => {
     const { path } = settle({ value: 0, velocity: 0 }, 1);
+    for (const value of path) expect(value).toBeLessThanOrEqual(1 + FLIP_VALUE_TOLERANCE);
+  });
+
+  it.each([120, 60, 45, 34, 30, 20, 10])("lands without a bounce at %i frames a second", (fps) => {
+    // A phone that saves power draws 30. The page must land there as well.
+    const { path, frames } = settle({ value: 0, velocity: 0 }, 1, 600, 1 / fps);
+    expect(frames).toBeLessThanOrEqual(25 * Math.max(1, fps / 60));
     for (const value of path) expect(value).toBeLessThanOrEqual(1 + FLIP_VALUE_TOLERANCE);
   });
 

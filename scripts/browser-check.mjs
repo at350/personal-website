@@ -6,7 +6,11 @@
      npm run build && npm run test:browser
 
    It uses CHROME_PATH, or the Chrome for Testing the benchmarks use (README,
-   Performance). Software WebGL is enough: nothing here is timed. */
+   Performance). Software WebGL is enough: nothing here is timed.
+
+   BROWSER=webkit reads the pages in Safari's engine instead, which is what
+   most phones have (`npx playwright-core install webkit` gets it). Printing, a
+   finger and the 3D book can only be driven in Chrome, so those are left out. */
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
@@ -45,6 +49,10 @@ const PHONE = {
 };
 const ON_ITS_SIDE = { ...PHONE, viewport: { width: 750, height: 342 } };
 const DESKTOP = { viewport: { width: 1440, height: 900 } };
+/* The book lies flat over some fifty frames, however long each takes to draw.
+   Without a graphics card a big window draws two or three a second, and a busy
+   machine then runs out of time. The book itself is the same in this one. */
+const SMALL_DESKTOP = { viewport: { width: 1000, height: 640 } };
 /* A desktop window at 200% zoom has half the room, in pixels twice the size. */
 const ZOOMED = { viewport: { width: 720, height: 450 }, deviceScaleFactor: 2 };
 const READER = { ...DESKTOP, reducedMotion: "reduce" };
@@ -53,7 +61,10 @@ const { staticRoutes } = await import(pathToFileURL(resolve("dist-ssr/entry.js")
 const routes = staticRoutes();
 const standalone = (route) => route === "/reader" || route.startsWith("/writing/");
 
-const jobs = [
+const WEBKIT = process.env.BROWSER === "webkit";
+const CHROME_ONLY = ["print", "touch", "book", "lost"];
+
+const everyJob = [
   ...routes.map((route) => ({ name: "phone", device: PHONE, route })),
   ...routes.filter(standalone).map((route) => ({ name: "wide", device: READER, route })),
   { name: "wide", device: READER, route: "/no-such-page", missing: true },
@@ -65,15 +76,23 @@ const jobs = [
   { name: "phone", device: PHONE, route: "/projects/" },
   { name: "wide", device: READER, route: `${routes.find((r) => r.startsWith("/writing/"))}/` },
   { name: "book", device: DESKTOP, route: "/", visit: turnThePage },
-  { name: "keys", device: DESKTOP, route: "/library", visit: keysReachThePage },
+  { name: "keys", device: SMALL_DESKTOP, route: "/library", visit: keysReachThePage },
   { name: "lost", device: DESKTOP, route: "/projects", visit: readsOnWithoutGraphics },
+  { name: "book", device: SMALL_DESKTOP, route: "/projects", visit: modesReturnTheirGraphics },
   { name: "phone", device: PHONE, route: "/library", visit: wallFillsThePage },
   { name: "phone", device: PHONE, route: "/library", visit: wallPauses },
+  { name: "touch", device: PHONE, route: "/projects", visit: everySwipeCounts },
+  { name: "touch", device: PHONE, route: "/writing", visit: tapAfterSwipeOpensTheNote },
+  { name: "return", device: PHONE, route: "/projects", visit: returnsToThePage },
+  { name: "return", device: DESKTOP, route: "/reader", visit: returnsToThePlace },
   // Every page of the issue on a sheet of its own; the open spread elsewhere.
   { name: "print", device: READER, route: "/reader", visit: printsOneToASheet },
   { name: "print", device: PHONE, route: "/projects", visit: printsOneToASheet },
   { name: "print", device: DESKTOP, route: "/resume", visit: printsOneToASheet },
 ];
+const jobs = everyJob.filter(
+  ({ name, visit }) => !WEBKIT || !(CHROME_ONLY.includes(name) || visit === keysReachThePage),
+);
 
 async function printsOneToASheet(page) {
   const reader = await page.locator(".reader > .reader__spread .reader__page").count();
@@ -121,7 +140,7 @@ async function keysScrollThePage(page) {
     await page.keyboard.press("Tab");
     if (await paper.evaluate((node) => node === document.activeElement)) {
       await page.keyboard.press("ArrowDown");
-      await page.waitForFunction(() => document.activeElement.scrollTop > 0, null, { timeout: 5_000 });
+      await page.waitForFunction(() => (document.activeElement?.scrollTop ?? 0) > 0, null, { timeout: 5_000 });
       return [];
     }
   }
@@ -140,11 +159,42 @@ async function noteTakesTheFocus(page) {
 async function readsOnWithoutGraphics(page) {
   await page.locator(".bstage__canvas--drawn").waitFor({ timeout: 45_000 });
   await page.evaluate(() => {
-    const canvas = document.querySelector(".bstage__canvas canvas");
-    canvas.getContext("webgl2").getExtension("WEBGL_lose_context").loseContext();
+    const canvas = /** @type {HTMLCanvasElement} */ (document.querySelector(".bstage__canvas canvas"));
+    canvas.getContext("webgl2")?.getExtension("WEBGL_lose_context")?.loseContext();
   });
   await page.locator("main.reader").waitFor({ timeout: 15_000 });
   return [];
+}
+
+/* The browser keeps sixteen WebGL contexts and takes the oldest, the book's,
+   when it needs another. So Ignite and Drift must not leave theirs behind. */
+async function modesReturnTheirGraphics(page) {
+  await page.locator(".bstage__canvas--drawn").waitFor({ timeout: 45_000 });
+  await page.evaluate(() => {
+    const made = [];
+    const getContext = HTMLCanvasElement.prototype.getContext;
+    /** @type {any} */ (HTMLCanvasElement.prototype).getContext = function (kind, ...rest) {
+      const context = getContext.call(this, kind, ...rest);
+      if (context && kind.startsWith("webgl")) made.push(context);
+      return context;
+    };
+    /** @type {any} */ (window).madeContexts = made;
+  });
+  for (const mode of ["ignite", "drift", "ignite", "drift"]) {
+    const button = page.locator(`.experience-dock button[aria-label^="${mode}" i]`);
+    await button.evaluate((element) => /** @type {HTMLElement} */ (element).click());
+    await page.locator(`.${mode}-cursor`).waitFor({ state: "attached", timeout: 45_000 });
+  }
+  const kept = await page.evaluate(async () => {
+    const contexts = /** @type {any} */ (window).madeContexts;
+    const left = () => contexts.filter((one) => !one.canvas.isConnected);
+    const held = () => left().filter((one) => !one.isContextLost()).length;
+    const until = performance.now() + 5000;
+    while (held() > 0 && performance.now() < until) await new Promise((next) => setTimeout(next, 50));
+    return left().length ? held() : -1;
+  });
+  if (kept < 0) return ["Ignite and Drift drew nothing, so nothing was checked"];
+  return kept > 0 ? [`${kept} canvases kept their graphics after they left the page`] : [];
 }
 
 async function wallFillsThePage(page) {
@@ -152,7 +202,8 @@ async function wallFillsThePage(page) {
   const gaps = await page.evaluate(() =>
     [...document.querySelectorAll(".media-wall")].map(
       (wall) =>
-        wall.getBoundingClientRect().right - wall.lastElementChild.getBoundingClientRect().right,
+        wall.getBoundingClientRect().right -
+        (wall.lastElementChild?.getBoundingClientRect().right ?? 0),
     ),
   );
   return gaps
@@ -196,6 +247,93 @@ async function wallPauses(page) {
   return problems;
 }
 
+/** A finger drawn across the paper, as the browser reports a real one. */
+async function finger(page) {
+  const session = await page.context().newCDPSession(page);
+  const touch = (type, x) =>
+    session.send("Input.dispatchTouchEvent", {
+      type,
+      touchPoints: x === undefined ? [] : [{ x, y: 400 }],
+    });
+  return async (from, to) => {
+    await touch("touchStart", from);
+    for (let step = 1; step <= 8; step += 1) {
+      await touch("touchMove", from + ((to - from) * step) / 8);
+      await page.waitForTimeout(12);
+    }
+    await touch("touchEnd");
+  };
+}
+
+/** What is wrong when the phone does not come to rest on page `number`. */
+async function restsOn(page, number, after) {
+  const folio = page.locator("#root .single__folio");
+  await page
+    .waitForFunction(
+      (wanted) =>
+        document.querySelector("#root .single:not([data-busy]) .single__folio")?.textContent === wanted,
+      number,
+      { timeout: 15000 },
+    )
+    .catch(() => {});
+  const shown = await folio.textContent();
+  return shown === number ? [] : [`page ${shown} is open after ${after}, not ${number}`];
+}
+
+/** Swipes made while a page is still turning are pages too. */
+async function everySwipeCounts(page) {
+  const swipe = await finger(page);
+  for (let i = 0; i < 3; i += 1) await swipe(330, 60);
+  return restsOn(page, "11", "three quick swipes from 08");
+}
+
+async function tapAfterSwipeOpensTheNote(page) {
+  const swipe = await finger(page);
+  await swipe(330, 60);
+  const problems = await restsOn(page, "17", "a swipe from 16");
+  await swipe(60, 330);
+  problems.push(...(await restsOn(page, "16", "a swipe back from 17")));
+  await page.locator('#root [data-role="under"] a[href*="/writing/"]').first().tap();
+  const opened = await page.waitForURL("**/writing/*", { timeout: 3000 }).then(() => true, () => false);
+  if (!opened) problems.push("the first tap after a swipe does not open the note");
+  return problems;
+}
+
+/** The second page of a spread has no address, but it is still the page left. */
+async function returnsToThePage(page) {
+  await page.getByRole("button", { name: "Next page" }).click();
+  const problems = await restsOn(page, "09", "Next page from 08");
+  await page.reload();
+  problems.push(...(await restsOn(page, "09", "a reload on 09")));
+  await page.goto("about:blank");
+  await page.goBack();
+  problems.push(...(await restsOn(page, "09", "leaving 09 and coming back")));
+  return problems;
+}
+
+async function returnsToThePlace(page) {
+  const problems = [];
+  const isBack = (after, depth = 3000) =>
+    page
+      .waitForFunction((wanted) => Math.abs(window.scrollY - wanted) < 2, depth, { timeout: 15000 })
+      .catch(async () => {
+        const at = await page.evaluate(() => Math.round(window.scrollY));
+        problems.push(`the reader is at ${at}px after ${after}, not ${depth}px`);
+      });
+  await page.evaluate(() => window.scrollTo(0, 3000));
+  await page.waitForTimeout(500);
+  await page.reload();
+  await isBack("a reload");
+  await page.goto("about:blank");
+  await page.goBack();
+  await isBack("leaving and coming back");
+  // Gone before the page has come to rest.
+  await page.evaluate(() => window.scrollTo(0, 5000));
+  await page.reload();
+  await isBack("a reload straight after a scroll", 5000);
+  return problems;
+}
+
 async function check(browser, base, { device, route, missing, visit }) {
   const context = await browser.newContext(device);
   const page = await context.newPage();
@@ -222,7 +360,7 @@ async function check(browser, base, { device, route, missing, visit }) {
 
     await page.evaluate(AXE);
     const { violations } = await page.evaluate(
-      (tags) => window.axe.run(document, { runOnly: tags, rules: { region: { enabled: true } }, resultTypes: ["violations"] }),
+      (tags) => /** @type {any} */ (window).axe.run(document, { runOnly: tags, rules: { region: { enabled: true } }, resultTypes: ["violations"] }),
       WCAG,
     );
     for (const { id, help, nodes } of violations) {
@@ -239,12 +377,14 @@ async function check(browser, base, { device, route, missing, visit }) {
   return problems;
 }
 
-const { chromium } = await loadPlaywright();
+const { chromium, webkit } = await loadPlaywright();
 const { url, close } = await serve("dist");
-const browser = await chromium.launch({
-  executablePath: chromeExecutable(),
-  args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
-});
+const browser = WEBKIT
+  ? await webkit.launch()
+  : await chromium.launch({
+      executablePath: chromeExecutable(),
+      args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
+    });
 
 let failed = 0;
 const queue = [...jobs];

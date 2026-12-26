@@ -1,0 +1,40 @@
+/* A reader's own colours (Windows contrast themes). The browser recolours the
+   text and the paper by itself; this is what it cannot know. Last in App.tsx,
+   so that it wins over the pages' own rules. */
+@media (forced-colors: active) {
+  /* Its white field stands for the paper, and here the paper is not white:
+     it would be a box behind the title, cut up by the backing under the text. */
+  .cover2__art {
+    display: none;
+  }
+
+  /* Grey made by letting the paper through would undo the contrast. */
+  .proj-count__sub,
+  .profile__poster-eyebrow,
+  .profile__poster-context,
+  .single__step[disabled] {
+    opacity: 1;
+  }
+
+  /* Red alone said which one is chosen. */
+  .library__chip[aria-pressed="true"] {
+    text-decoration: underline;
+    text-decoration-thickness: 2px;
+    text-underline-offset: 0.4em;
+  }
+
+  /* Drawn in bars, so it has to keep its own two colours. */
+  .barcode {
+    forced-color-adjust: none;
+    background: #fff;
+  }
+
+  /* The paper that a page's text fades into behind the folio. */
+  .single__fade--top {
+    background: linear-gradient(to bottom, Canvas 52%, transparent);
+  }
+
+  .single__fade--bottom {
+    background: linear-gradient(to top, Canvas 62%, transparent);
+  }
+}

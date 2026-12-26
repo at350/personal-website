@@ -10,6 +10,7 @@
     "preview": "vite preview",
     "test": "vitest run",
     "test:browser": "node scripts/browser-check.mjs",
+    "test:size": "node scripts/size-limits.mjs",
     "lint": "eslint .",
     "bench": "node scripts/bench/bench.mjs",
     "bench:ab": "node scripts/bench/ab.mjs",

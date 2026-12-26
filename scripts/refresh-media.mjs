@@ -34,7 +34,7 @@
 //   MEDIA_REPORT               a file to write what became of each feed to; CI
 //                              opens and closes issues from it
 //   GOODREADS_USER_ID          numeric goodreads user id -> the "read" and
-//                              "currently-reading" shelf feeds (free RSS);
+//                              "currently-reading" shelves (public widget);
 //                              defaults to DEFAULT_GOODREADS_USER_ID below
 //   SUBSTACK_RSS_URL           full substack feed url
 //   ANYAPI_KEY                 anyapi.com key -> recent X posts AND linkedin
@@ -55,6 +55,8 @@ import { pathToFileURL } from "node:url";
 import process from "node:process";
 import { XMLParser } from "fast-xml-parser";
 import { withFilmHistory } from "./lib/film-history.mjs";
+import { booksFromWidget, shelfWidgetUrl, withKnownBooks } from "./lib/goodreads.mjs";
+import { decodeEntities, stripHtml, truncate } from "./lib/text.mjs";
 
 const LIVE_JSON_URL = new URL("../src/lib/media/live.json", import.meta.url);
 const THUMBS_DIR_URL = new URL("../public/media/thumbs/", import.meta.url);
@@ -193,27 +195,6 @@ function firstImgSrc(html) {
   return match?.[1];
 }
 
-function decodeEntities(text) {
-  return text
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">")
-    .replace(/&quot;/g, '"')
-    .replace(/&#0?39;|&apos;/g, "'")
-    .replace(/&(?:nbsp|#160);/g, " ")
-    .replace(/&(?:mdash|#8212);/g, "—")
-    // Last, or "&amp;lt;" would be decoded twice and lose what was written.
-    .replace(/&amp;/g, "&");
-}
-
-function stripHtml(html) {
-  return decodeEntities(html.replace(/<[^<>]*>/g, " "))
-    .replace(/\s+/g, " ")
-    .trim();
-}
-
-const truncate = (text, max) =>
-  text.length <= max ? text : `${text.slice(0, max - 1).trimEnd()}…`;
-
 function splitPostCopy(text) {
   if (text.length <= 60) return { title: text };
   const window = text.slice(0, 59);
@@ -316,41 +297,6 @@ function rssItems(xml) {
   });
 }
 
-/**
- * Whether a body is an RSS document at all: an `<rss>` root with a
- * `<channel>` inside it, items or no items. A shelf with nothing on it is
- * still a feed and still passes; an HTML interstitial, a login page, or a
- * JSON error served with a 200 is not, and fails. Parse errors count as
- * "not a feed" rather than throwing, so the caller decides what a bad body
- * means.
- */
-function isRssDocument(xml) {
-  if (typeof xml !== "string") return false;
-  try {
-    const rss = asRecord(asRecord(rssParser().parse(xml))?.rss);
-    return rss !== undefined && "channel" in rss;
-  } catch {
-    return false;
-  }
-}
-
-/**
- * Hand the body back if it is a feed; throw if it is not. The per-feed
- * "0 usable items is a failure" guard only sees a lane's combined result,
- * and a lane made of several fetches — the two Goodreads shelves — can have
- * one of them answer 200 with a page that parses to nothing while the other
- * still delivers. Flattened together that reads as success, the vanished
- * shelf's books leave the snapshot, and the thumbnail prune deletes their
- * covers. Throwing here turns that into the lane failure it is, so
- * carry-forward keeps both shelves.
- */
-function assertRssBody(xml, label) {
-  if (!isRssDocument(xml)) {
-    throw new Error(`${label}: body is not an RSS document`);
-  }
-  return xml;
-}
-
 const isText = (value, max) =>
   typeof value === "string" && value.trim().length > 0 && value.trim().length <= max;
 const isWithin = (value, min, max) => value >= min && value <= max;
@@ -443,79 +389,6 @@ function fromLetterboxdRss(xml) {
         image: poster
           ? { src: poster, alt: `Poster for ${title}` }
           : undefined,
-      };
-    })
-    .filter(isUsable);
-}
-
-// Goodreads writes 0 where a book was shelved unrated; zero stars is not a
-// verdict, so it never reaches the plate.
-function bookRating(value) {
-  const rating = numOf(value);
-  return rating !== undefined && rating > 0 ? rating : undefined;
-}
-
-// `book_published` is the first edition's year, negative for a classical text
-// (Gorgias arrives as -380). Mirrors MediaItemSchema's year range: a value
-// outside it would sink the whole item on load rather than just the year.
-function bookYear(value) {
-  const year = numOf(value);
-  return year !== undefined && Number.isInteger(year) && year >= 1888 && year <= 2200
-    ? year
-    : undefined;
-}
-
-// The member's own review, as written; Goodreads allows light HTML in it.
-function goodreadsReview(value) {
-  const text = textOf(value);
-  if (!text) return undefined;
-  const copy = stripHtml(text);
-  return copy ? truncate(copy, 280) : undefined;
-}
-
-// A size suffix (._SX318_.jpg, ._SY475_.jpg) is what makes a Goodreads cover
-// plate-sized; a bare URL is the full scan (2.5 MB where the sized twin is
-// 32 KB), so a bare one is given the standard large width before it is
-// fetched or mirrored. Only a real cover — the `/books/<stamp>l/<id>.<ext>`
-// shape — can take the suffix: Goodreads' stock "nophoto" placeholder has no
-// sized twin, and suffixing it yields a 404 the mirror would retry every
-// cycle, so anything off that path passes through untouched. Mirrors
-// normalize.ts.
-const GOODREADS_SIZED = /\._S[XY]\d+_\.(?:jpe?g|png|gif|webp)$/i;
-const GOODREADS_BARE = /\.(?:jpe?g|png|gif|webp)$/i;
-const GOODREADS_COVER_PATH = /\/books\//;
-
-function goodreadsCover(value) {
-  const src = textOf(value);
-  if (!src) return undefined;
-  if (!GOODREADS_COVER_PATH.test(src) || GOODREADS_SIZED.test(src)) return src;
-  return src.replace(GOODREADS_BARE, "._SX318_$&");
-}
-
-// Every fact arrives twice, as an element and folded into an HTML description;
-// only the elements are read. The feed does not label its shelf, so the call
-// site passes it and the currently-reading shelf becomes the READING mark.
-function fromGoodreadsRss(xml, shelf = "read") {
-  return rssItems(xml)
-    .map((item) => {
-      const title = textOf(item.title) ?? "";
-      const link = textOf(item.link);
-      const cover = goodreadsCover(item.book_large_image_url);
-      return {
-        id: `goodreads:${textOf(item.book_id) ?? textOf(item.guid) ?? link ?? title}`,
-        source: "goodreads",
-        kind: "book",
-        title,
-        url: link,
-        author: textOf(item.author_name),
-        excerpt: goodreadsReview(item.user_review),
-        publishedAt: isoDate(item.pubDate),
-        readAt: isoDate(item.user_read_at),
-        rating: bookRating(item.user_rating),
-        year: bookYear(item.book_published),
-        // Undefined keys drop out of JSON.stringify, keeping the snapshot terse.
-        isReading: shelf === "currently-reading" || undefined,
-        image: cover ? { src: cover, alt: `Cover of ${title}` } : undefined,
       };
     })
     .filter(isUsable);
@@ -667,6 +540,7 @@ async function fetchWithTimeout(url, options = {}, timeoutMs = FETCH_TIMEOUT_MS)
 }
 
 function configuredFeeds(env, attempts = {}, now = new Date()) {
+  /** @type {{ name: string, due?: boolean, run: (job: { previous: any[], outcomes: any[] }) => Promise<any[]> }[]} */
   const feeds = [];
   // `||`, not `??`: an unset repository secret arrives as an empty string.
   const letterboxdUser = env.LETTERBOXD_USER || DEFAULT_LETTERBOXD_USER;
@@ -677,33 +551,22 @@ function configuredFeeds(env, attempts = {}, now = new Date()) {
       run: async () => fromLetterboxdRss(await (await fetchWithTimeout(url)).text()),
     });
   }
-  // Goodreads' shelf feeds are public RSS like letterboxd's, so the book lane
-  // rides the same two-hourly cadence with no key and no due gate. One feed
-  // covers both shelves: its name doubles as the `source` every book carries,
-  // so a shelf that fails carries the whole lane forward instead of deleting
-  // the other shelf's history. Each shelf body is checked for being a feed
-  // before it is parsed, because a 200 that is not one would otherwise
-  // flatten into the other shelf's books and pass as success.
+  // The book lane rides the same two-hourly cadence with no key and no due
+  // gate. One feed covers both shelves: its name doubles as the `source` every
+  // book carries, so a shelf that fails carries the whole lane forward instead
+  // of deleting the other shelf's history.
   const goodreadsUserId = env.GOODREADS_USER_ID || DEFAULT_GOODREADS_USER_ID;
   if (goodreadsUserId) {
-    const shelfUrl = (shelf) =>
-      `https://www.goodreads.com/review/list_rss/` +
-      `${encodeURIComponent(goodreadsUserId)}?shelf=${shelf}`;
     feeds.push({
       name: "goodreads",
-      run: async () => {
+      run: async ({ previous }) => {
         const shelves = await Promise.all(
-          GOODREADS_SHELVES.map(async (shelf) =>
-            fromGoodreadsRss(
-              assertRssBody(
-                await (await fetchWithTimeout(shelfUrl(shelf))).text(),
-                `goodreads/${shelf}`,
-              ),
-              shelf,
-            ),
-          ),
+          GOODREADS_SHELVES.map(async (shelf, index) => {
+            const url = shelfWidgetUrl(goodreadsUserId, shelf, `${now.getTime()}${index}`);
+            return booksFromWidget(await (await fetchWithTimeout(url)).text(), shelf);
+          }),
         );
-        return shelves.flat();
+        return withKnownBooks(shelves.flat(), previous, now).filter(isUsable);
       },
     });
   }
@@ -724,7 +587,7 @@ function configuredFeeds(env, attempts = {}, now = new Date()) {
     feeds.push({
       name: "x",
       due: anyapiDue(env, attempts.x, now),
-      run: async () => {
+      run: async ({ previous, outcomes }) => {
         const response = await fetchWithTimeout(
           ANYAPI_RUN_URL,
           {
@@ -740,11 +603,13 @@ function configuredFeeds(env, attempts = {}, now = new Date()) {
           ANYAPI_TIMEOUT_MS,
         );
         const posts = fromAnyApiX(await response.json(), xHandle);
-        const withMedia = await attachXMedia(posts);
+        const { found, kept, gaveUp } = await attachXMedia(posts, previous);
         console.log(
-          `refresh-media: x: ${withMedia} of ${posts.length} post(s) ` +
-            "carry an image",
+          `refresh-media: x: ${found + kept} of ${posts.length} post(s) ` +
+            `carry an image (${kept} from the previous snapshot)`,
         );
+        // The posts still arrive without them, so only this says they stopped.
+        outcomes.push({ feed: "x pictures", ok: !gaveUp, paid: true });
         return posts;
       },
     });
@@ -799,39 +664,52 @@ function syndicationToken(id) {
 }
 
 /**
- * Give each X post its picture. Best-effort by design: a post without media,
- * a failed lookup, or a reshaped payload simply leaves `image` unset, and the
- * post itself is never dropped over it.
+ * Give each X post its picture. Best-effort by design: a post is never dropped
+ * over a lookup. One that X answered has the picture X named, or none. One
+ * whose lookup failed, or was never made, keeps the picture it was published
+ * with: the posts are asked for again on every refresh, so a bad day at X would
+ * otherwise take down pictures the site already holds.
  */
-async function attachXMedia(items) {
+async function attachXMedia(items, previous = []) {
+  const published = new Map(previous.map((item) => [item?.id, item?.image]));
   let found = 0;
+  let kept = 0;
   let misses = 0;
+  let reason = "";
   for (const item of items) {
     const id = item.id.slice(2);
-    if (!/^\d+$/.test(id)) continue;
-    if (misses >= X_SYNDICATION_GIVE_UP_AFTER) break;
-    const url =
-      `${X_SYNDICATION_URL}?id=${encodeURIComponent(id)}` +
-      `&token=${syndicationToken(id)}&lang=en`;
-    try {
-      const response = await fetchWithTimeout(url, {}, X_SYNDICATION_TIMEOUT_MS);
-      const image = xMediaFromSyndication(await response.json(), item.title);
-      if (image) {
-        item.image = image;
-        found += 1;
+    if (/^\d+$/.test(id) && misses < X_SYNDICATION_GIVE_UP_AFTER) {
+      const url =
+        `${X_SYNDICATION_URL}?id=${encodeURIComponent(id)}` +
+        `&token=${syndicationToken(id)}&lang=en`;
+      try {
+        const response = await fetchWithTimeout(url, {}, X_SYNDICATION_TIMEOUT_MS);
+        const image = xMediaFromSyndication(await response.json(), item.title);
+        if (image) {
+          item.image = image;
+          found += 1;
+        }
+        misses = 0;
+        continue;
+      } catch (error) {
+        misses += 1;
+        reason = error?.message ?? String(error);
       }
-      misses = 0;
-    } catch {
-      misses += 1;
+    }
+    const image = published.get(item.id);
+    if (image) {
+      item.image = image;
+      kept += 1;
     }
   }
-  if (misses >= X_SYNDICATION_GIVE_UP_AFTER) {
+  const gaveUp = misses >= X_SYNDICATION_GIVE_UP_AFTER;
+  if (gaveUp) {
     console.warn(
-      "refresh-media: x: syndication lookups kept failing; " +
-        "posts keep their copy but lose their pictures this run",
+      `refresh-media: x: gave up on pictures after ${misses} failed lookups ` +
+        `in a row (${reason}); posts keep the ones they had`,
     );
   }
-  return found;
+  return { found, kept, gaveUp };
 }
 
 // --- thumbnail mirror -------------------------------------------------------
@@ -1257,7 +1135,7 @@ async function main() {
     try {
       // Only the paid lanes carry `due` at all.
       if (feed.due) await recordAttempt(snapshot, feed.name, now);
-      feedItems = await feed.run();
+      feedItems = await feed.run({ previous, outcomes });
     } catch (error) {
       feedItems = undefined;
       console.warn(
@@ -1404,13 +1282,11 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
 // Exported for the tests only; the script's real interface is the CLI.
 export {
   anyapiDue,
-  assertRssBody,
+  attachXMedia,
   carriedUnconfigured,
   fromAnyApiLinkedIn,
   fromAnyApiX,
-  fromGoodreadsRss,
   fromLetterboxdRss,
-  isRssDocument,
   mirrorThumbnails,
   pruneThumbnails,
   repairThumbnails,
