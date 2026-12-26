@@ -23,7 +23,7 @@ npm run lint
 ## How it's bound
 
 - **Book** — `src/book3d/`: a WebGL book built on three.js via
-  `@react-three/fiber` (+ drei, maath). Pages are meshes with real thickness
+  `@react-three/fiber`. Pages are meshes with real thickness
   and a 28-by-16 constrained Verlet/PBD sheet (`paperPhysics.ts`). Structural,
   shear, and bending resistance keep it paper-like while the recorded pointer
   height anchors the live grab, so a corner peel and mid-edge curl propagate

@@ -115,8 +115,17 @@ export function rfc822Day(isoDay) {
   return new Date(`${isoDay}T00:00:00Z`).toUTCString();
 }
 
+/** A dispatch as the HTML a feed reader shows: the dek, then the body, as on
+    its own page. The copy is escaped as text, so it can never hold the "]]>"
+    that would close the CDATA section around it early. */
+function articleFor({ dek, body }) {
+  return [`<p><em>${escape(dek)}</em></p>`, ...body.map((text) => `<p>${escape(text)}</p>`)].join("\n");
+}
+
 /** The dispatches feed. The self link and the language are what feed
-    validators ask for, and each item's pubDate lets a reader order it. */
+    validators ask for, and each item's pubDate lets a reader order it. The
+    description is the summary a list shows; content:encoded carries the whole
+    dispatch, so it can be read in the feed reader. */
 export function feedFor(site, feed, dispatches) {
   const items = dispatches
     .map(
@@ -126,12 +135,13 @@ export function feedFor(site, feed, dispatches) {
       <guid>${site}/writing/${d.id}</guid>
       <pubDate>${rfc822Day(d.published)}</pubDate>
       <description>${escape(d.dek)}</description>
+      <content:encoded><![CDATA[${articleFor(d)}]]></content:encoded>
     </item>`,
     )
     .join("\n");
 
   return `<?xml version="1.0" encoding="UTF-8"?>
-<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:content="http://purl.org/rss/1.0/modules/content/">
   <channel>
     <title>${escape(feed.title)}</title>
     <link>${site}</link>
