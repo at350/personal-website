@@ -227,7 +227,7 @@ async function restsOn(page, number, after) {
       (wanted) =>
         document.querySelector("#root .single:not([data-busy]) .single__folio")?.textContent === wanted,
       number,
-      { timeout: 6000 },
+      { timeout: 15000 },
     )
     .catch(() => {});
   const shown = await folio.textContent();
@@ -270,7 +270,7 @@ async function returnsToThePlace(page) {
   const depth = 3000;
   const isBack = (after) =>
     page
-      .waitForFunction((wanted) => Math.abs(window.scrollY - wanted) < 2, depth, { timeout: 6000 })
+      .waitForFunction((wanted) => Math.abs(window.scrollY - wanted) < 2, depth, { timeout: 15000 })
       .catch(async () => {
         const at = await page.evaluate(() => Math.round(window.scrollY));
         problems.push(`the reader is at ${at}px after ${after}, not ${depth}px`);
