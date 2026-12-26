@@ -1,5 +1,5 @@
 import { togglePersistentInteractionOpenKey } from "@/magazine/persistent-interactions";
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { BookStage } from "@/book3d/BookStage";
@@ -888,17 +888,19 @@ describe("BookStage page-turn input", () => {
     // where the interactive-target guard would otherwise swallow Escape.
     folio.focus();
     fireEvent.click(folio);
-    expect(screen.getByRole("menu")).toBeTruthy();
+    const contents = () => screen.queryByRole("list", { name: "Contents" });
+    const rows = () => within(contents()!).getAllByRole("button");
+    expect(contents()).toBeTruthy();
     expect(document.activeElement).toBe(folio);
     fireEvent.keyDown(folio, { key: "Escape" });
-    expect(screen.queryByRole("menu")).toBeNull();
+    expect(contents()).toBeNull();
 
-    // The same from a row inside the menu.
+    // The same from a row of the list, whose focus goes back to the folio.
     fireEvent.click(folio);
-    const row = screen.getAllByRole("menuitem")[2]!;
-    row.focus();
-    fireEvent.keyDown(row, { key: "Escape" });
-    expect(screen.queryByRole("menu")).toBeNull();
+    rows()[2]!.focus();
+    fireEvent.keyDown(rows()[2]!, { key: "Escape" });
+    expect(contents()).toBeNull();
+    expect(document.activeElement).toBe(folio);
 
     // Typing into a field is not the moment to fold a menu.
     fireEvent.click(folio);
@@ -906,8 +908,26 @@ describe("BookStage page-turn input", () => {
     document.body.appendChild(field);
     field.focus();
     fireEvent.keyDown(field, { key: "Escape" });
-    expect(screen.getByRole("menu")).toBeTruthy();
+    expect(contents()).toBeTruthy();
     field.remove();
+  });
+
+  it("marks the open spread in the contents list, and keeps a key press's focus", () => {
+    stubMatchMedia();
+    renderStage(1);
+    const folio = screen.getByRole("button", { name: /^Contents, / });
+    fireEvent.click(folio);
+    const list = screen.getByRole("list", { name: "Contents" });
+    expect(folio.getAttribute("aria-controls")).toBe(list.id);
+    const rows = within(list).getAllByRole("button");
+    expect(rows.map((row) => row.getAttribute("aria-current"))).toEqual(
+      rows.map((_, i) => (i === 1 ? "page" : null)),
+    );
+
+    rows[2]!.focus();
+    fireEvent.click(rows[2]!, { detail: 0 });
+    expect(screen.queryByRole("list", { name: "Contents" })).toBeNull();
+    expect(document.activeElement).toBe(folio);
   });
 
   it("keeps the ? key live in Ignite while the nav button is folded away", async () => {

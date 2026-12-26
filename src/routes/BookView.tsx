@@ -36,7 +36,7 @@ export function BookView({ onUnavailable }: { onUnavailable?: () => void }) {
   );
 
   return (
-    <>
+    <main>
       <BookStage
         targetSpread={target}
         onSpreadSettled={onSettled}
@@ -73,6 +73,6 @@ export function BookView({ onUnavailable }: { onUnavailable?: () => void }) {
         mode={experienceMode}
         onModeChange={setExperienceMode}
       />
-    </>
+    </main>
   );
 }

@@ -225,6 +225,7 @@
 
 .bstage__toc-row {
   display: flex;
+  width: 100%;
   align-items: baseline;
   gap: 14px;
   padding: 7px 18px;
