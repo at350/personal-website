@@ -66,7 +66,7 @@ describe("persistent page interactions", () => {
       </>,
     );
     const marks = screen.getAllByRole("button", {
-      name: entry.marginalia.ariaLabel,
+      name: `01. ${entry.marginalia.ariaLabel}`,
     });
     const initialRevision = getPersistentInteractionSnapshot("resume").revision;
 

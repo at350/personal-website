@@ -1804,7 +1804,7 @@ export function BookStage({
         <button
           className="bstage__folio mono-label"
           aria-expanded={tocOpen}
-          aria-label="Contents"
+          aria-label={`Contents, ${folioLine}`}
           disabled={modeLocked}
           onClick={() => setTocOpen((v) => !v)}
         >

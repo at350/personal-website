@@ -25,6 +25,11 @@
   color: var(--paper);
 }
 
+[data-page-tone="dark"],
+[data-page-tone="dark"] ~ :is(.folio, .running-head) {
+  --ink-3: var(--ink-3-on-dark);
+}
+
 .running-head {
   position: absolute;
   top: calc(var(--page-pad) * 0.45);
