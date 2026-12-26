@@ -55,6 +55,7 @@ import {
   edgeForDelta,
   flickVelocity,
   shouldEngage,
+  turnForSwipe,
   type PointerSample,
 } from "./dragMath";
 import { savesData } from "@/lib/dataSaver";
@@ -339,6 +340,37 @@ export function SinglePageView({
     return () => document.documentElement.classList.remove("fn-lock-scroll");
   }, []);
 
+  /* ---- navigation ---------------------------------------------------- */
+
+  const turnTo = useCallback((to: number) => {
+    dispatch({ type: "TURN", to });
+  }, []);
+
+  /* The engine turns one page at a time and lets a TURN that comes in between
+     go by. Two quick taps mean two pages, so the ones made while the paper is
+     moving are kept and turned together when it lands. */
+  const owedRef = useRef(0);
+  const step = useCallback(
+    (way: 1 | -1) => {
+      if (busy) owedRef.current += way;
+      else turnTo(current + way);
+    },
+    [busy, current, turnTo],
+  );
+  useEffect(() => {
+    if (busy || owedRef.current === 0) return;
+    const owed = owedRef.current;
+    owedRef.current = 0;
+    turnTo(current + owed);
+  }, [busy, current, turnTo]);
+
+  /* A swipe can end after the paper it began over has landed, so it asks for
+     the step as it is by then. */
+  const latestStep = useRef(step);
+  useEffect(() => {
+    latestStep.current = step;
+  }, [step]);
+
   /* ---- gesture ------------------------------------------------------- */
 
   const gesture = useRef<{
@@ -346,6 +378,8 @@ export function SinglePageView({
     startX: number;
     startY: number;
     engaged: boolean;
+    /** It began while a page was still turning, so it moves no paper. */
+    late: boolean;
     startProgress: 0 | 1;
     samples: PointerSample[];
   } | null>(null);
@@ -372,6 +406,12 @@ export function SinglePageView({
     }
     const velocity = flickVelocity(drag.samples);
     const span = Math.max(1, (paperRef.current?.clientWidth ?? 1) * DRAG_SPAN);
+    if (drag.late) {
+      const travel = (drag.startX - drag.samples.at(-1)!.x) / span;
+      const way = turnForSwipe(travel, velocity);
+      if (way !== 0) latestStep.current(way);
+      return;
+    }
     // px/ms → progress/s: over the span that is a whole turn, times 1000.
     flungVelocityRef.current = (velocity / span) * 1000;
     dispatch({ type: "DRAG_MOVE", progress: progressRef.current });
@@ -380,13 +420,18 @@ export function SinglePageView({
 
   const onPointerDown = useCallback(
     (event: ReactPointerEvent) => {
-      if (event.button !== 0 || sheet !== null || riffle !== null) return;
+      // A second finger does not take the paper from the first.
+      if (event.button !== 0 || gesture.current?.engaged) return;
+      /* A swipe sends no click on a touch screen. Its guard must not stay up
+         and take the reader's next tap. */
+      swallowClick.current = false;
       stopListening();
       gesture.current = {
         id: event.pointerId,
         startX: event.clientX,
         startY: event.clientY,
         engaged: false,
+        late: busy,
         startProgress: 0,
         samples: [{ x: event.clientX, t: event.timeStamp }],
       };
@@ -407,6 +452,7 @@ export function SinglePageView({
           drag.startX = move.clientX;
           drag.engaged = true;
           swallowClick.current = true;
+          if (drag.late) return;
           try {
             paperRef.current?.setPointerCapture(move.pointerId);
           } catch {
@@ -425,6 +471,7 @@ export function SinglePageView({
           return;
         }
 
+        if (drag.late) return;
         const width = paperRef.current?.clientWidth ?? 1;
         paint(dragProgress(drag.startProgress, drag.startX, move.clientX, width));
       };
@@ -445,7 +492,7 @@ export function SinglePageView({
         window.removeEventListener("touchmove", onTouchMove);
       };
     },
-    [sheet, riffle, current, paint, endGesture, stopListening],
+    [busy, current, paint, endGesture, stopListening],
   );
 
   /* A drag that began on a link must not also follow it. */
@@ -459,30 +506,6 @@ export function SinglePageView({
   const onDragStart = useCallback((event: ReactDragEvent) => {
     event.preventDefault();
   }, []);
-
-  /* ---- navigation ---------------------------------------------------- */
-
-  const turnTo = useCallback((to: number) => {
-    dispatch({ type: "TURN", to });
-  }, []);
-
-  /* The engine turns one page at a time and lets a TURN that comes in between
-     go by. Two quick taps mean two pages, so the ones made while the paper is
-     moving are kept and turned together when it lands. */
-  const owedRef = useRef(0);
-  const step = useCallback(
-    (way: 1 | -1) => {
-      if (busy) owedRef.current += way;
-      else turnTo(current + way);
-    },
-    [busy, current, turnTo],
-  );
-  useEffect(() => {
-    if (busy || owedRef.current === 0) return;
-    const owed = owedRef.current;
-    owedRef.current = 0;
-    turnTo(current + owed);
-  }, [busy, current, turnTo]);
 
   /* An address bar change turns the page. Only an actual *change* of target
      counts: reacting to any disagreement instead would fight the reader, since
