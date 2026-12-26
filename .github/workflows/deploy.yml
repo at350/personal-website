@@ -19,7 +19,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
 
       # main only carries a hand-refreshed baseline of the media library; the
       # live snapshot is a parentless commit on the media-snapshot branch (see
