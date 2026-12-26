@@ -4,7 +4,7 @@
 
    The pictures carry the page. A study is two or three paragraphs of plain
    prose, about 150 words, and says who did what and what is only a demo. Every
-   claim comes from the team's public repository or a public article. */
+   claim comes from the team's public repository, a public article, or Alan. */
 
 export interface CaseFigure {
   src: string;
@@ -103,7 +103,7 @@ export const caseStudies: readonly CaseStudy[] = [
         ],
       },
       {
-        text: "I was the lead developer on the first version, made for Winnetka Golf Course in May 2026. Greens dry at different rates, so each one gets its own small forecast, refitted every night from its past readings and the week's weather. The crew confirms every number before it is saved, and what to do about it stays their call.",
+        text: "I was the lead developer. We made the first version for Winnetka Golf Course in May 2026, and three courses around Evanston use it now. Greens dry at different rates, so each one gets its own small forecast, refitted every night from its past readings and the week's weather. The crew confirms every number before it is saved, and what to do about it stays their call.",
       },
     ],
   },
