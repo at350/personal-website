@@ -5,7 +5,7 @@ const RING_SIZE = 26;
 const FOLLOW_PER_FRAME = 0.16;
 const INTERACTIVE_SCALE = 1.6;
 const INTERACTIVE =
-  'a[href], button:not(:disabled), [role="button"], [role="menuitem"], .bstage__edge, .bstage--dragging, .profile__print';
+  'a[href], button:not(:disabled), [role="button"], .bstage__edge, .bstage--dragging, .profile__print';
 
 /**
  * The site's original cursor signature, adapted to the current edition.
