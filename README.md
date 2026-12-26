@@ -125,7 +125,7 @@ username lives in `scripts/refresh-media.mjs` as `DEFAULT_LETTERBOXD_USER`.
 Books work the same way: the Goodreads lane reads both the **read** and
 **currently-reading** shelves of
 [goodreads.com/user/show/169946288-alan-tai](https://www.goodreads.com/user/show/169946288-alan-tai)
-as free RSS on the same two-hour clock — no key, the numeric id lives
+from its public shelf widget on the same two-hour clock — no key, the numeric id lives
 beside the letterboxd username as `DEFAULT_GOODREADS_USER_ID` — and an
 open book lands with a **READING** mark until it moves to the read shelf.
 The X and LinkedIn lanes cost money per call, so they ride a slower clock;
