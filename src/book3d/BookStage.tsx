@@ -371,6 +371,7 @@ export function BookStage({
 
   const stageRef = useRef<HTMLDivElement>(null);
   const overlayRef = useRef<HTMLDivElement>(null);
+  const skipRef = useRef<HTMLButtonElement>(null);
   const tapQueue = useRef<ArrowDirection[]>([]);
   const [tapRevision, wakeTapDrain] = useReducer(
     (revision: number) => revision + 1,
@@ -611,7 +612,7 @@ export function BookStage({
         ? motion.turnPose
         : touchOnly
           ? 1
-          : hoverRef.current || !spreadReady(state.current)
+          : hoverRef.current || keyedRef.current || !spreadReady(state.current)
             ? 1
             : 0;
   }, [dispatch, modeLocked, motion, pw, spreadReady, state, touchOnly]);
@@ -625,6 +626,13 @@ export function BookStage({
   const overlaySpread = landingSpread(state);
   const overlaySettledRef = useRef(false);
   const overlaySwapped = useRef(false);
+  /* A reader on the keyboard. The page's links live in the overlay, which is
+     on stage only while the book lies flat, and a pointer over the book was
+     once the only thing that laid it down. The first Tab does the same, until
+     a pointer moves. */
+  const keyedRef = useRef(false);
+  /* The page should take the focus as soon as it is on stage. */
+  const pageFocusWanted = useRef(false);
   useLayoutEffect(() => {
     overlaySettledRef.current = false;
     const el = overlayRef.current;
@@ -635,6 +643,8 @@ export function BookStage({
     // initial mount keeps its inline opacity: touch devices read the overlay
     // while the canvas is still loading, and there is no swap to hide.
     if (overlaySwapped.current && el) {
+      // Hidden, it drops the focus; a turn from the page lands on the page.
+      if (document.activeElement === el) pageFocusWanted.current = true;
       el.style.opacity = "0";
       el.style.visibility = "hidden";
       el.style.pointerEvents = "none";
@@ -1170,7 +1180,7 @@ export function BookStage({
     }
     if (modeLocked) return 1;
     if (touchOnly) return 1;
-    if (hoverRef.current) return 1;
+    if (hoverRef.current || keyedRef.current) return 1;
     // The pointer has left a drifted library: stay flat, live, until the
     // texture the tilt will show has caught up with the wall.
     if (!spreadReady(currentSpread)) {
@@ -1194,6 +1204,23 @@ export function BookStage({
     if (textureRefreshPending) return;
     motion.poseTarget = desiredPose();
   }, [desiredPose, motion, refreshesLanded, textureRefreshPending]);
+
+  const layFlatForKeys = useCallback(() => {
+    keyedRef.current = true;
+    motion.poseTarget = desiredPose();
+  }, [desiredPose, motion]);
+  useEffect(() => {
+    const onTab = (e: KeyboardEvent) => {
+      if (e.key === "Tab") layFlatForKeys();
+    };
+    window.addEventListener("keydown", onTab);
+    return () => window.removeEventListener("keydown", onTab);
+  }, [layFlatForKeys]);
+
+  const goToPage = () => {
+    pageFocusWanted.current = true;
+    layFlatForKeys();
+  };
 
   // Ignite and drift both hand the page to the canvas; their ready latches
   // wait on the same things, so a drifted wall is held and recaptured first,
@@ -1228,6 +1255,7 @@ export function BookStage({
         motion.pointerX = pointer.x;
         motion.pointerY = pointer.y;
         motion.pointerActive = true;
+        keyedRef.current = false;
         hoverRef.current = withinBookRegion({
           ...point,
           halfWidth: frame.halfWidth + GRAB_PAD,
@@ -1298,9 +1326,18 @@ export function BookStage({
       // decoded and its entrance motion finished, the mesh — whose texture
       // already shows the finished page — keeps the stage.
       const shown = overlaySettledRef.current ? handoff : 0;
+      if (shown < 0.02 && document.activeElement === el) pageFocusWanted.current = true;
       el.style.opacity = String(shown);
       el.style.visibility = shown < 0.02 ? "hidden" : "visible";
       el.style.pointerEvents = shown > 0.98 ? "auto" : "none";
+      if (shown > 0.98 && pageFocusWanted.current) {
+        pageFocusWanted.current = false;
+        // Whoever has walked on to another control keeps it.
+        const held = document.activeElement;
+        if (!held || held === document.body || held === skipRef.current) {
+          el.focus({ preventScroll: true });
+        }
+      }
       // The live library is on stage and staying there: let its wall move on
       // from where the textures hold it. Anything about to hand the page back
       // to the canvas — a pointer leaving, a turn waiting on the recapture, a
@@ -1675,6 +1712,15 @@ export function BookStage({
       onPointerMove={onPointerMove}
       aria-busy={!texturesReady || busy}
     >
+      <button
+        ref={skipRef}
+        type="button"
+        className="bstage__skip"
+        disabled={!texturesReady || modeLocked}
+        onClick={goToPage}
+      >
+        Go to the page
+      </button>
       {scene ? (
         <scene.StageCanvas drawn={bookDrawn} onUnavailable={onUnavailable}>
           {texturesReady ? (
@@ -1774,6 +1820,9 @@ export function BookStage({
       <div
         ref={overlayRef}
         className="bstage__spread"
+        role="group"
+        aria-label={pageLabel(overlaySpread)}
+        tabIndex={-1}
         style={{
           width: pw * 2,
           height: ph,

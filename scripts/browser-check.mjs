@@ -45,6 +45,7 @@ const jobs = [
   { name: "phone", device: PHONE, route: "/projects/" },
   { name: "wide", device: READER, route: `${routes.find((r) => r.startsWith("/writing/"))}/` },
   { name: "book", device: DESKTOP, route: "/", visit: turnThePage },
+  { name: "keys", device: DESKTOP, route: "/library", visit: keysReachThePage },
   { name: "phone", device: PHONE, route: "/library", visit: wallFillsThePage },
   { name: "phone", device: PHONE, route: "/library", visit: wallPauses },
   // Every page of the issue on a sheet of its own; the open spread elsewhere.
@@ -76,6 +77,20 @@ async function turnThePage(page) {
     { timeout: 45_000 },
   );
   return [];
+}
+
+async function keysReachThePage(page) {
+  await page.locator(".bstage__arrow:not([disabled])").first().waitFor({ timeout: 45_000 });
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Enter");
+  await page.waitForFunction(() => document.activeElement?.matches(".bstage__spread"), null, {
+    timeout: 45_000,
+  });
+  await page.keyboard.press("Tab");
+  const inside = await page.evaluate(() =>
+    Boolean(document.activeElement?.closest(".bstage__spread-pages")),
+  );
+  return inside ? [] : ["Tab does not reach the links on the page"];
 }
 
 async function wallFillsThePage(page) {

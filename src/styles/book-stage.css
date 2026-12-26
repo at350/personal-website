@@ -42,6 +42,28 @@
   top: 50%;
 }
 
+/* The first Tab stop: out of sight until the keyboard finds it. */
+.bstage__skip {
+  position: absolute;
+  top: 16px;
+  left: 16px;
+  z-index: 130;
+  padding: 10px 16px;
+  background: var(--paper);
+  border: 1px solid var(--ink);
+  color: var(--ink);
+  font-family: var(--font-ui);
+  font-size: 14px;
+}
+
+.bstage__skip:not(:focus-visible) {
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
 .bstage__spread-pages {
   display: grid;
   grid-template-columns: 1fr 1fr;
