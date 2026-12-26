@@ -6,7 +6,24 @@ import {
   setLibraryFilter,
   useLibraryFilter,
 } from "@/components/MediaWall";
+import { setMosaicPaused, useMosaicPaused } from "@/components/mosaicDrift";
 import "@/styles/spreads/library.css";
+
+/** Stops the drifting wall. The two faces share one pause; recto prints its
+    own button only on a phone, where it is a page by itself (library.css). */
+function PauseButton() {
+  const paused = useMosaicPaused();
+  return (
+    <button
+      type="button"
+      className="library__chip library__pause mono-label"
+      aria-label={paused ? "Play the moving wall" : "Pause the moving wall"}
+      onClick={() => setMosaicPaused(!paused)}
+    >
+      {paused ? "PLAY" : "PAUSE"}
+    </button>
+  );
+}
 
 /** Pages 14–15 — THE LIBRARY. Verso's chips filter the whole spread. */
 export function Library({ face }: SpreadFaceProps) {
@@ -36,12 +53,17 @@ export function Library({ face }: SpreadFaceProps) {
             </div>
           </header>
           {/* The section mark: the active filter set huge beneath the controls. */}
-          <p className="library__display" aria-hidden key={filter}>
-            {active?.label}
-            <span className="library__display-dot">.</span>
-          </p>
+          <div className="library__mark">
+            <p className="library__display" aria-hidden key={filter}>
+              {active?.label}
+              <span className="library__display-dot">.</span>
+            </p>
+            <PauseButton />
+          </div>
         </>
-      ) : null}
+      ) : (
+        <PauseButton />
+      )}
       <MediaWall items={items} page={face} />
     </div>
   );
