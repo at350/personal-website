@@ -186,20 +186,8 @@ html:not(.js) .library__pause {
 .media-plate__meta {
   display: flex;
   align-items: baseline;
-  justify-content: space-between;
-  gap: 1.5cqw;
   margin-bottom: 0.9cqh;
   font-size: max(11px, 1.5cqw);
-}
-
-.media-plate__index {
-  color: var(--ink-3);
-  transition: color 200ms var(--ease-settle);
-}
-
-a.media-plate:hover .media-plate__index,
-a.media-plate:focus-visible .media-plate__index {
-  color: var(--red);
 }
 
 .media-plate__kind {
@@ -324,7 +312,6 @@ a.media-plate:focus-visible .media-plate__title {
 
 @media (prefers-reduced-motion: reduce) {
   .library__chip,
-  .media-plate__index,
   .media-plate__title {
     transition: none;
   }

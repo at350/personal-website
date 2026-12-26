@@ -36,7 +36,7 @@ export function Library({ face }: SpreadFaceProps) {
         <>
           <header className="library__head">
             <p className="library__context">
-              My posts, alongside books, films, and saved work by others.
+              Things I've posted, read, watched and saved.
             </p>
             <div className="library__chips" role="group" aria-label="Filter the library">
               {LIBRARY_FILTERS.map((entry) => (

@@ -18,40 +18,40 @@ const FEATURES: readonly Feature[] = [
   {
     no: "04",
     route: "/about",
-    title: "the editor's letter",
-    dek: "where the working habits began",
+    title: "The editor's letter",
+    dek: "How a student newsroom led to software",
     image: "/images/editorial/index-letter.webp",
   },
   {
     no: "06",
     route: "/profile",
-    title: "the profile",
-    dek: "four rules, then off hours",
+    title: "The profile",
+    dek: "How I work, and what I do away from the screen",
     image: "/images/editorial/index-profile.webp",
   },
   {
     no: "08",
     route: "/projects",
-    title: "the project index",
-    dek: "software, prototypes, and client work",
+    title: "The projects",
+    dek: "From a pill tester to a golf course app",
     image: "/images/editorial/index-projects.webp",
   },
   {
     no: "12",
     route: "/resume",
-    title: "the resume",
-    dek: "roles, research, recognition",
+    title: "The resume",
+    dek: "With notes in the margin",
     image: "/images/editorial/index-resume.webp",
   },
 ];
 
 const DEPARTMENTS = [
-  { no: "06", route: "/profile", title: "News / Profile" },
-  { no: "08", route: "/projects", title: "Features / Projects" },
-  { no: "12", route: "/resume", title: "Sports / Résumé" },
-  { no: "14", route: "/library", title: "Arts & entertainment / Library" },
-  { no: "16", route: "/writing", title: "Opinion / Writing" },
-  { no: "18", route: "/contact", title: "Letters / Contact" },
+  { no: "06", route: "/profile", title: "Profile", section: "News" },
+  { no: "08", route: "/projects", title: "Projects", section: "Features" },
+  { no: "12", route: "/resume", title: "Resume", section: "Sports" },
+  { no: "14", route: "/library", title: "Library", section: "Arts & ent" },
+  { no: "16", route: "/writing", title: "Writing", section: "Opinion" },
+  { no: "18", route: "/contact", title: "Contact", section: "Letters" },
 ] as const;
 
 /* Every row on both faces is a real link, not a button that navigates: an
@@ -133,7 +133,8 @@ function DepartmentsPage() {
             <span className="contents2__dept-no" aria-hidden>
               {dept.no}
             </span>
-            <span className="contents2__dept-title">{dept.title}</span>
+            <span className="contents2__dept-title">{dept.title}</span>{" "}
+            <span className="contents2__dept-section">{dept.section}</span>
           </Link>
         ))}
       </nav>

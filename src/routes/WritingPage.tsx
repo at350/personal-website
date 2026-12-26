@@ -35,7 +35,7 @@ export function WritingPage() {
         ))}
         <footer className="reading__footer">
           <Link to="/writing" className="mono-label">
-            ← return to the issue
+            Back to the issue
           </Link>
         </footer>
       </article>

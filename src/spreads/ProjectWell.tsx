@@ -34,7 +34,7 @@ export function ProjectWell({ face, mode }: SpreadFaceProps) {
         <div className="proj-feature__title">
           <h2 className="proj-feature__name">{project.name}</h2>
           <p className="proj-feature__meta mono-label">
-            {project.discipline} · {project.year}
+            {project.discipline}, {project.year}
           </p>
         </div>
       </header>
@@ -68,7 +68,7 @@ export function ProjectWell({ face, mode }: SpreadFaceProps) {
               rel="noopener noreferrer"
               aria-label={`${link.label} for ${project.name} (opens in a new tab)`}
             >
-              {link.label} ↗
+              {link.label}
             </a>
           ))}
         </div>
@@ -79,7 +79,7 @@ export function ProjectWell({ face, mode }: SpreadFaceProps) {
           <Plate project={project} />
           <footer className="proj-rest">
             <Link className="proj-rest__all mono-label" to="/projects">
-              All {projects.length} project files / p.09 ←
+              See all {projects.length} projects
             </Link>
           </footer>
         </>

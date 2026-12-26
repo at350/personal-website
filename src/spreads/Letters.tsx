@@ -8,21 +8,21 @@ const COLOPHON_ENTRIES: ReadonlyArray<{ term: string; desc: ReactNode }> = [
     term: "Set in",
     desc: (
       <>
-        Zodiak and Tanker by the Indian Type Foundry (Fontshare); Newsreader by
-        Production Type; Apfel Grotezk by Collletttivo; Server Mono by Internet
+        Zodiak and Tanker by the Indian Type Foundry, Newsreader by Production
+        Type, Apfel Grotezk by Collletttivo and Server Mono by Internet
         Development Studio Co.
       </>
     ),
   },
   {
     term: "Paper",
-    desc: <>White #FFFFFF. Ink #0E0E0C. One red: #D7261E.</>,
+    desc: <>White, with near-black ink and one red.</>,
   },
   {
     term: "Press",
     desc: (
       <>
-        React 19, Vite, three.js; a homemade WebGL page-flip; no template.
+        React, Vite and three.js. I built the page turn from scratch.
       </>
     ),
   },
@@ -30,19 +30,19 @@ const COLOPHON_ENTRIES: ReadonlyArray<{ term: string; desc: ReactNode }> = [
     term: "Proofs",
     desc: (
       <>
-        <kbd className="colophon__key">g</kbd> / printer&rsquo;s proof &middot;{" "}
-        <kbd className="colophon__key">?</kbd> / the keys
+        Press <kbd className="colophon__key">g</kbd> to see the grid, or{" "}
+        <kbd className="colophon__key">?</kbd> for the other keys.
       </>
     ),
   },
   {
     term: "Issue",
-    desc: <>No. 01. Originally published August 2026. Cupertino, CA / Evanston, IL.</>,
+    desc: <>The first, published in August 2026.</>,
   },
 ];
 
 /* Verso (p. 18): the contact ledger.
-   Signature interaction: whole-row links; the index prints red on approach. */
+   Signature interaction: whole-row links; the label prints red on approach. */
 function LettersPage() {
   return (
     <div className="letters" data-face="verso">
@@ -50,7 +50,7 @@ function LettersPage() {
 
       <nav className="letters__ledger" aria-label="Ways to reach Alan Tai">
         <ul>
-          {contact.links.map((link, index) => (
+          {contact.links.map((link) => (
             <li className="letters__li" key={link.kind}>
               <a
                 className="letters__row"
@@ -60,9 +60,6 @@ function LettersPage() {
                   ? { target: "_blank", rel: "noreferrer" }
                   : {})}
               >
-                <span className="letters__index">
-                  {String(index + 1).padStart(2, "0")}
-                </span>
                 <span className="letters__label">{link.label}</span>
                 <span className="letters__value">{link.display}</span>
               </a>
@@ -88,10 +85,6 @@ function ColophonPage() {
           </div>
         ))}
       </dl>
-
-      <span className="colophon__asterisk" aria-hidden>
-        &#10035;
-      </span>
     </div>
   );
 }

@@ -88,9 +88,9 @@ function DriftIcon({ className }: IconProps) {
     that teaches the book to perform it. Every height and index below derives
     from this list, and the union above is its type-level twin. */
 const EXPERIENCE_MODES: readonly ModeDefinition[] = [
-  { id: "read", label: "Read", detail: "Regular experience", Icon: ReadIcon },
-  { id: "ignite", label: "Ignite", detail: "Flame playground", Icon: FlameIcon },
-  { id: "drift", label: "Drift", detail: "Weightless mode", Icon: DriftIcon },
+  { id: "read", label: "Read", detail: "Turn the pages", Icon: ReadIcon },
+  { id: "ignite", label: "Ignite", detail: "Burn the book", Icon: FlameIcon },
+  { id: "drift", label: "Drift", detail: "Let the pages float", Icon: DriftIcon },
 ];
 
 const OPEN_HEIGHT =

@@ -28,24 +28,24 @@ const SHORTCUT_GROUPS: readonly ShortcutGroup[] = [
   {
     title: "turn",
     rows: [
-      { keys: ["←", "→"], desc: "previous / next spread. hold to keep turning." },
-      { keys: ["home", "end"], desc: "cover / back cover." },
-      { gesture: "drag", desc: "a corner or edge turns the page with the pointer." },
+      { keys: ["←", "→"], desc: "Turn the page. Hold to keep going." },
+      { keys: ["home", "end"], desc: "Jump to the front or back cover." },
+      { gesture: "drag", desc: "Pull a corner or an edge to turn the page." },
     ],
   },
   {
     title: "contents",
     rows: [
-      { gesture: "click", desc: "the folio (page number) in the nav." },
-      { keys: ["g"], desc: "printer's grid." },
+      { gesture: "click", desc: "The page number opens the contents." },
+      { keys: ["g"], desc: "Show the layout grid." },
     ],
   },
   {
     title: "modes",
     rows: [
-      { gesture: "dock", desc: "at the left: read, ignite, drift." },
-      { keys: ["esc"], desc: "land drift, close menus." },
-      { keys: ["?"], desc: "this sheet." },
+      { gesture: "dock", desc: "On the left. Switch between read, ignite and drift." },
+      { keys: ["esc"], desc: "Put the book back together, or close a menu." },
+      { keys: ["?"], desc: "Open this list." },
     ],
   },
 ];

@@ -151,7 +151,7 @@ function Recognition() {
             <span className="resume2__rec-body">
               <span className="resume2__rec-title">{item.title}</span>
               <span className="resume2__rec-meta mono-label">
-                {item.issuer} · {item.year}
+                {item.issuer}, {item.year}
               </span>
               {item.note ? <span className="resume2__rec-note">{item.note}</span> : null}
             </span>
