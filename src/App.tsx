@@ -29,9 +29,11 @@ import "./styles/ignite.css";
 import "./styles/drift.css";
 /* The touch reader is the phone's home. It weighs less than one picture, so it
    rides in the entry: a chunk of its own cost a phone a round trip and a blank
-   frame before the first page. Imported last, so single.css still follows
-   every other sheet, exactly where its chunk's link used to land. */
+   frame before the first page. Imported last but for the reader's own colours,
+   so single.css still follows every other sheet, exactly where its chunk's
+   link used to land. */
 import { SinglePageView } from "./single/SinglePageView";
+import "./styles/forced-colors.css";
 import { paintPicturesAtOnce, resumeReader, retireFirstPage } from "./single/firstPage";
 
 function IssueView() {
