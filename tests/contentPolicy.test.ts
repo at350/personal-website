@@ -23,7 +23,7 @@ describe("the content policy", () => {
       page(
         `<script>boot()</script><script type="application/ld+json">{"a":1}</script>` +
           `<script type="text/plain" id="first-page"><p>hi</p></script>` +
-          `<script type="module" src="/assets/index.js"></script><script>clock()</script>`,
+          `<script type="module" src="/assets/index.js"></script><script>clock()</script\n x>`,
       ),
     );
     expect(directive(policy, "script-src")).toBe(

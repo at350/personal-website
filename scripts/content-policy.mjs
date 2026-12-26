@@ -14,7 +14,7 @@ import { BEACON_SRC } from "./cf-beacon-plugin.mjs";
 const BEACON_REPORTS = "https://cloudflareinsights.com";
 
 const CHARSET = /<meta charset="[^"]*"\s*\/?>/i;
-const SCRIPT = /<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi;
+const SCRIPT = /<script\b([^>]*)>([\s\S]*?)<\/script[^>]*>/gi;
 
 /** The code of every inline script the browser would run. A script with a
     type of its own (JSON-LD, the phone's first page) is data, which no policy
