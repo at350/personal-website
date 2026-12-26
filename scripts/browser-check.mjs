@@ -277,21 +277,24 @@ async function returnsToThePage(page) {
 
 async function returnsToThePlace(page) {
   const problems = [];
-  const depth = 3000;
-  const isBack = (after) =>
+  const isBack = (after, depth = 3000) =>
     page
       .waitForFunction((wanted) => Math.abs(window.scrollY - wanted) < 2, depth, { timeout: 15000 })
       .catch(async () => {
         const at = await page.evaluate(() => Math.round(window.scrollY));
         problems.push(`the reader is at ${at}px after ${after}, not ${depth}px`);
       });
-  await page.evaluate((to) => window.scrollTo(0, to), depth);
+  await page.evaluate(() => window.scrollTo(0, 3000));
   await page.waitForTimeout(500);
   await page.reload();
   await isBack("a reload");
   await page.goto("about:blank");
   await page.goBack();
   await isBack("leaving and coming back");
+  // Gone before the page has come to rest.
+  await page.evaluate(() => window.scrollTo(0, 5000));
+  await page.reload();
+  await isBack("a reload straight after a scroll", 5000);
   return problems;
 }
 
