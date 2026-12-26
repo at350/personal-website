@@ -210,15 +210,6 @@
       "rights_notes": "Awards index and third-party screenshots are research-only."
     }
   ],
-  "private_sources": [
-    {
-      "title": "Alan's Design Inspiration mymind Smart Space",
-      "url": "https://access.mymind.com/spaces/00000000xQsglovheLBAgv",
-      "retrieved_at": "2026-08-11",
-      "supports": ["saved student publications", "issue archives", "cover references", "inside-page composition", "interaction references"],
-      "rights_notes": "User-authorized access to this exact private space for local research only. Never publish screenshots, signed media URLs, account details, or unrelated cards."
-    }
-  ],
   "identity": {
     "names": [
       "The New York Times Magazine",
@@ -461,30 +452,6 @@
       "source_url": "https://neuemontreal.com/",
       "rights_notes": "Type specimen and font identity are proprietary; research only.",
       "confidence": "official"
-    },
-    {
-      "type": "screenshot",
-      "name": "Alan's private Design Inspiration overview",
-      "path": "assets/screenshots/personal-mymind/design-inspiration-01.jpg",
-      "source_url": "https://access.mymind.com/spaces/00000000xQsglovheLBAgv",
-      "rights_notes": "Private user-supplied context containing third-party work. Never publish or redistribute.",
-      "confidence": "private"
-    },
-    {
-      "type": "screenshot",
-      "name": "Alan's private publication archive cluster",
-      "path": "assets/screenshots/personal-mymind/design-inspiration-05.jpg",
-      "source_url": "https://access.mymind.com/spaces/00000000xQsglovheLBAgv",
-      "rights_notes": "Private user-supplied context containing third-party work. Never publish or redistribute.",
-      "confidence": "private"
-    },
-    {
-      "type": "screenshot",
-      "name": "Alan's private inside-page cluster",
-      "path": "assets/screenshots/personal-mymind/design-inspiration-09.jpg",
-      "source_url": "https://access.mymind.com/spaces/00000000xQsglovheLBAgv",
-      "rights_notes": "Private user-supplied context containing third-party work. Never publish or redistribute.",
-      "confidence": "private"
     },
     {
       "type": "video",
