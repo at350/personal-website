@@ -471,6 +471,36 @@ describe("BookStage page-turn input", () => {
     expect(onSpreadSettled).toHaveBeenCalledTimes(2);
   });
 
+  it("takes the click that ends a drag, and no other", () => {
+    stubMatchMedia();
+    const { stage } = renderStage(1);
+    const link = document.createElement("a");
+    const followed = vi.fn((event: Event) => event.preventDefault());
+    link.addEventListener("click", followed);
+    stage.append(link);
+    const x = window.innerWidth / 2;
+    const clientY = window.innerHeight / 2;
+    const drag = () => {
+      fireEvent.pointerDown(stage, { pointerId: 1, button: 0, clientX: x + 100, clientY });
+      fireEvent.pointerMove(window, { pointerId: 1, clientX: x + 60, clientY });
+      expect(stage.classList.contains("bstage--dragging")).toBe(true);
+      fireEvent.pointerUp(window, { pointerId: 1, clientX: x + 60, clientY });
+    };
+
+    drag();
+    fireEvent.click(link);
+    expect(followed).not.toHaveBeenCalled();
+    completeTurn();
+
+    // A finger's drag, or one let go outside the window, ends with no click.
+    drag();
+    fireEvent.pointerDown(link, { pointerId: 2, button: 0 });
+    fireEvent.pointerUp(link, { pointerId: 2, button: 0 });
+    fireEvent.click(link);
+    expect(followed).toHaveBeenCalledTimes(1);
+    link.remove();
+  });
+
   it("queues one forward turn for each deliberate rapid tap", () => {
     stubMatchMedia();
     const { onSpreadSettled, stage } = renderStage(1);
