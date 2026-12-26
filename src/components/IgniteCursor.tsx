@@ -6,6 +6,7 @@ import {
   type CursorFlameBodyState,
 } from "@/ignite/cursorMotion";
 import { releaseContext } from "@/lib/release-context";
+import { useRestoredContext } from "@/lib/useRestoredContext";
 import "@/styles/ignite.css";
 
 const VERTEX_SHADER = /* glsl */ `
@@ -473,9 +474,12 @@ function createFlameProgram(context: WebGLRenderingContext) {
   return program;
 }
 
+const showPointer = () => document.documentElement.classList.remove("ignite-hides-cursor");
+
 /** A continuous turbulent flame that bends and stretches with cursor movement. */
 export function IgniteCursor() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const restored = useRestoredContext(canvasRef, showPointer);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -801,7 +805,7 @@ export function IgniteCursor() {
     const syncCursorMode = () => {
       document.documentElement.classList.toggle(
         "ignite-hides-cursor",
-        finePointer.matches && !reducedMotion.matches,
+        finePointer.matches && !reducedMotion.matches && !context.isContextLost(),
       );
       if (reducedMotion.matches) render(0.83);
       else wake();
@@ -838,7 +842,7 @@ export function IgniteCursor() {
         "ignite-hides-cursor",
       );
     };
-  }, []);
+  }, [restored]);
 
   return <canvas ref={canvasRef} className="ignite-cursor" aria-hidden="true" />;
 }
