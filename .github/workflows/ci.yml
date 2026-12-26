@@ -70,3 +70,37 @@ jobs:
       - run: npm run test:browser
         env:
           BROWSER: webkit
+
+  # Firefox makes the pictures the 3D book is drawn with in its own way.
+  firefox:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - run: npm run build
+        env:
+          VITE_BASE: /
+          SITE_URL: https://alantai.me
+
+      - run: npx playwright-core install --with-deps firefox
+
+      # Without a display, Firefox has no WebGL, and the book cannot open.
+      - run: xvfb-run -a node scripts/firefox-check.mjs
+        env:
+          SHOTS: /tmp/firefox-shots
+
+      # What the book looked like, for a check that failed.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: firefox-book
+          path: /tmp/firefox-shots
+          retention-days: 7
