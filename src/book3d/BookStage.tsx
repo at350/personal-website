@@ -40,6 +40,7 @@ import {
   mosaicDriftAdvanced,
   releaseMosaicDrift,
   resetMosaicDrift,
+  useMosaicPaused,
 } from "@/components/mosaicDrift";
 import {
   usePersistentInteraction,
@@ -188,16 +189,19 @@ export function BookStage({
     [],
   );
   const libraryFilter = useLibraryFilter();
+  const wallPaused = useMosaicPaused();
+  /** What the library's own controls say, all of it printed on the page. */
+  const libraryControls = `${libraryFilter}:${wallPaused}`;
   const featuresInteraction = usePersistentInteraction("features");
   const resumeInteraction = usePersistentInteraction("resume");
   const content = useMemo(
     () =>
       new Map<number, unknown>([
-        [librarySpread, libraryFilter],
+        [librarySpread, libraryControls],
         [PERSISTENT_SPREAD_INDEX.features, featuresInteraction.revision],
         [PERSISTENT_SPREAD_INDEX.resume, resumeInteraction.revision],
       ]),
-    [featuresInteraction.revision, libraryFilter, librarySpread, resumeInteraction.revision],
+    [featuresInteraction.revision, libraryControls, librarySpread, resumeInteraction.revision],
   );
   const [openingFaces] = useState(() => {
     // Back on the page: only what is no longer true is captured again.
@@ -821,16 +825,23 @@ export function BookStage({
     return () => allowTextureWarming(false);
   }, [resting]);
 
-  // The library chips change the wall's DOM at rest; the captured textures a
-  // future flip will fly must follow, or the turn shows the stale filter.
-  const seenFilter = useRef(libraryFilter);
+  // The library's chips and its pause button change the page at rest; the
+  // captured textures a future flip will fly must follow, or the turn shows
+  // the stale filter or label.
+  const seenControls = useRef(libraryControls);
   useEffect(() => {
-    if (seenFilter.current === libraryFilter) return;
-    seenFilter.current = libraryFilter;
+    if (seenControls.current === libraryControls) return;
+    seenControls.current = libraryControls;
     if (librarySpread < 0) return;
+    if (wallPaused) {
+      // A stopped wall stays where it is, so this one capture can show it
+      // there. Releasing it starts nothing while the reader's pause is on.
+      holdMosaicDrift();
+      releaseMosaicDrift();
+    }
     failedRefreshes.current.delete(librarySpread);
     refreshSpread(librarySpread);
-  }, [libraryFilter, librarySpread, refreshSpread]);
+  }, [libraryControls, librarySpread, refreshSpread, wallPaused]);
 
   const interactionRevisions = useMemo(
     () => ({

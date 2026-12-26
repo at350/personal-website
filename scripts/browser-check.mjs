@@ -47,6 +47,7 @@ const jobs = [
   { name: "book", device: DESKTOP, route: "/", visit: turnThePage },
   { name: "keys", device: DESKTOP, route: "/library", visit: keysReachThePage },
   { name: "phone", device: PHONE, route: "/library", visit: wallFillsThePage },
+  { name: "phone", device: PHONE, route: "/library", visit: wallPauses },
   // Every page of the issue on a sheet of its own; the open spread elsewhere.
   { name: "print", device: READER, route: "/reader", visit: printsOneToASheet },
   { name: "print", device: PHONE, route: "/projects", visit: printsOneToASheet },
@@ -103,6 +104,42 @@ async function wallFillsThePage(page) {
   return gaps
     .filter((gap) => Math.abs(gap) > 1)
     .map((gap) => `the library wall stops ${Math.round(gap)}px short of the page edge`);
+}
+
+/* The wall never stops by itself, so its button has to stop it (WCAG 2.2.2). */
+async function wallPauses(page) {
+  // One wall only: the phone prints the next page a moment after this one, and
+  // its columns joining the list would read as movement.
+  const wall = page.locator("#root > :not(.prerender) .media-wall").first();
+  const offsets = () =>
+    wall.evaluate((node) =>
+      [...node.querySelectorAll(".media-col__track")]
+        .map((track) => getComputedStyle(track).transform)
+        .join(),
+    );
+  // A busy page can go a while without a frame, so starting is waited for.
+  const starts = async () => {
+    const before = await offsets();
+    for (let tries = 0; tries < 40; tries += 1) {
+      await page.waitForTimeout(250);
+      if ((await offsets()) !== before) return true;
+    }
+    return false;
+  };
+  const problems = [];
+  await wall.waitFor();
+  if (!(await starts())) problems.push("the library wall does not move");
+  await page.getByRole("button", { name: "Pause the moving wall" }).first().click();
+  // A pause takes hold on the next frame.
+  await page.evaluate(
+    () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
+  );
+  const stopped = await offsets();
+  await page.waitForTimeout(1000);
+  if ((await offsets()) !== stopped) problems.push("the library wall moves after Pause");
+  await page.getByRole("button", { name: "Play the moving wall" }).first().click();
+  if (!(await starts())) problems.push("the library wall stays still after Play");
+  return problems;
 }
 
 async function check(browser, base, { device, route, missing, visit }) {

@@ -14,7 +14,12 @@
    on from that same place, so the hand-back is seamless too.
 
    Pages outside the book (the reader, the phone view) never hold, so their
-   walls simply drift. */
+   walls simply drift.
+
+   The reader can also stop the wall (WCAG 2.2.2). That pause is theirs, not
+   the book's: it outlasts every hold and release until they lift it. */
+
+import { useSyncExternalStore } from "react";
 
 interface TrackEntry {
   track: HTMLElement;
@@ -25,6 +30,9 @@ interface TrackEntry {
 }
 
 let held = false;
+/** The reader's own pause, shared by every wall. */
+let paused = false;
+const pauseListeners = new Set<() => void>();
 /** True while a live column has moved since the farm's copy was last set. */
 let advanced = false;
 /** Loop position, 0–1, of every column the book has held. */
@@ -74,7 +82,7 @@ function placeLiveTrack(entry: TrackEntry) {
   if (duration !== null) {
     animation.currentTime = (phases.get(entry.key) ?? 0) * duration;
   }
-  if (held) animation.pause();
+  if (held || paused) animation.pause();
   else {
     animation.play();
     advanced = true;
@@ -124,6 +132,35 @@ export function releaseMosaicDrift(): void {
   if (!held) return;
   held = false;
   for (const entry of liveTracks) placeLiveTrack(entry);
+}
+
+/** Stops every wall where it stands, or lets it move on from there. */
+export function setMosaicPaused(next: boolean): void {
+  if (next === paused) return;
+  paused = next;
+  if (!held) {
+    for (const entry of liveTracks) {
+      const animation = driftAnimation(entry.track);
+      if (!animation) continue;
+      if (paused) animation.pause();
+      else {
+        animation.play();
+        advanced = true;
+      }
+    }
+  }
+  for (const notify of [...pauseListeners]) notify();
+}
+
+function subscribePause(listener: () => void): () => void {
+  pauseListeners.add(listener);
+  return () => pauseListeners.delete(listener);
+}
+
+const isPaused = () => paused;
+
+export function useMosaicPaused(): boolean {
+  return useSyncExternalStore(subscribePause, isPaused, isPaused);
 }
 
 /** Whether the live wall has moved past what the textures show. */
