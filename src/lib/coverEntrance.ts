@@ -26,7 +26,10 @@ const sampled = (transform: (p: number) => string): Keyframe[] =>
 export function splitLetters(word: HTMLElement) {
   const original = Array.from(word.childNodes);
   const letters: HTMLElement[] = [];
+  // While the word is in pieces it is read as one picture of itself: a plain
+  // span may not carry a label, and screen readers are free to skip one.
   word.setAttribute("aria-label", word.textContent ?? "");
+  word.setAttribute("role", "img");
   for (const node of original) {
     if (node.nodeType !== Node.TEXT_NODE) continue;
     const boxes = Array.from(node.textContent ?? "", (letter) => {
@@ -50,6 +53,7 @@ export function splitLetters(word: HTMLElement) {
     letters,
     restore() {
       word.replaceChildren(...original);
+      word.removeAttribute("role");
       word.removeAttribute("aria-label");
     },
   };

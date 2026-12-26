@@ -1,0 +1,135 @@
+/* Opens a production build in a real browser and reads every page the way a
+   phone, the linear reader and the desktop book do. The unit tests run in
+   jsdom, which lays nothing out, so a grid with the wrong number of tracks or
+   grey type that is too faint passes them. This is where those are caught.
+
+     npm run build && npm run test:browser
+
+   It uses CHROME_PATH, or the Chrome for Testing the benchmarks use (README,
+   Performance). Software WebGL is enough: nothing here is timed. */
+import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { resolve } from "node:path";
+import { pathToFileURL } from "node:url";
+import { chromeExecutable, loadPlaywright } from "./bench/browser.mjs";
+import { serve } from "./bench/serve.mjs";
+
+const AXE = readFileSync(createRequire(import.meta.url).resolve("axe-core/axe.min.js"), "utf8");
+const WCAG = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
+
+/* The site has one red, and on black paper it is 3.85:1 at small sizes. That
+   is a design decision still to be made, so it is the one failure let by. */
+const isKnown = (rule, node) =>
+  rule === "color-contrast" &&
+  node.any.some((check) => check.data?.fgColor === "#d7261e" && check.data?.bgColor === "#0e0e0c");
+
+const PHONE = {
+  viewport: { width: 390, height: 664 },
+  deviceScaleFactor: 2,
+  isMobile: true,
+  hasTouch: true,
+};
+const DESKTOP = { viewport: { width: 1440, height: 900 } };
+const READER = { ...DESKTOP, reducedMotion: "reduce" };
+
+const { staticRoutes } = await import(pathToFileURL(resolve("dist-ssr/entry.js")).href);
+const routes = staticRoutes();
+const standalone = (route) => route === "/reader" || route.startsWith("/writing/");
+
+const jobs = [
+  ...routes.map((route) => ({ name: "phone", device: PHONE, route })),
+  ...routes.filter(standalone).map((route) => ({ name: "wide", device: READER, route })),
+  { name: "wide", device: READER, route: "/no-such-page", missing: true },
+  { name: "book", device: DESKTOP, route: "/", visit: turnThePage },
+  { name: "phone", device: PHONE, route: "/library", visit: wallFillsThePage },
+];
+
+async function turnThePage(page) {
+  const folio = page.locator(".bstage__folio");
+  await page.locator(".bstage__arrow:not([disabled])").first().waitFor({ timeout: 45_000 });
+  const before = await folio.textContent();
+  await page.keyboard.press("ArrowRight");
+  await page.waitForFunction(
+    (was) => document.querySelector(".bstage__folio")?.textContent !== was,
+    before,
+    { timeout: 45_000 },
+  );
+  return [];
+}
+
+async function wallFillsThePage(page) {
+  await page.locator(".media-col").first().waitFor();
+  const gaps = await page.evaluate(() =>
+    [...document.querySelectorAll(".media-wall")].map(
+      (wall) =>
+        wall.getBoundingClientRect().right - wall.lastElementChild.getBoundingClientRect().right,
+    ),
+  );
+  return gaps
+    .filter((gap) => Math.abs(gap) > 1)
+    .map((gap) => `the library wall stops ${Math.round(gap)}px short of the page edge`);
+}
+
+async function check(browser, base, { device, route, missing, visit }) {
+  const context = await browser.newContext(device);
+  const page = await context.newPage();
+  const problems = [];
+  page.on("pageerror", (error) => problems.push(`script error: ${error.message}`));
+  page.on("response", (response) => {
+    if (response.status() >= 400 && !(missing && response.url() === base + route)) {
+      problems.push(`${response.status()} ${response.url()}`);
+    }
+  });
+  try {
+    await page.goto(base + route, { waitUntil: "load" });
+    await page.locator("#root > :not(.prerender):not(.entry-press)").first().waitFor({ state: "attached" });
+    await page.evaluate(() => document.fonts.ready);
+    if (visit) problems.push(...(await visit(page)));
+
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - window.innerWidth,
+    );
+    if (overflow > 0) problems.push(`the page scrolls sideways by ${overflow}px`);
+
+    await page.evaluate(AXE);
+    const { violations } = await page.evaluate(
+      (tags) => window.axe.run(document, { runOnly: tags, resultTypes: ["violations"] }),
+      WCAG,
+    );
+    for (const { id, help, nodes } of violations) {
+      const fresh = nodes.filter((node) => !isKnown(id, node));
+      if (fresh.length === 0) continue;
+      const where = fresh.slice(0, 3).map((node) => node.target.join(" ")).join(", ");
+      problems.push(`${id}: ${help} (${fresh.length}: ${where})`);
+    }
+  } catch (error) {
+    problems.push(error.message.split("\n")[0]);
+  } finally {
+    await context.close();
+  }
+  return problems;
+}
+
+const { chromium } = await loadPlaywright();
+const { url, close } = await serve("dist");
+const browser = await chromium.launch({
+  executablePath: chromeExecutable(),
+  args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
+});
+
+let failed = 0;
+const queue = [...jobs];
+await Promise.all(
+  Array.from({ length: 3 }, async () => {
+    for (let job = queue.shift(); job; job = queue.shift()) {
+      const problems = await check(browser, url, job);
+      failed += problems.length > 0 ? 1 : 0;
+      console.log(`${problems.length ? "✗" : "✓"} ${job.name} ${job.route}`);
+      for (const problem of new Set(problems)) console.log(`    ${problem}`);
+    }
+  }),
+);
+await browser.close();
+await close();
+console.log(failed ? `${failed} of ${jobs.length} checks failed` : `${jobs.length} checks passed`);
+process.exitCode = failed ? 1 : 0;

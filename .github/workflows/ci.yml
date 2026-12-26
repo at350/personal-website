@@ -34,3 +34,8 @@ jobs:
         env:
           VITE_BASE: /
           SITE_URL: https://alantai.me
+
+      # The runner image ships Chrome.
+      - run: npm run test:browser
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
