@@ -187,7 +187,7 @@ function isoDate(value) {
 
 function firstImgSrc(html) {
   if (!html) return undefined;
-  const match = /<img[^>]*\ssrc=["']([^"']+)["']/i.exec(html);
+  const match = /<img[^<>]*\ssrc=["']([^"']+)["']/i.exec(html);
   return match?.[1];
 }
 
@@ -204,7 +204,7 @@ function decodeEntities(text) {
 }
 
 function stripHtml(html) {
-  return decodeEntities(html.replace(/<[^>]*>/g, " "))
+  return decodeEntities(html.replace(/<[^<>]*>/g, " "))
     .replace(/\s+/g, " ")
     .trim();
 }
@@ -241,6 +241,11 @@ const X_STATUS_URL =
 function handleFromStatusUrl(url) {
   return url ? X_STATUS_URL.exec(url)?.[1] : undefined;
 }
+
+/* The patterns below that look back from the end of a text take time by the
+   square of its length. Nothing real is this long, and nothing this long prints. */
+const TITLE_READ = 400;
+const POST_READ = 25_000;
 
 // X — and only X — appends a t.co shortlink for any attached photo, video, or
 // quoted post; it is furniture, not copy. Applied at the X call site, never to
@@ -344,12 +349,35 @@ function assertRssBody(xml, label) {
   return xml;
 }
 
-/** Light validity gate; the app re-validates every item with zod on load. */
+const isText = (value, max) =>
+  typeof value === "string" && value.trim().length > 0 && value.trim().length <= max;
+const isWithin = (value, min, max) => value >= min && value <= max;
+
+function isLink(value) {
+  if (!isText(value, 2_048)) return false;
+  if (value.startsWith("/") && !value.startsWith("//")) return true;
+  return URL.canParse(value) && /^https?:$/.test(new URL(value).protocol);
+}
+
+/**
+ * Whether the app will take the item: the limits of MediaItemSchema
+ * (src/lib/media/types.ts) for every field a feed fills. The app drops what
+ * breaks them on load, so an item let through here would count as a good
+ * answer, take the place of the ones published before, and then not print.
+ */
 const isUsable = (item) =>
-  typeof item.id === "string" &&
-  item.id.length > 0 &&
-  typeof item.title === "string" &&
-  item.title.length > 0;
+  isText(item.id, 180) &&
+  isText(item.title, 200) &&
+  (item.url === undefined || isLink(item.url)) &&
+  (item.author === undefined || isText(item.author, 120)) &&
+  (item.rating === undefined || isWithin(item.rating, 0, 5)) &&
+  (item.year === undefined ||
+    (Number.isInteger(item.year) && isWithin(item.year, 1888, 2200))) &&
+  (item.image === undefined ||
+    (isLink(item.image.src) &&
+      isText(item.image.alt, 240) &&
+      isWithin(item.image.width ?? 1, 1, 20_000) &&
+      isWithin(item.image.height ?? 1, 1, 20_000)));
 
 // --- minimal normalizers (mirror src/lib/media/normalize.ts) ----------------
 
@@ -358,7 +386,7 @@ const LETTERBOXD_DIARY_LINE = /^(?:re)?watched on\b/iu;
 function letterboxdReview(html) {
   if (!html) return undefined;
   const copy = html
-    .replace(/<img[^>]*>/gi, " ")
+    .replace(/<img[^<>]*>/gi, " ")
     .split(/<\/p\s*>/i)
     .map((chunk) => stripHtml(chunk))
     .filter((text) => text.length > 0 && !LETTERBOXD_DIARY_LINE.test(text))
@@ -383,7 +411,7 @@ function starsToRating(stars) {
 function fromLetterboxdRss(xml) {
   return rssItems(xml)
     .map((item) => {
-      const groups = LETTERBOXD_TITLE.exec(textOf(item.title) ?? "")?.groups;
+      const groups = LETTERBOXD_TITLE.exec((textOf(item.title) ?? "").slice(0, TITLE_READ))?.groups;
       const title =
         textOf(item["letterboxd:filmTitle"]) ??
         groups?.title?.trim() ??
@@ -554,7 +582,7 @@ function fromAnyApiX(json, fallbackHandle) {
       const id = textOf(record?.id);
       const raw = textOf(record?.text);
       if (!record || !id || !raw) return [];
-      const text = postText(raw.replace(TRAILING_TCO, ""));
+      const text = postText(raw.slice(0, POST_READ).replace(TRAILING_TCO, ""));
       // Media-only posts keep no copy once the furniture goes, and a repost
       // is not ours to print under this byline.
       if (!text || RETWEET_PREFIX.test(text)) return [];
