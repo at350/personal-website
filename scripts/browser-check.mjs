@@ -40,6 +40,9 @@ const jobs = [
   ...routes.map((route) => ({ name: "phone", device: PHONE, route })),
   ...routes.filter(standalone).map((route) => ({ name: "wide", device: READER, route })),
   { name: "wide", device: READER, route: "/no-such-page", missing: true },
+  // An address with a slash on the end opens the same page, not a 404.
+  { name: "phone", device: PHONE, route: "/projects/" },
+  { name: "wide", device: READER, route: `${routes.find((r) => r.startsWith("/writing/"))}/` },
   { name: "book", device: DESKTOP, route: "/", visit: turnThePage },
   { name: "phone", device: PHONE, route: "/library", visit: wallFillsThePage },
   // Every page of the issue on a sheet of its own; the open spread elsewhere.

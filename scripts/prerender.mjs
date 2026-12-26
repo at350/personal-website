@@ -24,7 +24,7 @@ export const MARKERS = [HEAD_START, HEAD_END, ROOT];
 
 /** Where a route's finished document lands under dist/. Every route but the
     cover is a flat file — dist/about.html, dist/writing/why-a-magazine.html —
-    never dist/about/index.html. GitHub Pages answers an extensionless URL
+    never dist/about/index.html alone. GitHub Pages answers an extensionless URL
     from the matching .html as is, while a directory earns a 301 onto its
     trailing slash, and that redirect would contradict the slash-less
     canonical, og:url, sitemap and feed links every page prints. A file
@@ -33,6 +33,16 @@ export function fileForRoute(dist, route) {
   return route === "/"
     ? resolve(dist, "index.html")
     : resolve(dist, `${route.slice(1)}.html`);
+}
+
+/** The second copy of a route's document, for the same address with a slash
+    on the end: dist/about/index.html answers /about/, which Pages would
+    otherwise serve as a 404. The flat file still answers /about without a
+    redirect, because Pages prefers it to a directory of the same name, and
+    both copies name the slash-less address as canonical. The cover has none:
+    its address is the slash. */
+export function slashFileForRoute(dist, route) {
+  return route === "/" ? null : resolve(dist, route.slice(1), "index.html");
 }
 
 /** The shell with one route pressed into it: its head, the book's loader and
@@ -207,16 +217,17 @@ async function main() {
   };
   const routes = staticRoutes();
   for (const route of routes) {
-    const file = fileForRoute(dist, route);
     const html = documentFor(shell, render(route), scripts);
     demand(route, preloadedFiles(html));
-    mkdirSync(dirname(file), { recursive: true });
-    writeFileSync(file, html);
+    for (const file of [fileForRoute(dist, route), slashFileForRoute(dist, route)]) {
+      if (!file) continue;
+      mkdirSync(dirname(file), { recursive: true });
+      writeFileSync(file, html);
+    }
   }
 
-  /* GitHub Pages has no rewrite layer: an unknown path — a stray trailing
-     slash included — is served this file with a 404 status, and the app
-     decides what to show. It stays a plain shell, default head and empty
+  /* GitHub Pages has no rewrite layer: an unknown path is served this file
+     with a 404 status, and the app decides what to show. It stays a plain shell, default head and empty
      root, because there is no page to print. */
   writeFileSync(resolve(dist, "404.html"), withoutBoot(shell));
   writeFileSync(resolve(dist, ".nojekyll"), "");

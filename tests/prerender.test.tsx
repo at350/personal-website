@@ -15,6 +15,7 @@ import type { Dispatch } from "@/lib/content-types";
 interface Bindery {
   MARKERS: readonly string[];
   fileForRoute: (dist: string, route: string) => string;
+  slashFileForRoute: (dist: string, route: string) => string | null;
   documentFor: (
     shell: string,
     page: { head: string; body: string; gate?: string; firstPage?: string; standsIn?: boolean },
@@ -310,12 +311,22 @@ describe("the bindery", () => {
     expect(fileForRoute(dist, "/writing/why-a-magazine")).toBe(
       "/site/dist/writing/why-a-magazine.html",
     );
-    /* Nothing but the cover may be an index.html: a directory per route is
-       exactly the layout that earns the redirect. */
+    /* Nothing but the cover may have an index.html as its own file: a
+       directory without the flat file is the layout that earns the redirect. */
     for (const route of staticRoutes()) {
       if (route === "/") continue;
       expect(fileForRoute(dist, route)).not.toMatch(/\/index\.html$/u);
     }
+  });
+
+  it("lays a second copy where an address with a slash on the end looks for it", async () => {
+    const { slashFileForRoute } = await loadBindery();
+    const dist = "/site/dist";
+    expect(slashFileForRoute(dist, "/")).toBeNull();
+    expect(slashFileForRoute(dist, "/about")).toBe("/site/dist/about/index.html");
+    expect(slashFileForRoute(dist, "/writing/why-a-magazine")).toBe(
+      "/site/dist/writing/why-a-magazine/index.html",
+    );
   });
 
   it("presses a page into the shell by index, so replacement patterns in copy print verbatim", async () => {
