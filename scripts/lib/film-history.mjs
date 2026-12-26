@@ -90,7 +90,7 @@ export function mergeFilms({ feed, previous, baseline = [] }) {
   const cutOff = Math.min(windowStart ?? -Infinity, oldestOf(published) ?? Infinity);
   const recovered = [];
   for (const film of baseline.filter(isFilm)) {
-    if (films.has(entryKey(film)) || !(postedAt(film) <= cutOff)) continue;
+    if (films.has(entryKey(film)) || !((postedAt(film) ?? Infinity) <= cutOff)) continue;
     films.set(entryKey(film), film);
     recovered.push(film);
   }

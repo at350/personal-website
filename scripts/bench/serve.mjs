@@ -47,7 +47,7 @@ export function serve(root, port = 0) {
   const gzipped = new Map();
   const server = createServer(async (req, res) => {
     try {
-      const url = new URL(req.url, "http://localhost");
+      const url = new URL(req.url ?? "/", "http://localhost");
       const rel = normalize(decodeURIComponent(url.pathname)).replace(/^(\.\.[/\\])+/, "");
       const candidates = [join(base, rel)];
       if (!rel.endsWith("/")) candidates.push(join(base, `${rel}.html`));
@@ -91,7 +91,7 @@ export function serve(root, port = 0) {
   });
   return new Promise((done) => {
     server.listen(port, "127.0.0.1", () => {
-      const { port: bound } = server.address();
+      const { port: bound } = /** @type {import("node:net").AddressInfo} */ (server.address());
       done({
         url: `http://127.0.0.1:${bound}`,
         close: () => new Promise((closed) => server.close(closed)),
