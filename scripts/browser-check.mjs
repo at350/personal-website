@@ -301,7 +301,8 @@ async function tapAfterSwipeOpensTheNote(page) {
 
 /** The second page of a spread has no address, but it is still the page left. */
 async function returnsToThePage(page) {
-  await page.getByRole("button", { name: "Next page" }).click();
+  // The printed page has the same button until the app takes its place.
+  await page.locator("#root > :not(.prerender)").getByRole("button", { name: "Next page" }).click();
   const problems = await restsOn(page, "09", "Next page from 08");
   await page.reload();
   problems.push(...(await restsOn(page, "09", "a reload on 09")));

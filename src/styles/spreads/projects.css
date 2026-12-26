@@ -98,6 +98,11 @@ a.proj-count__open img {
   border-color: var(--paper);
 }
 
+a.proj-count__open:is(:hover, :focus-visible) img {
+  border-color: var(--red);
+  outline: 3px solid var(--red);
+}
+
 a.proj-count__open .proj-count__plate-caption {
   text-decoration: underline;
   text-underline-offset: 0.25em;
