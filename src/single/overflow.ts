@@ -17,6 +17,9 @@ export function watchOverflow(front: HTMLElement): () => void {
       scroller.scrollTop + scroller.clientHeight < scroller.scrollHeight - 2;
     front.dataset.overflowTop = above ? "true" : "false";
     front.dataset.overflowBottom = below ? "true" : "false";
+    // Without a mouse or a finger, a page only scrolls while it has the focus.
+    if (above || below) scroller.tabIndex = 0;
+    else scroller.removeAttribute("tabindex");
   };
   sync();
 

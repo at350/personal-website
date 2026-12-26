@@ -20,9 +20,22 @@ const WCAG = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
 
 /* The site has one red, and on black paper it is 3.85:1 at small sizes. That
    is a design decision still to be made, so it is the one failure let by. */
-const isKnown = (rule, node) =>
+const isRedOnBlack = (rule, node) =>
   rule === "color-contrast" &&
   node.any.some((check) => check.data?.fgColor === "#d7261e" && check.data?.bgColor === "#0e0e0c");
+
+/* The library's columns are longer than the window they drift behind. axe does
+   not see the window cut them off, so whichever cover has drifted level with
+   the buttons above seems to lie on top of them. */
+const isBehindTheWall = (rule, node) => {
+  const near = node.any.flatMap((check) => check.relatedNodes ?? []);
+  return (
+    rule === "target-size" &&
+    near.length > 0 &&
+    near.every(({ target }) => target.join(" ").includes(".media-col__track"))
+  );
+};
+const isKnown = (rule, node) => isRedOnBlack(rule, node) || isBehindTheWall(rule, node);
 
 const PHONE = {
   viewport: { width: 390, height: 664 },
@@ -30,7 +43,10 @@ const PHONE = {
   isMobile: true,
   hasTouch: true,
 };
+const ON_ITS_SIDE = { ...PHONE, viewport: { width: 750, height: 342 } };
 const DESKTOP = { viewport: { width: 1440, height: 900 } };
+/* A desktop window at 200% zoom has half the room, in pixels twice the size. */
+const ZOOMED = { viewport: { width: 720, height: 450 }, deviceScaleFactor: 2 };
 const READER = { ...DESKTOP, reducedMotion: "reduce" };
 
 const { staticRoutes } = await import(pathToFileURL(resolve("dist-ssr/entry.js")).href);
@@ -41,6 +57,10 @@ const jobs = [
   ...routes.map((route) => ({ name: "phone", device: PHONE, route })),
   ...routes.filter(standalone).map((route) => ({ name: "wide", device: READER, route })),
   { name: "wide", device: READER, route: "/no-such-page", missing: true },
+  ...routes.map((route) => ({ name: "zoom", device: ZOOMED, route })),
+  ...routes.map((route) => ({ name: "side", device: ON_ITS_SIDE, route })),
+  { name: "side", device: ON_ITS_SIDE, route: "/about", visit: keysScrollThePage },
+  { name: "keys", device: ZOOMED, route: "/writing", visit: noteTakesTheFocus },
   // An address with a slash on the end opens the same page, not a 404.
   { name: "phone", device: PHONE, route: "/projects/" },
   { name: "wide", device: READER, route: `${routes.find((r) => r.startsWith("/writing/"))}/` },
@@ -92,6 +112,29 @@ async function keysReachThePage(page) {
     Boolean(document.activeElement?.closest(".bstage__spread-pages")),
   );
   return inside ? [] : ["Tab does not reach the links on the page"];
+}
+
+async function keysScrollThePage(page) {
+  const paper = page.locator('.single__sheet[data-role="under"] .single__sheet-front > [tabindex="0"]');
+  await paper.waitFor();
+  for (let presses = 0; presses < 20; presses += 1) {
+    await page.keyboard.press("Tab");
+    if (await paper.evaluate((node) => node === document.activeElement)) {
+      await page.keyboard.press("ArrowDown");
+      await page.waitForFunction(() => document.activeElement.scrollTop > 0, null, { timeout: 5_000 });
+      return [];
+    }
+  }
+  return ["Tab does not reach a page that scrolls"];
+}
+
+async function noteTakesTheFocus(page) {
+  const link = page.locator('#root > :not(.prerender) a[href^="/writing/"]').first();
+  await link.focus();
+  await page.keyboard.press("Enter");
+  await page.locator(".reading__title").waitFor();
+  const on = await page.evaluate(() => document.activeElement?.className);
+  return on === "reading__title" ? [] : ["the focus is not on the title of the note"];
 }
 
 async function readsOnWithoutGraphics(page) {
