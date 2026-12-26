@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router";
 import sharp from "sharp";
 import { afterEach, describe, expect, it } from "vitest";
@@ -7,6 +7,7 @@ import { caseStudies, caseStudyPath } from "@/lib/case-studies";
 import { projects } from "@/lib/content";
 import { metaForPath } from "@/lib/route-meta";
 import { CaseStudyPage } from "@/routes/CaseStudyPage";
+import { ProjectsOpener } from "@/spreads/ProjectsOpener";
 import { ProjectWell } from "@/spreads/ProjectWell";
 
 afterEach(cleanup);
@@ -69,6 +70,23 @@ describe("case studies", () => {
     expect(within(foot).getByRole("link", { name: /^Next/ }).getAttribute("href")).toBe(
       caseStudyPath(caseStudies[0]!.id),
     );
+  });
+
+  it("opens each case study from its picture and from its row in the index", () => {
+    render(
+      <MemoryRouter>
+        <ProjectsOpener face="verso" mode="reader" />
+        <ProjectsOpener face="recto" mode="reader" />
+      </MemoryRouter>,
+    );
+    for (const { id } of caseStudies) {
+      const { name } = projects.find((entry) => entry.id === id)!;
+      const picture = screen.getByRole("link", { name: new RegExp(`${name}, read the case study`) });
+      expect(picture.getAttribute("href")).toBe(caseStudyPath(id));
+      fireEvent.click(screen.getByRole("button", { name: new RegExp(name) }));
+      const inRow = screen.getByRole("link", { name: `Read the case study: ${name}` });
+      expect(inRow.getAttribute("href")).toBe(caseStudyPath(id));
+    }
   });
 
   it("shows Not Found for a project without one", () => {
