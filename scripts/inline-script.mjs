@@ -10,6 +10,7 @@ const src = (path) => fileURLToPath(new URL(`../src/${path}`, import.meta.url));
 
 /** src/<entry> and everything it imports, minified, ready for a <script>. */
 export async function inlineScript(entry, define = {}) {
+  /** @type {any[]} */
   const [{ output }] = [
     await build({
       configFile: false,

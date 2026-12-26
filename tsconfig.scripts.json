@@ -1,0 +1,13 @@
+{
+  "extends": "./tsconfig.node.json",
+  "compilerOptions": {
+    "allowJs": true,
+    "checkJs": true,
+    // Plain JavaScript that nobody annotates: what is known is checked.
+    "noImplicitAny": false,
+    "useUnknownInCatchVariables": false,
+    // The browser checks hand functions to a page.
+    "lib": ["ES2023", "DOM", "DOM.Iterable"]
+  },
+  "include": ["scripts/*.mjs", "scripts/lib"]
+}

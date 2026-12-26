@@ -121,7 +121,7 @@ async function keysScrollThePage(page) {
     await page.keyboard.press("Tab");
     if (await paper.evaluate((node) => node === document.activeElement)) {
       await page.keyboard.press("ArrowDown");
-      await page.waitForFunction(() => document.activeElement.scrollTop > 0, null, { timeout: 5_000 });
+      await page.waitForFunction(() => (document.activeElement?.scrollTop ?? 0) > 0, null, { timeout: 5_000 });
       return [];
     }
   }
@@ -140,8 +140,8 @@ async function noteTakesTheFocus(page) {
 async function readsOnWithoutGraphics(page) {
   await page.locator(".bstage__canvas--drawn").waitFor({ timeout: 45_000 });
   await page.evaluate(() => {
-    const canvas = document.querySelector(".bstage__canvas canvas");
-    canvas.getContext("webgl2").getExtension("WEBGL_lose_context").loseContext();
+    const canvas = /** @type {HTMLCanvasElement} */ (document.querySelector(".bstage__canvas canvas"));
+    canvas.getContext("webgl2")?.getExtension("WEBGL_lose_context")?.loseContext();
   });
   await page.locator("main.reader").waitFor({ timeout: 15_000 });
   return [];
@@ -152,7 +152,8 @@ async function wallFillsThePage(page) {
   const gaps = await page.evaluate(() =>
     [...document.querySelectorAll(".media-wall")].map(
       (wall) =>
-        wall.getBoundingClientRect().right - wall.lastElementChild.getBoundingClientRect().right,
+        wall.getBoundingClientRect().right -
+        (wall.lastElementChild?.getBoundingClientRect().right ?? 0),
     ),
   );
   return gaps
@@ -222,7 +223,7 @@ async function check(browser, base, { device, route, missing, visit }) {
 
     await page.evaluate(AXE);
     const { violations } = await page.evaluate(
-      (tags) => window.axe.run(document, { runOnly: tags, rules: { region: { enabled: true } }, resultTypes: ["violations"] }),
+      (tags) => /** @type {any} */ (window).axe.run(document, { runOnly: tags, rules: { region: { enabled: true } }, resultTypes: ["violations"] }),
       WCAG,
     );
     for (const { id, help, nodes } of violations) {
