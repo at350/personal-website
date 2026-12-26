@@ -1,5 +1,7 @@
 /* Turning a swipe into engine events, as pure arithmetic. */
 
+import { COMMIT_THRESHOLD, VELOCITY_BIAS } from "@/magazine/engine";
+
 /** Travel before a drag is a page turn rather than a tap or a scroll. */
 export const ENGAGE_PX = 12;
 /** Horizontal must beat vertical by this much, or the finger is reading. */
@@ -57,4 +59,13 @@ export function flickVelocity(
   const elapsed = last.t - first.t;
   if (elapsed <= 0) return 0;
   return (first.x - last.x) / elapsed;
+}
+
+/** Which way a finished swipe turns the page: 1 on, -1 back, 0 not at all. The
+    engine's own test for paper in the hand, for a swipe that held none.
+    `travel` is in whole turns and, like `velocity`, positive leftward. */
+export function turnForSwipe(travel: number, velocity: number): 1 | -1 | 0 {
+  const way = travel > 0 ? 1 : -1;
+  if (Math.abs(velocity) >= VELOCITY_BIAS) return velocity * way > 0 ? way : 0;
+  return Math.abs(travel) > COMMIT_THRESHOLD ? way : 0;
 }

@@ -223,6 +223,56 @@ describe("the touch reader", () => {
     expect(container.querySelector(".single__folio")?.textContent).toBe("05");
   });
 
+  it("turns a page for every quick swipe, though the paper is still moving", async () => {
+    stubMatchMedia(false);
+    const { container } = renderIssue({ targetSpread: 1 });
+    const paper = paperOf(container);
+    swipe(paper, 320, 20);
+    swipe(paper, 320, 20);
+    swipe(paper, 320, 20);
+    swipe(paper, 20, 320);
+    await waitFor(
+      () => expect(container.querySelector(".single__folio")?.textContent).toBe("04"),
+      { timeout: 4_000 },
+    );
+  });
+
+  it("keeps the turning page in the first finger when a second one lands", async () => {
+    stubMatchMedia(true);
+    const { container, onSpreadSettled } = renderIssue();
+    const paper = paperOf(container);
+    act(() => {
+      paper.dispatchEvent(pointer("pointerdown", 320, 400, 0));
+      paper.dispatchEvent(pointer("pointermove", 250, 400, 50));
+      paper.dispatchEvent(Object.assign(pointer("pointerdown", 100, 500, 60), { pointerId: 2 }));
+      paper.dispatchEvent(pointer("pointermove", 20, 402, 200));
+      paper.dispatchEvent(pointer("pointerup", 20, 402, 210));
+    });
+    await waitFor(() => expect(onSpreadSettled).toHaveBeenCalledWith(1));
+  });
+
+  it("follows a link on the first tap after a swipe", async () => {
+    stubMatchMedia(true);
+    const { container, onSpreadSettled } = renderIssue();
+    const paper = paperOf(container);
+    swipe(paper, 320, 20);
+    await waitFor(() => expect(onSpreadSettled).toHaveBeenCalledWith(1));
+
+    // A touch screen sends no click for the swipe, so the tap's is the first.
+    const followed = vi.fn((event: Event) => event.preventDefault());
+    const link = document.createElement("a");
+    link.href = "/writing";
+    link.addEventListener("click", followed);
+    paper.append(link);
+    act(() => {
+      link.dispatchEvent(pointer("pointerdown", 200, 400, 900));
+      link.dispatchEvent(pointer("pointerup", 200, 400, 950));
+      link.click();
+    });
+    expect(followed).toHaveBeenCalledTimes(1);
+    link.remove();
+  });
+
   it("does not run on after a key that was held down", async () => {
     stubMatchMedia(false);
     const { container } = renderIssue();
