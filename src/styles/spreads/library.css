@@ -326,6 +326,11 @@ a.media-plate:focus-visible .media-plate__title {
   gap: var(--mosaic-gap);
 }
 
+/* Phone paper is dealt two columns (MediaWall.tsx), and they fill the page. */
+.media-wall--mosaic[data-columns="2"] {
+  grid-template-columns: repeat(2, 1fr);
+}
+
 /* ————— The drift —————
    Each column is a window onto a track that holds its plates twice over. The
    loop travels exactly one copy's height, so the second copy arrives in the
