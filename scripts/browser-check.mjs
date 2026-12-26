@@ -47,6 +47,7 @@ const PHONE = {
   isMobile: true,
   hasTouch: true,
 };
+const SMALL_PHONE = { ...PHONE, viewport: { width: 320, height: 568 } };
 const ON_ITS_SIDE = { ...PHONE, viewport: { width: 750, height: 342 } };
 const DESKTOP = { viewport: { width: 1440, height: 900 } };
 /* The book lies flat over some fifty frames, however long each takes to draw.
@@ -71,6 +72,8 @@ const everyJob = [
   ...routes.map((route) => ({ name: "zoom", device: ZOOMED, route })),
   ...routes.map((route) => ({ name: "side", device: ON_ITS_SIDE, route })),
   { name: "side", device: ON_ITS_SIDE, route: "/about", visit: keysScrollThePage },
+  { name: "small", device: SMALL_PHONE, route: "/projects", visit: pageFadesIntoItsPaper },
+  { name: "small", device: SMALL_PHONE, route: "/resume", visit: pageFadesIntoItsPaper },
   { name: "keys", device: ZOOMED, route: "/writing", visit: noteTakesTheFocus },
   // An address with a slash on the end opens the same page, not a 404.
   { name: "phone", device: PHONE, route: "/projects/" },
@@ -145,6 +148,20 @@ async function keysScrollThePage(page) {
     }
   }
   return ["Tab does not reach a page that scrolls"];
+}
+
+/* A page too long for the phone fades out behind its number, and the fade has
+   to be the colour of that page: white on the black one hides the number. */
+async function pageFadesIntoItsPaper(page) {
+  const face = page.locator('#root > :not(.prerender) .single__sheet[data-role="under"] .single__sheet-front');
+  await face.and(page.locator('[data-overflow-bottom="true"]')).waitFor();
+  const { paper, fades } = await face.evaluate((front) => ({
+    paper: getComputedStyle(/** @type {Element} */ (front.firstElementChild)).backgroundColor,
+    fades: [...front.querySelectorAll(".single__fade")].map((fade) => getComputedStyle(fade).backgroundImage),
+  }));
+  return fades
+    .filter((fade) => !fade.includes(`${paper} `))
+    .map((fade) => `the page is ${paper} but fades into ${fade}`);
 }
 
 async function noteTakesTheFocus(page) {
