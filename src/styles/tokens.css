@@ -7,7 +7,10 @@
   --paper-shade: #f6f6f4; /* page-edge striation only - never a background */
   --ink: #0e0e0c;
   --ink-2: #55524c;
-  --ink-3: #98948c;
+  /* The quietest ink that still clears WCAG AA (4.5:1) at 11px on white and
+     on the void. Black pages need the lighter grey below for the same. */
+  --ink-3: #74706a;
+  --ink-3-on-dark: #98948c;
   --hairline: rgba(14, 14, 12, 0.14);
   --red: #d7261e;
 

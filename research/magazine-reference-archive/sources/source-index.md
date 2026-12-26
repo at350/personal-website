@@ -31,7 +31,6 @@ Retrieved 2026-08-11.
 | [PP Neue Montreal](https://neuemontreal.com/) | Featured live site | Official | Loader and scroll screenshots; Okay Dev recording | Type specimen and font identity belong to Pangram Pangram. Research only. |
 | [Studio K95](https://k95.it) | Featured live site | Official | Hero, Rings-to-Spiral, and hover screenshots | Site and project imagery are proprietary. Research only. |
 | [NOTHIN'](https://www.noth.in) | Featured live site | Official | Loader-state screenshots and Awwwards element notes | The long loader limited the live visual capture; no hidden content was bypassed. |
-| Alan's private mymind `Design Inspiration` space | User-supplied private archive | Private | Ten viewport composites and a selective link index | Exact authorized space only. Local research; never publish or redistribute. |
 | [Spark — Issues](https://lakotaeastsparkonline.com/issues/) | Saved publication site | Official | Issue archive and scroll screenshots | Publication cover art is third-party material. Research only. |
 | [HiLite](https://hilite.org/) | Saved publication site | Official | Homepage and scroll screenshots | Publication content and photography remain with HiLite and its contributors. |
 | [The Communicator](https://chscommunicator.com/) | Saved publication site | Official | Homepage screenshot | Publication content and photography remain with The Communicator and its contributors. |
@@ -39,20 +38,16 @@ Retrieved 2026-08-11.
 ## Collection method
 
 - Official publisher or creator pages were preferred.
-- Live screenshots were captured at desktop width on 2026-08-11; the Edge viewport used for the private archive was 1424 × 874.
+- Live screenshots were captured at desktop width on 2026-08-11.
 - Only a small representative set of source images was downloaded.
 - Secondary archives were used for comparison and for the NYT access gap.
 - Aggregate galleries were used to select candidates. Live featured sites were then opened and observed at entry and after scroll, hover, cursor movement, or layout changes where available.
-- The user explicitly authorized one private mymind Smart Space in their personal Edge browser. Only publication, magazine, web-design, and interaction references from that exact space were indexed. No cookies, storage, browser history, unrelated cards, or account details were read.
 
 ## Known gaps
 
-- The private board contains NYT Magazine imagery, but a smaller named set of exact NYT cover URLs has not yet been isolated.
-- Several private-board image cards have generic filenames only; they are preserved as viewport evidence rather than misattributed individual assets.
 - Coverjunkie is dynamic, so its captured selection will drift from the live archive.
 - NOTHIN' remained in a long loader during the live visual capture. Its motion record combines the observed loader with Awwwards' public element notes.
 
 See also:
 
 - `motion-observations.md` — discovery versus live-site motion matrix.
-- `personal-mymind-index.md` — selective private reference inventory and handling rules.

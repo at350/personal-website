@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { cleanup, render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it } from "vitest";
@@ -280,5 +281,19 @@ describe("MediaWall short columns", () => {
     } finally {
       restore();
     }
+  });
+});
+
+/* The wall deals two columns on a phone; the grid once kept three tracks and
+   left the right third of the page empty. */
+describe("phone wall layout", () => {
+  it("has a grid with as many tracks as the columns it deals", () => {
+    const css = readFileSync("src/styles/spreads/library.css", "utf8");
+    const columns = mosaicColumnCount(320);
+    expect(css).toMatch(
+      new RegExp(
+        `\\[data-columns="${columns}"\\]\\s*\\{\\s*grid-template-columns: repeat\\(${columns}, 1fr\\)`,
+      ),
+    );
   });
 });

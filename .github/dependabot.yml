@@ -1,0 +1,18 @@
+version: 2
+updates:
+  # Minor and patch updates arrive as one pull request a week. html-to-image
+  # is pinned because the postinstall script patches that exact version.
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    ignore:
+      - dependency-name: html-to-image
+    groups:
+      minor-and-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly

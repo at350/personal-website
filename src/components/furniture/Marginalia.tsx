@@ -67,6 +67,10 @@ export function Marginalia({
     };
   }, [pinned, setPinned]);
 
+  /* The accessible name starts with the number on the page, so someone who
+     drives the page by voice can say what they see. */
+  const mark = String(index).padStart(2, "0");
+
   return (
     <span className="marginalia" data-open={pinned || undefined} ref={rootRef}>
       <button
@@ -74,10 +78,10 @@ export function Marginalia({
         className="marginalia__mark"
         aria-expanded={pinned}
         aria-controls={id}
-        aria-label={ariaLabel}
+        aria-label={`${mark}. ${ariaLabel}`}
         onClick={() => setPinned(!pinned)}
       >
-        {String(index).padStart(2, "0")}
+        {mark}
       </button>
       <span className="marginalia__note" role="note" id={id}>
         <span className="marginalia__label mono-label">{label}</span>

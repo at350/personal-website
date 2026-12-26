@@ -273,7 +273,7 @@ describe("BookStage page-turn input", () => {
         .disabled,
     ).toBe(true);
     expect(
-      screen.getByRole<HTMLButtonElement>("button", { name: "Contents" })
+      screen.getByRole<HTMLButtonElement>("button", { name: /^Contents, / })
         .disabled,
     ).toBe(true);
     // The "?" folds away with the nav: an invisible button is no Tab stop.
@@ -310,7 +310,7 @@ describe("BookStage page-turn input", () => {
         .disabled,
     ).toBe(true);
     expect(
-      screen.getByRole<HTMLButtonElement>("button", { name: "Contents" })
+      screen.getByRole<HTMLButtonElement>("button", { name: /^Contents, / })
         .disabled,
     ).toBe(true);
     expect(
@@ -435,7 +435,7 @@ describe("BookStage page-turn input", () => {
       fireEvent.keyDown(window, { key: "ArrowRight", repeat: true });
     }
     completeTurn();
-    expect(screen.getByRole("button", { name: "Contents" }).textContent).toBe(
+    expect(screen.getByRole("button", { name: /^Contents, / }).textContent).toBe(
       "04-05",
     );
     expect(stage.getAttribute("aria-busy")).toBe("true");
@@ -445,7 +445,7 @@ describe("BookStage page-turn input", () => {
       fireEvent.keyDown(window, { key: "ArrowRight", repeat: true });
     }
     completeTurn();
-    expect(screen.getByRole("button", { name: "Contents" }).textContent).toBe(
+    expect(screen.getByRole("button", { name: /^Contents, / }).textContent).toBe(
       "06-07",
     );
     expect(stage.getAttribute("aria-busy")).toBe("true");
@@ -453,7 +453,7 @@ describe("BookStage page-turn input", () => {
 
     fireEvent.keyUp(window, { key: "ArrowRight" });
     completeTurn();
-    expect(screen.getByRole("button", { name: "Contents" }).textContent).toBe(
+    expect(screen.getByRole("button", { name: /^Contents, / }).textContent).toBe(
       "08-09",
     );
     expect(stage.getAttribute("aria-busy")).toBe("false");
@@ -463,7 +463,7 @@ describe("BookStage page-turn input", () => {
     fireEvent.keyDown(window, { key: "ArrowRight", repeat: false });
     fireEvent.keyUp(window, { key: "ArrowRight" });
     completeTurn();
-    expect(screen.getByRole("button", { name: "Contents" }).textContent).toBe(
+    expect(screen.getByRole("button", { name: /^Contents, / }).textContent).toBe(
       "10-11",
     );
     expect(stage.getAttribute("aria-busy")).toBe("false");
@@ -474,7 +474,7 @@ describe("BookStage page-turn input", () => {
     stubMatchMedia();
     const { onSpreadSettled, stage } = renderStage(1);
     const next = screen.getByRole("button", { name: "Next spread" });
-    const contents = screen.getByRole("button", { name: "Contents" });
+    const contents = screen.getByRole("button", { name: /^Contents, / });
     onSpreadSettled.mockClear();
 
     pointerTap(next, 1);
@@ -523,7 +523,7 @@ describe("BookStage page-turn input", () => {
     expect(stage.getAttribute("aria-busy")).toBe("true");
     completeTurn();
     expect(stage.getAttribute("aria-busy")).toBe("false");
-    expect(screen.getByRole("button", { name: "Contents" }).textContent).toBe(
+    expect(screen.getByRole("button", { name: /^Contents, / }).textContent).toBe(
       "06-07",
     );
     expect(scene.motion?.onSettled).toBeNull();
@@ -539,13 +539,13 @@ describe("BookStage page-turn input", () => {
     pointerTap(previous, 2);
 
     completeTurn();
-    expect(screen.getByRole("button", { name: "Contents" }).textContent).toBe(
+    expect(screen.getByRole("button", { name: /^Contents, / }).textContent).toBe(
       "10-11",
     );
     expect(stage.getAttribute("aria-busy")).toBe("true");
 
     completeTurn();
-    expect(screen.getByRole("button", { name: "Contents" }).textContent).toBe(
+    expect(screen.getByRole("button", { name: /^Contents, / }).textContent).toBe(
       "08-09",
     );
     expect(stage.getAttribute("aria-busy")).toBe("false");
@@ -563,7 +563,7 @@ describe("BookStage page-turn input", () => {
     pointerTap(next, 3);
     completeTurn();
 
-    expect(screen.getByRole("button", { name: "Contents" }).textContent).toBe(
+    expect(screen.getByRole("button", { name: /^Contents, / }).textContent).toBe(
       "END",
     );
     expect(stage.getAttribute("aria-busy")).toBe("false");
@@ -574,7 +574,7 @@ describe("BookStage page-turn input", () => {
 
     pointerTap(previous, 4);
     completeTurn();
-    expect(screen.getByRole("button", { name: "Contents" }).textContent).toBe(
+    expect(screen.getByRole("button", { name: /^Contents, / }).textContent).toBe(
       "18-19",
     );
     expect(stage.getAttribute("aria-busy")).toBe("false");
@@ -589,7 +589,7 @@ describe("BookStage page-turn input", () => {
     completeTurn();
 
     expect(stage.getAttribute("aria-busy")).toBe("false");
-    expect(screen.getByRole("button", { name: "Contents" }).textContent).toBe(
+    expect(screen.getByRole("button", { name: /^Contents, / }).textContent).toBe(
       "04-05",
     );
   });
@@ -612,7 +612,7 @@ describe("BookStage page-turn input", () => {
     fireEvent.click(next, { button: 0, detail: 1 });
     expect(stage.getAttribute("aria-busy")).toBe("true");
     completeTurn();
-    expect(screen.getByRole("button", { name: "Contents" }).textContent).toBe(
+    expect(screen.getByRole("button", { name: /^Contents, / }).textContent).toBe(
       "04-05",
     );
 
@@ -623,7 +623,7 @@ describe("BookStage page-turn input", () => {
     expect(stage.getAttribute("aria-busy")).toBe("true");
     completeTurn();
     expect(stage.getAttribute("aria-busy")).toBe("false");
-    expect(screen.getByRole("button", { name: "Contents" }).textContent).toBe(
+    expect(screen.getByRole("button", { name: /^Contents, / }).textContent).toBe(
       "06-07",
     );
   });
@@ -641,7 +641,7 @@ describe("BookStage page-turn input", () => {
     completeTurn();
 
     expect(stage.getAttribute("aria-busy")).toBe("false");
-    expect(screen.getByRole("button", { name: "Contents" }).textContent).toBe(
+    expect(screen.getByRole("button", { name: /^Contents, / }).textContent).toBe(
       "04-05",
     );
   });
@@ -657,7 +657,7 @@ describe("BookStage page-turn input", () => {
     expect(stage.getAttribute("aria-busy")).toBe("true");
     completeTurn();
     expect(stage.getAttribute("aria-busy")).toBe("false");
-    expect(screen.getByRole("button", { name: "Contents" }).textContent).toBe(
+    expect(screen.getByRole("button", { name: /^Contents, / }).textContent).toBe(
       "02-03",
     );
   });
@@ -676,7 +676,7 @@ describe("BookStage page-turn input", () => {
     completeRiffle();
 
     expect(stage.getAttribute("aria-busy")).toBe("false");
-    expect(screen.getByRole("button", { name: "Contents" }).textContent).toBe(
+    expect(screen.getByRole("button", { name: /^Contents, / }).textContent).toBe(
       "12-13",
     );
   });
@@ -696,13 +696,13 @@ describe("BookStage page-turn input", () => {
 
     expect(stage.getAttribute("aria-busy")).toBe("true");
     completeRiffle();
-    expect(screen.getByRole("button", { name: "Contents" }).textContent).toBe(
+    expect(screen.getByRole("button", { name: /^Contents, / }).textContent).toBe(
       "12-13",
     );
     expect(stage.getAttribute("aria-busy")).toBe("true");
 
     completeTurn();
-    expect(screen.getByRole("button", { name: "Contents" }).textContent).toBe(
+    expect(screen.getByRole("button", { name: /^Contents, / }).textContent).toBe(
       "14-15",
     );
     expect(stage.getAttribute("aria-busy")).toBe("false");
@@ -795,7 +795,7 @@ describe("BookStage page-turn input", () => {
     fireEvent.keyDown(window, { key: "Home" });
     fireEvent.keyDown(window, { key: "g" });
     expect(stage.getAttribute("aria-busy")).toBe("false");
-    expect(screen.getByRole("button", { name: "Contents" }).textContent).toBe(
+    expect(screen.getByRole("button", { name: /^Contents, / }).textContent).toBe(
       "02-03",
     );
     expect(stage.querySelector(".grid-overlay")).toBeNull();
@@ -882,7 +882,7 @@ describe("BookStage page-turn input", () => {
   it("closes the contents menu on Escape while the folio or a row holds focus", () => {
     stubMatchMedia();
     renderStage(1);
-    const folio = screen.getByRole("button", { name: "Contents" });
+    const folio = screen.getByRole("button", { name: /^Contents, / });
 
     // Opening by click leaves focus on the folio button itself — exactly
     // where the interactive-target guard would otherwise swallow Escape.
@@ -983,20 +983,20 @@ describe("BookStage page-turn input", () => {
     fireEvent.keyDown(window, { key: "ArrowRight", repeat: false });
 
     completeTurn();
-    expect(screen.getByRole("button", { name: "Contents" }).textContent).toBe(
+    expect(screen.getByRole("button", { name: /^Contents, / }).textContent).toBe(
       "04-05",
     );
     expect(stage.getAttribute("aria-busy")).toBe("true");
 
     completeTurn();
-    expect(screen.getByRole("button", { name: "Contents" }).textContent).toBe(
+    expect(screen.getByRole("button", { name: /^Contents, / }).textContent).toBe(
       "06-07",
     );
     expect(stage.getAttribute("aria-busy")).toBe("true");
 
     fireEvent.keyUp(window, { key: "ArrowRight" });
     completeTurn();
-    expect(screen.getByRole("button", { name: "Contents" }).textContent).toBe(
+    expect(screen.getByRole("button", { name: /^Contents, / }).textContent).toBe(
       "08-09",
     );
     expect(stage.getAttribute("aria-busy")).toBe("false");

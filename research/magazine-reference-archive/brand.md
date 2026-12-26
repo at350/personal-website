@@ -298,24 +298,6 @@ For this site:
 
 The complete observation matrix, including the galleries, interaction states, implementation relevance, and risks, is in `sources/motion-observations.md`.
 
-## 12. Alan's private “Design Inspiration” archive
-
-The supplied mymind Smart Space was read only within the exact private URL provided by the user. It contains a much broader and more specific editorial memory than the original reconstruction captured:
-
-- publication profiles and issue archives from Spark, Marquette Messenger, Ladue Publications, The Nueva Current, Lion's Tale, HiLite, The Communicator, Verde, The Fourcast, and many other student publications;
-- saved cover and front-page sources such as Coverjunkie and FrontPages;
-- specific cover concepts, NYT Magazine imagery, political collage, portrait treatments, quote-led pages, interview diagrams, and literary-journal covers;
-- collegiate publication references including Saddleback College WALL, Elon Colonnades, Collegian Times, Amarillo College Magazine, Lane Community College Magazine, SCAD Atlanta SCAN, and University of Oregon Flux;
-- a small interaction cluster, including character-selection demos, alongside the editorial material.
-
-The live publication sites reinforce three durable lessons:
-
-1. **Issues and eras matter.** Spark's archive groups covers by school year instead of flattening the work into one recency feed.
-2. **Dense pages need unequal story weight.** HiLite combines a lead package, section bands, author lines, and secondary cards without pretending every item is equally important.
-3. **A publication needs recurring entry points.** The Communicator uses Photo of the Day, Trending, Top Stories, Recent Stories, and a print flipbook as different reading speeds under one masthead.
-
-Private-board composites are stored in `assets/screenshots/personal-mymind/` and may contain private context and third-party artwork. They are for local analysis only and must never be moved into the deployed site, public documentation, or a shareable asset bundle.
-
 ## Project-specific synthesis
 
 ### Cover
@@ -362,11 +344,9 @@ Use **Prime Intellect + Rectangles.fm + PP Neue Montreal** for chapter pacing, *
 - Do not trace illustrations, copy cover compositions, or ship these files in `public/`.
 - The archive intentionally contains only a small representative set rather than a bulk scrape.
 - Source URLs, retrieval date, confidence, and rights notes are also recorded in `brand.json` and `sources/source-index.md`.
-- The private mymind space was captured only because the user explicitly supplied that exact space for this local research task. Its screenshots are not redistributable.
 
 ## Open questions
 
-- Which saved private-board references should influence the finished public site most strongly: issue archives, inside-page composition, student-news density, or interaction experiments?
 - Which three to five NYT Magazine covers should be elevated from the private saved set into a smaller, named analysis?
 - The original personal inspiration board may have included specific Coverjunkie items not recoverable from the implementation documents.
 - This reconstruction can be tightened further if Alan recognizes a missing publication or cover from the moodboard.
