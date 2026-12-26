@@ -73,11 +73,11 @@ const ROUTE_META: Record<string, { title: string; description: string; canonical
   "/about": {
     title: `A letter from ${BASE_TITLE}`,
     description:
-      "Alan Tai on learning to make things in a student newsroom, and on why he still works like a reporter.",
+      "Alan Tai on learning to make things in a student newsroom, and on what reporting and debate have to do with software.",
   },
   "/profile": {
     title: `A profile of ${BASE_TITLE}`,
-    description: "How Alan Tai works, and what he does away from the screen.",
+    description: "How Alan Tai works, plus geocaches, fire hydrants and roadside landmarks.",
   },
   "/projects": {
     title: `Projects by ${BASE_TITLE}`,
@@ -86,12 +86,12 @@ const ROUTE_META: Record<string, { title: string; description: string; canonical
   },
   "/resume": {
     title: `${BASE_TITLE}'s resume`,
-    description: `Alan Tai studies ${school.program} at ${school.institution}. His jobs, research and awards, with notes in the margin.`,
+    description: `Alan Tai studies ${school.program} at ${school.institution}. Jobs, research and awards, with notes in the margin.`,
   },
   "/library": {
     title: `${BASE_TITLE}'s library`,
     description:
-      "The books, films and articles Alan Tai is reading and watching, next to his own posts.",
+      "The books, films and articles Alan Tai is reading and watching, next to Alan's own posts.",
   },
   "/writing": {
     title: `Site notes by ${BASE_TITLE}`,
@@ -101,7 +101,7 @@ const ROUTE_META: Record<string, { title: string; description: string; canonical
   "/contact": {
     title: `Contact ${BASE_TITLE}`,
     description:
-      "Write to Alan Tai about an internship, some research or a project.",
+      "Get in touch with Alan Tai about internships, research or a project.",
   },
   "/colophon": {
     title: `How ${BASE_TITLE}'s site was made`,

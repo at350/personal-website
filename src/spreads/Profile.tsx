@@ -34,7 +34,7 @@ export function Profile({ face }: SpreadFaceProps) {
   return (
     <div className="profile" data-face="verso">
       <h2 className="profile__statement">
-        I talk to people before I build for them.
+        I ask a ton of questions before I build anything.
       </h2>
 
       <ul className="profile__ledger">

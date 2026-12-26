@@ -48,7 +48,7 @@ export function EditorsLetter({ face, mode }: SpreadFaceProps) {
             </p>
           ))}
           <p className="letter__signoff">
-            Alan
+            alan
             <EndMark />
           </p>
         </section>
