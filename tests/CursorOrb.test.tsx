@@ -63,13 +63,13 @@ describe("CursorOrb", () => {
     fireEvent.pointerMove(document.body, { clientX: 100, clientY: 50 });
     expect(root.getAttribute("aria-hidden")).toBe("true");
     expect(root.classList.contains("is-visible")).toBe(true);
-    expect(ring.style.transform).toContain("87.00px, 37.00px");
+    expect(ring.style.transform).toMatch(/\b87px, 37px/);
 
     frames.run(1, 16.7);
     fireEvent.pointerMove(document.body, { clientX: 200, clientY: 50 });
     frames.run(2, 33.4);
 
-    expect(ring.style.transform).toContain("103.00px, 37.00px");
+    expect(ring.style.transform).toMatch(/\b103px, 37px/);
   });
 
   it("expands its ring over an interactive target", () => {
