@@ -66,13 +66,14 @@ function firstImgSrc(html: string | undefined): string | undefined {
 /** Decode the handful of entities feeds actually emit, in a fixed order. */
 function decodeEntities(text: string): string {
   return text
-    .replace(/&amp;/g, "&")
     .replace(/&lt;/g, "<")
     .replace(/&gt;/g, ">")
     .replace(/&quot;/g, '"')
     .replace(/&#0?39;|&apos;/g, "'")
     .replace(/&(?:nbsp|#160);/g, " ")
-    .replace(/&(?:mdash|#8212);/g, "—");
+    .replace(/&(?:mdash|#8212);/g, "—")
+    // Last, or "&amp;lt;" would be decoded twice and lose what was written.
+    .replace(/&amp;/g, "&");
 }
 
 function stripHtml(html: string): string {

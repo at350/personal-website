@@ -58,6 +58,8 @@ const LIVE_JSON_URL = new URL("../src/lib/media/live.json", import.meta.url);
 const THUMBS_DIR_URL = new URL("../public/media/thumbs/", import.meta.url);
 const THUMBS_PUBLIC_PATH = "/media/thumbs/";
 const FETCH_TIMEOUT_MS = 10_000;
+/** No feed or picture comes near this; whatever does is not one. */
+const FETCH_MAX_BYTES = 12 * 1024 * 1024;
 // AnyAPI proxies a live scrape rather than serving a cached file: its
 // published p99 for this SKU is ~9.8s, which the shared 10s budget would clip
 // into a spurious failure most nights. Give that one call room.
@@ -191,13 +193,14 @@ function firstImgSrc(html) {
 
 function decodeEntities(text) {
   return text
-    .replace(/&amp;/g, "&")
     .replace(/&lt;/g, "<")
     .replace(/&gt;/g, ">")
     .replace(/&quot;/g, '"')
     .replace(/&#0?39;|&apos;/g, "'")
     .replace(/&(?:nbsp|#160);/g, " ")
-    .replace(/&(?:mdash|#8212);/g, "—");
+    .replace(/&(?:mdash|#8212);/g, "—")
+    // Last, or "&amp;lt;" would be decoded twice and lose what was written.
+    .replace(/&amp;/g, "&");
 }
 
 function stripHtml(html) {
@@ -606,13 +609,28 @@ function fromAnyApiLinkedIn(json) {
 
 // --- fetching ---------------------------------------------------------------
 
+/** The body, given up on as soon as it runs past `limit`: a length the server
+    states is only a claim. */
+async function readAtMost(response, limit, url) {
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of response.body ?? []) {
+    size += chunk.byteLength;
+    if (size > limit) throw new Error(`more than ${limit} bytes from ${url}`);
+    chunks.push(chunk);
+  }
+  return Buffer.concat(chunks);
+}
+
+/** The whole answer, body included, inside the timeout and the size limit. */
 async function fetchWithTimeout(url, options = {}, timeoutMs = FETCH_TIMEOUT_MS) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const response = await fetch(url, { ...options, signal: controller.signal });
     if (!response.ok) throw new Error(`HTTP ${response.status} for ${url}`);
-    return response;
+    const body = await readAtMost(response, FETCH_MAX_BYTES, url);
+    return new Response(body, { status: response.status, headers: response.headers });
   } finally {
     clearTimeout(timer);
   }
@@ -823,6 +841,20 @@ function thumbFileName(src) {
   return `${hash}${extension}`;
 }
 
+/** Whether the bytes begin like a picture a browser shows. The name and the
+    declared type are the server's word; an error page or an SVG, which can
+    carry a script, must not be published from this site under either. */
+function isPicture(bytes) {
+  const at = (start, end) => bytes.toString("latin1", start, end);
+  return (
+    at(0, 3) === "\xff\xd8\xff" ||
+    at(0, 8) === "\x89PNG\r\n\x1a\n" ||
+    /^GIF8[79]a$/.test(at(0, 6)) ||
+    (at(0, 4) === "RIFF" && at(8, 12) === "WEBP") ||
+    /^ftypavi[fs]$/.test(at(4, 12))
+  );
+}
+
 async function mirrorThumbnails(items, dir = THUMBS_DIR_URL) {
   const remote = items.filter((item) => /^https?:\/\//.test(item.image?.src ?? ""));
   if (remote.length === 0) return { mirrored: 0, kept: 0 };
@@ -836,6 +868,7 @@ async function mirrorThumbnails(items, dir = THUMBS_DIR_URL) {
       const response = await fetchWithTimeout(source);
       const bytes = Buffer.from(await response.arrayBuffer());
       if (bytes.length === 0) throw new Error("empty body");
+      if (!isPicture(bytes)) throw new Error("not a picture");
       const target = new URL(fileName, dir);
       const existing = await readFile(target).catch(() => null);
       if (!existing?.equals(bytes)) {
