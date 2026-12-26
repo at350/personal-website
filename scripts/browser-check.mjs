@@ -6,7 +6,11 @@
      npm run build && npm run test:browser
 
    It uses CHROME_PATH, or the Chrome for Testing the benchmarks use (README,
-   Performance). Software WebGL is enough: nothing here is timed. */
+   Performance). Software WebGL is enough: nothing here is timed.
+
+   BROWSER=webkit reads the pages in Safari's engine instead, which is what
+   most phones have (`npx playwright-core install webkit` gets it). Printing, a
+   finger and the 3D book can only be driven in Chrome, so those are left out. */
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
@@ -53,7 +57,10 @@ const { staticRoutes } = await import(pathToFileURL(resolve("dist-ssr/entry.js")
 const routes = staticRoutes();
 const standalone = (route) => route === "/reader" || route.startsWith("/writing/");
 
-const jobs = [
+const WEBKIT = process.env.BROWSER === "webkit";
+const CHROME_ONLY = ["print", "touch", "book", "lost"];
+
+const everyJob = [
   ...routes.map((route) => ({ name: "phone", device: PHONE, route })),
   ...routes.filter(standalone).map((route) => ({ name: "wide", device: READER, route })),
   { name: "wide", device: READER, route: "/no-such-page", missing: true },
@@ -78,6 +85,9 @@ const jobs = [
   { name: "print", device: PHONE, route: "/projects", visit: printsOneToASheet },
   { name: "print", device: DESKTOP, route: "/resume", visit: printsOneToASheet },
 ];
+const jobs = everyJob.filter(
+  ({ name, visit }) => !WEBKIT || !(CHROME_ONLY.includes(name) || visit === keysReachThePage),
+);
 
 async function printsOneToASheet(page) {
   const reader = await page.locator(".reader > .reader__spread .reader__page").count();
@@ -328,12 +338,14 @@ async function check(browser, base, { device, route, missing, visit }) {
   return problems;
 }
 
-const { chromium } = await loadPlaywright();
+const { chromium, webkit } = await loadPlaywright();
 const { url, close } = await serve("dist");
-const browser = await chromium.launch({
-  executablePath: chromeExecutable(),
-  args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
-});
+const browser = WEBKIT
+  ? await webkit.launch()
+  : await chromium.launch({
+      executablePath: chromeExecutable(),
+      args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
+    });
 
 let failed = 0;
 const queue = [...jobs];
