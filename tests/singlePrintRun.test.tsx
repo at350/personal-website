@@ -87,6 +87,26 @@ describe("the print run", () => {
     expect(printedOf(container)).toEqual([0, 1, 2, 3]);
   });
 
+  it("keeps to one page ahead of a reader who saves data", () => {
+    Object.defineProperty(navigator, "connection", { value: { saveData: true }, configurable: true });
+    try {
+      const { container } = renderIssue();
+      const wait = () => {
+        for (let ring = 0; ring < 8; ring += 1) {
+          landImages(container);
+          act(() => vi.advanceTimersByTime(60));
+        }
+      };
+      wait();
+      expect(printedOf(container)).toEqual([0, 1]);
+      key("ArrowRight");
+      wait();
+      expect(printedOf(container)).toEqual([0, 1, 2]);
+    } finally {
+      Reflect.deleteProperty(navigator, "connection");
+    }
+  });
+
   it("prints outward from a deep link and ends with every page, for good", () => {
     const { container } = renderIssue(6);
     expect(printedOf(container)).toEqual([faceForSpread(6)]);

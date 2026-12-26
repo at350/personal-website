@@ -245,6 +245,21 @@ describe("capturing the rest at rest", () => {
     expect(most).toBe(1);
   });
 
+  it("draws only what the next turn can show for a reader who saves data", async () => {
+    Object.defineProperty(navigator, "connection", { value: { saveData: true }, configurable: true });
+    try {
+      store.prefetchAround(3);
+      openFarm(["3:verso", "3:recto"]);
+      act(() => store.allowTextureWarming(true));
+      const near = facesByDistance(3).filter((face) => /^[234]:/.test(face));
+      await until(() => drawn().length === near.length);
+      await settle(60);
+      expect([...drawn()].sort()).toEqual([...near].sort());
+    } finally {
+      Reflect.deleteProperty(navigator, "connection");
+    }
+  });
+
   it("mounts one page a moment, and has the next two waiting", async () => {
     store.prefetchAround(3);
     const { onReady } = openFarm(["3:verso", "3:recto"]);

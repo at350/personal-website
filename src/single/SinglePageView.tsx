@@ -57,6 +57,7 @@ import {
   shouldEngage,
   type PointerSample,
 } from "./dragMath";
+import { savesData } from "@/lib/dataSaver";
 import { dropFirstPage } from "./firstPage";
 import { springAtRest, stepSpring } from "./flipSpring";
 import { watchOverflow } from "./overflow";
@@ -93,6 +94,8 @@ function useOverflowState(
     into without a wait, and a visitor who only looks at the page they opened
     does not pay for the pictures of the whole issue. */
 const RINGS_AHEAD = 3;
+/** How far it ever goes for a reader who saves data: the pages either side. */
+const RINGS_SPARING = 1;
 
 /** A stalled image holds the next pages back no longer than this. */
 const RING_TIMEOUT_MS = 2500;
@@ -145,7 +148,8 @@ function whenImagesLand(root: HTMLElement | null, done: () => void): () => void 
     first commit, then one more ring of neighbours each time the last ring's
     images have landed and the thread is idle. The next page is therefore
     always the next thing on the wire. Holds still while paper is moving, and
-    RINGS_AHEAD out until the reader has turned a page. */
+    RINGS_AHEAD out until the reader has turned a page. For a reader who saves
+    data it follows a page ahead and no more. */
 function usePrintRun(
   paperRef: RefObject<HTMLDivElement | null>,
   busy: boolean,
@@ -153,7 +157,8 @@ function usePrintRun(
 ): number {
   const [reach, setReach] = useState(0);
   useEffect(() => {
-    if (busy || reach >= (reading ? TOTAL_FACES - 1 : RINGS_AHEAD)) return;
+    const furthest = savesData() ? RINGS_SPARING : reading ? TOTAL_FACES - 1 : RINGS_AHEAD;
+    if (busy || reach >= furthest) return;
     let cancelIdle: (() => void) | null = null;
     const cancelImages = whenImagesLand(paperRef.current, () => {
       cancelIdle = whenIdle(() =>
