@@ -206,6 +206,40 @@ describe("the touch reader", () => {
     expect(screen.getByRole("status").textContent).toContain(SPREADS[1]!.label);
   });
 
+  it("turns a page for every quick tap, and counts one back against one on", async () => {
+    stubMatchMedia(false);
+    const { container } = renderIssue({ targetSpread: 1 });
+    const [back, forward] = container.querySelectorAll<HTMLButtonElement>(".single__step");
+    const shown = () =>
+      [...container.querySelectorAll(".single__sheet")].findIndex(
+        (sheet) => sheet.getAttribute("data-role") === "under",
+      );
+    act(() => forward!.click());
+    act(() => forward!.click());
+    act(() => forward!.click());
+    act(() => forward!.click());
+    act(() => back!.click());
+    await waitFor(() => expect(shown()).toBe(4), { timeout: 4_000 });
+    expect(container.querySelector(".single__folio")?.textContent).toBe("05");
+  });
+
+  it("does not run on after a key that was held down", async () => {
+    stubMatchMedia(false);
+    const { container } = renderIssue();
+    const press = (repeat: boolean) =>
+      act(() => {
+        window.dispatchEvent(
+          new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true, repeat }),
+        );
+      });
+    press(false);
+    for (let i = 0; i < 5; i += 1) press(true);
+    const folio = () => container.querySelector(".single__folio")?.textContent;
+    await waitFor(() => expect(folio()).toBe("02"), { timeout: 4_000 });
+    await act(() => new Promise((resolve) => setTimeout(resolve, 600)));
+    expect(folio()).toBe("02");
+  });
+
   it("cannot be turned off either end of the issue", () => {
     const { container } = renderIssue();
     const [back, forward] = Array.from(

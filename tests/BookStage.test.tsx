@@ -1021,6 +1021,26 @@ describe("BookStage page-turn input", () => {
     expect(pointer?.inside).toBe(true);
   });
 
+  it("turns a page for a key let go before the paper landed", () => {
+    stubMatchMedia();
+    const { stage } = renderStage(1);
+    const contents = () => screen.getByRole("button", { name: /^Contents, / }).textContent;
+    const press = (key: string) => {
+      fireEvent.keyDown(window, { key, repeat: false });
+      fireEvent.keyUp(window, { key });
+    };
+    press("ArrowRight");
+    press("ArrowRight");
+    press("ArrowRight");
+    press("ArrowLeft");
+    for (const page of ["04-05", "06-07", "08-09", "06-07"]) {
+      expect(stage.getAttribute("aria-busy")).toBe("true");
+      completeTurn();
+      expect(contents()).toBe(page);
+    }
+    expect(stage.getAttribute("aria-busy")).toBe("false");
+  });
+
   it("finishes finite taps before resuming a held arrow", () => {
     stubMatchMedia();
     const { stage } = renderStage(1);
