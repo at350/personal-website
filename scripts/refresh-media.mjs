@@ -31,6 +31,8 @@
 //   MEDIA_BASELINE_DIR         a copy of main's live.json and thumbs/, to recover
 //                              films the snapshot has lost; CI sets it, and
 //                              without it nothing is recovered
+//   MEDIA_REPORT               a file to write what became of each feed to; CI
+//                              opens and closes issues from it
 //   GOODREADS_USER_ID          numeric goodreads user id -> the "read" and
 //                              "currently-reading" shelf feeds (free RSS);
 //                              defaults to DEFAULT_GOODREADS_USER_ID below
@@ -1235,6 +1237,8 @@ async function main() {
   const previous = snapshot.items;
   const items = [];
   let succeeded = 0;
+  // What became of each feed that was asked: scripts/feed-issues.mjs reads it.
+  const outcomes = [];
   for (const feed of feeds) {
     // A feed that is configured but not due this cycle is neither a success
     // nor a failure: it keeps exactly what it contributed last run, and does
@@ -1270,6 +1274,7 @@ async function main() {
       feedItems = undefined;
     }
 
+    outcomes.push({ feed: feed.name, ok: feedItems !== undefined, paid: Boolean(feed.due) });
     if (feedItems === undefined) {
       const carried = previous.filter((item) => item?.source === feed.name);
       items.push(...carried);
@@ -1291,6 +1296,10 @@ async function main() {
     items.push(...feedItems);
     succeeded += 1;
     console.log(`refresh-media: ${feed.name}: ok, ${feedItems.length} item(s)`);
+  }
+
+  if (process.env.MEDIA_REPORT) {
+    await writeFile(process.env.MEDIA_REPORT, JSON.stringify(outcomes));
   }
 
   const unconfigured = carriedUnconfigured(
