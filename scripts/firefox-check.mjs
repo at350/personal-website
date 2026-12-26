@@ -6,6 +6,9 @@
      npx playwright-core install firefox
      npm run build && node scripts/firefox-check.mjs
 
+   On Linux without a screen, put `xvfb-run -a` in front: Firefox has no WebGL
+   there otherwise.
+
    scripts/browser-check.mjs reads the same pages in Chrome and Safari's engine,
    and holds them to the accessibility rules. BROWSER=chromium runs this one in
    Chrome instead, to tell a fault of Firefox from a fault of the page. */
@@ -40,7 +43,9 @@ const jobs = [
 ];
 
 async function opens(page) {
-  await page.locator(".bstage__canvas--drawn").waitFor({ timeout: SLOW });
+  // Where the book cannot be drawn, the visit goes on in the reader.
+  await page.locator(".bstage__canvas--drawn, main.reader").first().waitFor({ timeout: SLOW });
+  if (await page.locator("main.reader").count()) throw new Error("the reader opened in place of the book");
   await page.locator(".bstage__arrow:not([disabled])").first().waitFor({ timeout: SLOW });
 }
 

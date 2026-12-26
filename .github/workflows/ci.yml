@@ -92,7 +92,8 @@ jobs:
 
       - run: npx playwright-core install --with-deps firefox
 
-      - run: xvfb-run -a node scripts/bench/probe.mjs
+      # Without a display, Firefox has no WebGL, and the book cannot open.
+      - run: xvfb-run -a node scripts/firefox-check.mjs
         env:
           SHOTS: /tmp/firefox-shots
 
