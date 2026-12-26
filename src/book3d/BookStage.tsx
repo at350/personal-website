@@ -55,6 +55,9 @@ import { SHORTCUT_SHEET_ID, ShortcutSheet } from "@/components/ShortcutSheet";
 import "@/styles/book-stage.css";
 import "@/styles/drift.css";
 
+/** Names the contents slip for the folio button that opens it. */
+const TOC_ID = "bstage-contents";
+
 const TOTAL = SPREADS.length;
 type ArrowDirection = -1 | 1;
 
@@ -168,6 +171,8 @@ export function BookStage({
   const { pw, ph } = usePageSize();
   const [showGrid, setShowGrid] = useState(false);
   const [tocOpen, setTocOpen] = useState(false);
+  const tocRef = useRef<HTMLUListElement>(null);
+  const tocToggleRef = useRef<HTMLButtonElement>(null);
   /* The keys sheet is stage furniture, not a mode: it opens over ignite and
      drift alike, since those are exactly the moments a hand goes looking for
      the way out. */
@@ -1434,10 +1439,12 @@ export function BookStage({
         return;
       }
       // Escape folds the contents slip from wherever focus sits — usually
-      // the folio button that just opened it, or a row inside the menu —
-      // both of which the interactive-target guard below would otherwise
-      // keep the key from reaching.
+      // the folio button that just opened it, or a row of the list — both
+      // of which the interactive-target guard below would otherwise keep the
+      // key from reaching. A row goes away with the slip, so its focus goes
+      // back to the folio rather than to the top of the page.
       if (e.key === "Escape" && tocOpen && !editing) {
+        if (tocRef.current?.contains(document.activeElement)) tocToggleRef.current?.focus();
         setTocOpen(false);
         e.preventDefault();
         return;
@@ -1802,8 +1809,10 @@ export function BookStage({
           ←
         </button>
         <button
+          ref={tocToggleRef}
           className="bstage__folio mono-label"
           aria-expanded={tocOpen}
+          aria-controls={tocOpen ? TOC_ID : undefined}
           aria-label={`Contents, ${folioLine}`}
           disabled={modeLocked}
           onClick={() => setTocOpen((v) => !v)}
@@ -1834,27 +1843,32 @@ export function BookStage({
           ?
         </button>
         {tocOpen ? (
-          <div className="bstage__toc" role="menu">
+          <ul ref={tocRef} id={TOC_ID} className="bstage__toc" aria-label="Contents">
             {SPREADS.map((def, i) => {
               const p = spreadPages(i);
               return (
-                <button
-                  key={def.id}
-                  role="menuitem"
-                  className={`bstage__toc-row ${i === state.current ? "bstage__toc-row--here" : ""}`}
-                  onClick={() => {
-                    setTocOpen(false);
-                    goAbsolute(i);
-                  }}
-                >
-                  <span className="mono-label bstage__toc-no">
-                    {p ? String(p[0]).padStart(2, "0") : null}
-                  </span>
-                  <span className="bstage__toc-label">{def.label}</span>
-                </button>
+                <li key={def.id}>
+                  <button
+                    className={`bstage__toc-row ${i === state.current ? "bstage__toc-row--here" : ""}`}
+                    aria-current={i === state.current ? "page" : undefined}
+                    onClick={(event) => {
+                      // A key press (detail 0) needs somewhere to stand once
+                      // the row is gone. After a click the page keeps the
+                      // focus, so the arrow keys turn the book at once.
+                      if (event.detail === 0) tocToggleRef.current?.focus();
+                      setTocOpen(false);
+                      goAbsolute(i);
+                    }}
+                  >
+                    <span className="mono-label bstage__toc-no">
+                      {p ? String(p[0]).padStart(2, "0") : null}
+                    </span>
+                    <span className="bstage__toc-label">{def.label}</span>
+                  </button>
+                </li>
               );
             })}
-          </div>
+          </ul>
         ) : null}
       </nav>
 

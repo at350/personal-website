@@ -15,6 +15,7 @@ import { chromeExecutable, loadPlaywright } from "./bench/browser.mjs";
 import { serve } from "./bench/serve.mjs";
 
 const AXE = readFileSync(createRequire(import.meta.url).resolve("axe-core/axe.min.js"), "utf8");
+// Besides these, "region": everything on a page is inside a landmark.
 const WCAG = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
 
 /* The site has one red, and on black paper it is 3.85:1 at small sizes. That
@@ -99,6 +100,9 @@ async function check(browser, base, { device, route, missing, visit }) {
       problems.push(`${response.status()} ${response.url()}`);
     }
   });
+  page.on("console", (message) => {
+    if (/content security policy/i.test(message.text())) problems.push(message.text());
+  });
   try {
     await page.goto(base + route, { waitUntil: "load" });
     await page.locator("#root > :not(.prerender):not(.entry-press)").first().waitFor({ state: "attached" });
@@ -112,7 +116,7 @@ async function check(browser, base, { device, route, missing, visit }) {
 
     await page.evaluate(AXE);
     const { violations } = await page.evaluate(
-      (tags) => window.axe.run(document, { runOnly: tags, resultTypes: ["violations"] }),
+      (tags) => window.axe.run(document, { runOnly: tags, rules: { region: { enabled: true } }, resultTypes: ["violations"] }),
       WCAG,
     );
     for (const { id, help, nodes } of violations) {

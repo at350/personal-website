@@ -377,6 +377,15 @@ Studio Co.). All licenses permit self-hosted web embedding; files live in
 White `#FFFFFF`. Ink `#0E0E0C`. One red: `#D7261E`. Hairlines at 14% ink.
 No gradients. The book's lighting does the shading.
 
+## Content policy
+
+GitHub Pages cannot send headers, so each page carries its
+Content-Security-Policy in a `<meta>` that `scripts/content-policy.mjs` prints
+at build time. Scripts run from this site only, and the few inline ones are
+allowed by hash, worked out from the finished page. The dev server has no
+policy. A new outside host (an image, an API) has to be added in that file;
+`npm run test:browser` fails when the policy stops something.
+
 ## Analytics
 
 One counter, and it keeps nothing: [Cloudflare Web
