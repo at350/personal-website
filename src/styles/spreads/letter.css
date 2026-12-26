@@ -13,9 +13,9 @@
 /* ————— Verso (p. 04): the letter ————— */
 
 .letter[data-face="verso"] {
-  /* The px floor keeps the eyebrow clear of the running head on the smallest
-     pages; everywhere else 8cqw already exceeds it. */
-  padding: max(8cqw, 34px) 8cqw 8cqw 0;
+  /* The px floor keeps the heading clear of the running head on the smallest
+     pages; everywhere else 12cqw already exceeds it. */
+  padding: max(12cqw, 44px) 8cqw 8cqw 0;
 }
 
 /* Hard right: margin-left auto pins the column to the right page margin. */
@@ -23,15 +23,6 @@
   margin-left: auto;
   max-width: 34ch;
   font-size: clamp(10px, 2.15cqw, 15.5px);
-}
-
-.letter__eyebrow {
-  font-family: var(--font-mono);
-  font-size: max(11px, 1.7cqw);
-  letter-spacing: 0.2em;
-  color: var(--ink-3);
-  font-feature-settings: "lnum" 1;
-  margin-bottom: 3cqw;
 }
 
 /* The page's one grid-break: display type escapes the column into the margin. */

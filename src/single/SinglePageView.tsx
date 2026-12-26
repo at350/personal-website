@@ -501,13 +501,13 @@ export function SinglePageView({
 
   const announcement = useMemo(() => {
     const spread = spreadForFace(current);
-    return `${pageLabel(spread)} · ${SPREADS[spread]?.label ?? ""}`;
+    return `${pageLabel(spread)}, ${SPREADS[spread]?.label ?? ""}`;
   }, [current]);
 
   return (
     <main className="single" data-busy={busy || undefined}>
       <header className="single__chrome single__chrome--top">
-        <p className="mono-label single__mast">ALAN TAI / ISSUE 01</p>
+        <p className="mono-label single__mast">ALAN TAI, ISSUE 01</p>
         <button
           type="button"
           className="mono-label single__toc-open"

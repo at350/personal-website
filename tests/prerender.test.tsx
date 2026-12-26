@@ -68,7 +68,7 @@ describe("the press run", { timeout: 30_000 }, () => {
   it("prints a spread route with its own head and the issue as real markup", () => {
     const { head, body } = render("/about");
 
-    expect(head).toContain(`<title>Letter · ${BASE_TITLE}</title>`);
+    expect(head).toContain(`<title>A letter from ${BASE_TITLE}</title>`);
     expect(head).toContain(`<link rel="canonical" href="${SITE_URL}/about" />`);
     expect(head).toContain(`<meta property="og:url" content="${SITE_URL}/about" />`);
     expect(head).toContain('<meta property="og:type" content="website" />');
@@ -202,10 +202,10 @@ describe("the press run", { timeout: 30_000 }, () => {
     const dispatch = dispatches.find((d) => d.id === "why-a-magazine")!;
     const { head, body } = render("/writing/why-a-magazine");
 
-    expect(head).toContain(`<title>${dispatch.title} · ${dispatch.status} · ${BASE_TITLE}</title>`);
+    expect(head).toContain(`<title>${dispatch.title}, by ${BASE_TITLE}</title>`);
     expect(head).toContain('<meta property="og:type" content="article" />');
     expect(head).toContain(
-      `<meta name="description" content="${dispatch.status}: ${dispatch.dek}" />`,
+      `<meta name="description" content="${dispatch.dek}" />`,
     );
     expect(body).toContain(dispatch.title);
     expect(body).toContain('class="prerender"');
@@ -214,7 +214,7 @@ describe("the press run", { timeout: 30_000 }, () => {
 
   it("prints an alias under its own name but defers its canonical to the spread it shares", () => {
     const { head, body } = render("/colophon");
-    expect(head).toContain(`<title>Colophon · ${BASE_TITLE}</title>`);
+    expect(head).toContain(`<title>How ${BASE_TITLE}'s site was made</title>`);
     expect(head).toContain(`<link rel="canonical" href="${SITE_URL}/contact" />`);
     expect(head).toContain(`<meta property="og:url" content="${SITE_URL}/contact" />`);
     expect(head).not.toContain(`${SITE_URL}/colophon`);
@@ -223,7 +223,7 @@ describe("the press run", { timeout: 30_000 }, () => {
 
   it("prints the linear reader without any mode switch, deferring to the cover", () => {
     const { head, body } = render("/reader");
-    expect(head).toContain(`<title>Reader · ${BASE_TITLE}</title>`);
+    expect(head).toContain(`<title>${BASE_TITLE}, Issue 01 on one page</title>`);
     expect(head).toContain(`<link rel="canonical" href="${SITE_URL}/" />`);
     expect(body).toContain('class="reader"');
   });

@@ -5,7 +5,7 @@ interface FolioProps {
   side: "verso" | "recto";
 }
 
-/** Mirrored magazine folios. Verso: `04 — ALAN TAI`; recto: `ISSUE 01 — 05`. */
+/** Mirrored magazine folios. Verso: `04 ALAN TAI`; recto: `ISSUE 01 05`, spaced in CSS. */
 export function Folio({ page, side }: FolioProps) {
   if (page === null) return null;
   const number = String(page).padStart(2, "0");
@@ -13,11 +13,11 @@ export function Folio({ page, side }: FolioProps) {
     <p className={`folio folio--${side} mono-label`} aria-hidden>
       {side === "verso" ? (
         <>
-          <span className="folio__page">{number}</span> / ALAN TAI
+          <span className="folio__page">{number}</span> ALAN TAI
         </>
       ) : (
         <>
-          ISSUE 01 / <span className="folio__page">{number}</span>
+          ISSUE 01 <span className="folio__page">{number}</span>
         </>
       )}
     </p>

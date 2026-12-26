@@ -36,7 +36,7 @@ describe("project archive index", () => {
 
     fireEvent.click(row);
     expect(row.getAttribute("aria-expanded")).toBe("true");
-    expect(screen.getByText(/supplier-research workflows/)).toBeTruthy();
+    expect(screen.getByText(/agents that research the suppliers/)).toBeTruthy();
     expect(screen.getByRole("link", { name: /Team repository for GreenChain/ })).toBeTruthy();
 
     fireEvent.click(row);

@@ -27,7 +27,7 @@ export const OG_IMAGE = {
   type: "image/png",
   width: 1200,
   height: 630,
-  alt: "Alan Tai — Issue 01",
+  alt: "Alan Tai, Issue 01",
 } as const;
 
 /** The dispatches feed. The feed file and the <link rel="alternate"> every
@@ -35,7 +35,7 @@ export const OG_IMAGE = {
     finds the feed the build actually wrote. */
 export const FEED = {
   url: `${SITE_URL}/rss.xml`,
-  title: `${BASE_TITLE} — Dispatches`,
+  title: `Site notes by ${BASE_TITLE}`,
 } as const;
 
 export interface RouteMeta {
@@ -66,53 +66,53 @@ const school = resume.education[0];
 const ROUTE_META: Record<string, { title: string; description: string; canonical?: string }> = {
   "/": { title: BASE_TITLE, description: BASE_DESCRIPTION },
   "/contents": {
-    title: `Contents · ${BASE_TITLE}`,
+    title: `Contents, ${BASE_TITLE} Issue 01`,
     description:
-      "Contents of Issue 01: the editor's letter, the profile, the project index, the resume, the library, site notes, and contact.",
+      "What's in Issue 01, from the editor's letter to the projects, the resume and the library.",
   },
   "/about": {
-    title: `Letter · ${BASE_TITLE}`,
+    title: `A letter from ${BASE_TITLE}`,
     description:
-      "The editor's letter: Alan Tai on learning to make things in a student newsroom, and on building software for the people closest to the problem.",
+      "Alan Tai on learning to make things in a student newsroom, and on why he still works like a reporter.",
   },
   "/profile": {
-    title: `Profile · ${BASE_TITLE}`,
-    description: "Alan Tai's profile: four working rules, then notes from away from the screen.",
+    title: `A profile of ${BASE_TITLE}`,
+    description: "How Alan Tai works, and what he does away from the screen.",
   },
   "/projects": {
-    title: `Projects · ${BASE_TITLE}`,
+    title: `Projects by ${BASE_TITLE}`,
     description:
-      "A growing archive of Alan Tai's working prototypes, tools, and product systems, with the stack and the story behind each one.",
+      "Projects by Alan Tai, including a pill tester that won HackMIT and an app used by three golf courses.",
   },
   "/resume": {
-    title: `Resume · ${BASE_TITLE}`,
-    description: `Alan Tai's resume: ${school.program} at ${school.institution}, plus roles, research, and recognition.`,
+    title: `${BASE_TITLE}'s resume`,
+    description: `Alan Tai studies ${school.program} at ${school.institution}. His jobs, research and awards, with notes in the margin.`,
   },
   "/library": {
-    title: `Library · ${BASE_TITLE}`,
+    title: `${BASE_TITLE}'s library`,
     description:
-      "The library: my posts, alongside the books, films, and articles I'm reading and watching.",
+      "The books, films and articles Alan Tai is reading and watching, next to his own posts.",
   },
   "/writing": {
-    title: `Site notes · ${BASE_TITLE}`,
+    title: `Site notes by ${BASE_TITLE}`,
     description:
-      "Short notes on the ideas and design behind this site, from why it opens like a book to why the resume keeps its side notes.",
+      "Short notes on why this site opens like a book and why the resume has notes in its margins.",
   },
   "/contact": {
-    title: `Contact · ${BASE_TITLE}`,
+    title: `Contact ${BASE_TITLE}`,
     description:
-      "Get in touch with Alan Tai about internships, research, or a project, by email or through LinkedIn, GitHub, X, or Devpost.",
+      "Write to Alan Tai about an internship, some research or a project.",
   },
   "/colophon": {
-    title: `Colophon · ${BASE_TITLE}`,
+    title: `How ${BASE_TITLE}'s site was made`,
     description:
-      "The colophon: Issue 01 is set in Zodiak, Tanker, Newsreader, Apfel Grotezk, and Server Mono, and printed with React, Vite, and three.js.",
+      "The typefaces, colors and code behind Issue 01 of Alan Tai's site.",
     canonical: "/contact",
   },
   "/reader": {
-    title: `Reader · ${BASE_TITLE}`,
+    title: `${BASE_TITLE}, Issue 01 on one page`,
     description:
-      "All of Issue 01 on one scrolling page: the letter, profile, projects, resume, library, site notes, and contact.",
+      "All of Issue 01 of Alan Tai's site as one long page you can scroll.",
     canonical: "/",
   },
 };
@@ -145,8 +145,8 @@ export function metaForPath(pathname: string): RouteMeta {
     const dispatch = dispatches.find((d) => d.id === slug);
     if (dispatch) {
       return {
-        title: `${dispatch.title} · ${dispatch.status} · ${BASE_TITLE}`,
-        description: `${dispatch.status}: ${dispatch.dek}`,
+        title: `${dispatch.title}, by ${BASE_TITLE}`,
+        description: dispatch.dek,
         path,
         url: canonicalUrl(path),
         type: "article",

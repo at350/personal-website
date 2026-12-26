@@ -11,8 +11,8 @@ export const siteMeta = {
   name: "Alan Tai",
   title: "Alan Tai",
   description:
-    "Northwestern student building software and applied AI tools, with experience in product development and research.",
-  location: "Cupertino, CA / Evanston, IL",
+    "Northwestern student building AI software, lately for clinicians and golf course greenkeepers.",
+  location: "Cupertino and Evanston",
   issue: {
     number: "01",
     title: "Issue No. 01",
@@ -22,31 +22,26 @@ export const siteMeta = {
 
 
 export const about = {
-  eyebrow: "Notes from the editor",
-  heading: "I build software for the people closest to the problem.",
+  heading: "I learned to make things in a newsroom.",
   lede:
-    "Hi, I'm Alan. I learned to make things in a student newsroom, long before I thought of software as the medium.",
+    "Hi, I'm Alan. I ran my high school newsmagazine, where production nights meant InDesign crashes, missing photo credits and half-eaten bags of chips.",
   paragraphs: [
-    "Reporting taught me to ask one more question before writing. Debate taught me to find the weakest assumption before someone else did. Those habits still shape how I approach software, research, and early-stage teams.",
-    "At Northwestern, I study Industrial Engineering and Artificial Intelligence. I build an internal clinical chatbot at AbbVie and lead a client team at Lambda Strategy, after building AI automations at WingRep and researching computational pathology through FORGE at Northwestern Medicine.",
+    "I still work like a reporter. Before I build something I talk to the people who will use it, and I keep asking questions until I understand their day.",
+    "Now I study industrial engineering and AI at Northwestern. I'm building a chatbot for clinicians at AbbVie and leading a client team at Lambda Strategy.",
   ],
   pullQuote: "I just want to make things that work.",
   notes: [
     {
-      label: "Start nearby",
-      text: "i start with the people closest to the problem, then turn what repeats into something testable.",
+      label: "People first",
+      text: "I start with the people who deal with the problem every day, and I listen for what keeps coming up.",
     },
     {
-      label: "Cross the seam",
-      text: "i move between research, product, and implementation instead of treating the handoffs as somebody else's job.",
+      label: "The whole job",
+      text: "I like doing the research, the product and the code, because things get lost when they're handed over.",
     },
     {
-      label: "Show the reasoning",
-      text: "i want the result legible enough for another person to question it.",
-    },
-    {
-      label: "Use the thing",
-      text: "i use the workflow in the real world before calling it finished.",
+      label: "Used, then done",
+      text: "I use a thing myself, in the real world, before I call it finished.",
     },
   ],
   photos: [
@@ -131,9 +126,9 @@ export const projects: readonly Project[] = [
       alt: "Handoff artwork with folded white paper, a black relay block, and a translucent red pulse strip.",
     },
     summary:
-      "A voice-and-vision assistant for paramedics that keeps one live incident record from the ambulance to the hospital.",
+      "A voice and vision assistant for paramedics that keeps one record of the incident, from the ambulance to the hospital.",
     detail:
-      "I built the voice agent and its grounding checks, the hospital dashboard, and the demo controls. I also modeled the 3D-printed mount, enclosure, and finger clip, and planned the Raspberry Pi vitals hardware.",
+      "I built the voice agent, the checks that keep it grounded, and the hospital dashboard. I also modeled the 3D-printed mount and finger clip.",
     stack: ["Python", "Pipecat", "Nemotron", "SpacetimeDB", "Raspberry Pi"],
     recognition: "Honorable mention in the SpacetimeDB track at HackUTD 2026.",
     links: [
@@ -150,9 +145,9 @@ export const projects: readonly Project[] = [
       alt: "FreightLine artwork with fanned white ledger sheets, black column marks, and a translucent red strip.",
     },
     summary:
-      "An autonomous back office for freight brokers, where nine AI agents settle, audit, and bill loads under deterministic accounting rules.",
+      "Nine AI agents that settle, audit and bill loads for freight brokers, under fixed accounting rules.",
     detail:
-      "I built the brokerage agents' A2A wiring and live inbox, the SpacetimeDB backend that holds cases and the audit trail, and the Next.js finance console. A teammate built document intake and personal-data scrubbing.",
+      "I wired the agents together and built their live inbox, the backend that keeps the audit trail, and the finance console. A teammate built the document intake.",
     stack: ["Python", "Next.js", "SpacetimeDB", "A2A protocol", "Apify"],
     recognition: "Won Apify's First Customer track at Cal Hacks 13.0.",
     links: [
@@ -170,9 +165,9 @@ export const projects: readonly Project[] = [
       alt: "Traycer artwork with a white compartment tray, black paper remnants, and a translucent red frame.",
     },
     summary:
-      "A food-waste tool that reads returned dining-hall trays with a phone camera and shows leftovers as estimated cost, carbon, and water.",
+      "Point a phone at a returned dining hall tray and it estimates what the leftovers cost in money, carbon and water.",
     detail:
-      "I built the vision service and fine-tuned YOLO-World on synthetic tray images, raising food precision from 34% to 96% and recall from 50% to 79% on a synthetic test set. I also built the camera, review, and dashboard site.",
+      "I trained the vision model on synthetic tray photos. On a synthetic test set, its food precision went from 34% to 96% and its recall from 50% to 79%. I also built the site.",
     stack: ["Python", "FastAPI", "YOLO-World", "OpenCV", "SpacetimeDB"],
     recognition: "2nd place in the SpacetimeDB and Notability tracks at MHacks 2026.",
     links: [
@@ -190,9 +185,9 @@ export const projects: readonly Project[] = [
       alt: "GreenChain artwork with black paper nodes, taut threads, white platforms, and one red route through the network.",
     },
     summary:
-      "A supply-chain sustainability prototype that researches suppliers, estimates emissions, and maps their relationships.",
+      "A prototype that researches a company's suppliers, estimates their emissions and maps how they connect.",
     detail:
-      "I built supplier-research workflows using a multi-agent system. Our team combined that research with an XGBoost emissions model and a Three.js globe to compare suppliers.",
+      "I built the agents that research the suppliers. The team paired them with an emissions model and a 3D globe for comparing the results.",
     stack: ["TypeScript", "Python", "Multi-agent systems", "XGBoost", "Three.js"],
     recognition: "Won three sponsor tracks at HackPrinceton Spring 2026.",
     links: [
@@ -210,9 +205,9 @@ export const projects: readonly Project[] = [
       alt: "Architec artwork with layered architectural planes, a black building volume, and a red translucent energy plane.",
     },
     summary:
-      "An energy-audit prototype that turns commercial-building utility bills into ranked upgrades, projected savings, and payback estimates.",
+      "A prototype that reads a commercial building's utility bills and ranks energy upgrades by how soon they should pay for themselves.",
     detail:
-      "I built a forecast model from utility-bill history to compare retrofit options by estimated payback. Owners can change assumptions and re-rank the options; the savings are projections.",
+      "I built the forecast from past bills. Owners can change the assumptions and rank the options again. The savings are projections.",
     stack: ["Next.js", "FastAPI", "Gemini", "Mapbox", "Three.js"],
     recognition: "Placed 3rd of 70 projects and won the appifex AI track at WildHacks.",
     links: [
@@ -229,9 +224,9 @@ export const projects: readonly Project[] = [
     discipline: "Financial access",
     year: "2026",
     summary:
-      "A prototype that turns foreign rent history, bank statements, and domestic cash flow into a portable credit profile for immigrants.",
+      "A prototype that turns an immigrant's foreign rent history, bank statements and cash flow into a credit profile they can carry with them.",
     detail:
-      "I helped build the full-stack application and AI workflows for interpreting financial records. The prototype combines document analysis with a digital pass.",
+      "I helped build the app and the AI that reads the financial records. The profile comes with a digital pass.",
     stack: ["Next.js", "Hono", "LangGraph", "Supabase", "Prisma"],
     recognition: "Won 1st place at ALI Builds at the University of Chicago.",
     links: [
@@ -249,9 +244,9 @@ export const projects: readonly Project[] = [
       alt: "TerraBlade artwork with a pale clay slab, black guide rails, and a broad red pulling grip.",
     },
     summary:
-      "An accessible clay slab-forming device built with Envision Unlimited that halved forming time for artists with physical disabilities.",
+      "A device for forming clay slabs, made with Envision Unlimited for artists with physical disabilities. It halved their forming time.",
     detail:
-      "On a four-person course team, I led product direction through interviews, CAD, fabrication, and user testing. We rejected press designs whose force and weight demands made them inaccessible.",
+      "I led product direction on a team of four, through interviews, CAD, fabrication and user testing. We turned down press designs because they were too heavy and took too much force.",
     stack: ["Fusion 360", "User research", "Rapid prototyping", "Fabrication"],
   },
   {
@@ -264,24 +259,20 @@ export const projects: readonly Project[] = [
       alt: "Vox Vera artwork with black paper channels and white tokens converging on a red crop frame.",
     },
     summary:
-      "A Lambda Strategy client project recommending acquisition channels and audience segments for Vox Vera.",
+      "A Lambda Strategy project on where Vox Vera should look for new clients, and which ones to look for.",
     detail:
-      "I analyzed LinkedIn and SEO data, then helped shape a client-facing strategy for legal, corporate, and academic audiences.",
+      "I analyzed LinkedIn and search data, then helped shape the strategy for legal, corporate and academic audiences.",
     stack: ["Market research", "Segmentation", "SEO", "Go-to-market strategy"],
   },
 ];
 
 export const resume = {
-  eyebrow: "The resume",
-  heading: "The work, plus what did not fit in the bullet point.",
-  introduction:
-    "This is a readable resume first. The margin notes add texture, but every role and result stands on its own without them.",
   education: [
     {
       institution: "Northwestern University",
       program: "Industrial Engineering and Artificial Intelligence",
       location: "Evanston, Illinois",
-      details: ["GPA 3.98 / 4.00"],
+      details: ["3.98 GPA"],
     },
   ],
   entries: [
@@ -326,20 +317,20 @@ export const resume = {
       role: "Founding Intern",
       dates: "Apr 2026 to Jul 2026",
       summary:
-        "Built voice-agent infrastructure for personal memory preservation.",
+        "Built voice agents that help people preserve their memories.",
       highlights: [
-        "Worked on backend systems, observability, and voice reliability.",
+        "Worked on the backend, monitoring and voice reliability.",
       ],
       marginalia: {
         label: "A note from the build",
         ariaLabel: "Read a personal note about Ember Studios",
-        text: "the work is nda'd. the question of what makes a machine conversation worth keeping is not.",
+        text: "the work is under nda, so ask me what makes a conversation with a machine worth keeping.",
       },
     },
     {
       id: "forge",
       kind: "research",
-      organization: "Northwestern Medicine / NNCI",
+      organization: "Northwestern Medicine, NNCI",
       role: "Data Science Researcher, FORGE Research Cohort",
       dates: "Jun 2026 to Sep 2026",
       summary:
@@ -382,7 +373,7 @@ export const resume = {
       marginalia: {
         label: "The good scoreboard",
         ariaLabel: "Read a personal note about iTalented",
-        text: "weekly problem sets and project critiques keep the coaching concrete.",
+        text: "we did a problem set every week and critiqued each other's projects.",
       },
     },
     {
@@ -416,7 +407,7 @@ export const resume = {
       marginalia: {
         label: "Behind the byline",
         ariaLabel: "Read a personal note about Teach for Chicago Journalism",
-        text: "the work connected program records, communications, and scheduling.",
+        text: "i connected the program's records, emails and schedules.",
       },
     },
     {
@@ -433,7 +424,7 @@ export const resume = {
       marginalia: {
         label: "Evaluation footnote",
         ariaLabel: "Read a personal note about the Thomson Reuters CS+Law Innovation Lab",
-        text: "structured outputs and shared rubrics made model comparisons inspectable.",
+        text: "every model answered in the same format, so we could compare them side by side.",
       },
     },
     {
@@ -484,7 +475,7 @@ export const resume = {
       marginalia: {
         label: "Crossfire lesson",
         ariaLabel: "Read a personal note about Monta Vista Debate",
-        text: "good prep had to be rigorous enough to win and clear enough to teach.",
+        text: "i had to know a case well enough to win with it and to teach it.",
       },
     },
     {
@@ -501,7 +492,7 @@ export const resume = {
       marginalia: {
         label: "A different clock",
         ariaLabel: "Read a personal note about the University of California Santa Barbara research",
-        text: "the research explored learning in networks that communicate through spikes.",
+        text: "these networks pass messages in spikes, a bit like neurons do.",
       },
     },
     {
@@ -539,14 +530,13 @@ export const resume = {
       title: "Nine-time hackathon winner",
       issuer: "Hackathons",
       year: "2022–2026",
-      note: "HackMIT Grand Prize (Peel); HackPrinceton Best Overall (Lucid).",
+      note: "Grand prize at HackMIT with Peel and best overall at HackPrinceton with Lucid.",
     },
   ],
 } satisfies ResumeContent;
 
 export const contact = {
-  eyebrow: "Colophon",
-  heading: "Get in touch about internships, research, or a project.",
+  heading: "Write to me about an internship, some research or a project.",
   links: [
     {
       kind: "email",
@@ -604,25 +594,25 @@ export const dispatches = [
   {
     id: "why-a-magazine",
     status: "Site notes",
-    label: "Site notes / Issue 01",
+    label: "Site notes",
     published: "2026-08-13",
     title: "Why this site opens like a book",
-    dek: "A small note about the structure of the thing you are reading.",
+    dek: "I wanted my work to come in an order, the way a magazine does.",
     body: [
-      "Most portfolios ask you to choose between a grid and a resume. I wanted a sequence instead: an opening, a change of pace, a feature well, and a finish. The book gives the work an order without turning that order into a fence.",
-      "The page turn is theater with a practical boundary underneath it. Every resting spread is live HTML; the animation borrows a captured page only while the paper moves. Small screens and touch devices default to a single-page view. Reduced-motion readers default to a vertical stack, also available as the reader view. Saved view preferences can change these defaults.",
+      "Most portfolios are a grid or a resume. I used to lay out a newsmagazine, so I wanted mine to have a cover, a letter, some features and a back page, in that order.",
+      "When a page turns you're watching a picture of it move. Once it lands, it's a real web page again, so you can select the text and click the links. On a phone you get one page at a time, and if you've asked your device for less motion you get one long scroll.",
     ],
   },
   {
     id: "in-defense-of-side-notes",
     status: "Site notes",
-    label: "Site notes / Issue 01",
+    label: "Site notes",
     published: "2026-08-13",
     title: "In defense of the side note",
-    dek: "A small argument for keeping the useful detail close to the fact it complicates.",
+    dek: "Why the resume has a little red number beside each job.",
     body: [
-      "The neatest version of a career is rarely the most accurate one. A title and date can establish the record; a nearby note can show the constraint, surprise, or habit that changed how the work was done.",
-      "That is why the resume in this issue keeps its asides attached to individual roles. They are optional context, not missing evidence: the chronology stays readable on its own, while each annotation rewards a closer look.",
+      "A job title and two dates are true, but they leave out most of what happened. I wanted somewhere to put the rest, like what went wrong on production night or what the clinicians kept asking for.",
+      "So each role has a small note beside it. You can skip every one of them and still have a complete resume.",
     ],
   },
 ] satisfies readonly Dispatch[];

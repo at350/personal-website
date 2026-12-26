@@ -33,7 +33,7 @@ describe("ExperienceDock", () => {
     expect(screen.getAllByRole("button")).toHaveLength(1);
     expect(
       screen
-        .getByRole("button", { name: /Read: Regular experience/ })
+        .getByRole("button", { name: /Read: Turn the pages/ })
         .getAttribute("aria-pressed"),
     ).toBe("true");
 
@@ -48,18 +48,18 @@ describe("ExperienceDock", () => {
         .getAllByRole("button")
         .map((button) => button.getAttribute("aria-label")),
     ).toEqual([
-      "Read: Regular experience, selected",
-      "Ignite: Flame playground",
-      "Drift: Weightless mode",
+      "Read: Turn the pages, selected",
+      "Ignite: Burn the book",
+      "Drift: Let the pages float",
     ]);
   });
 
   it("selects a new mode and collapses back to that orb", () => {
     render(<ExperienceDock />);
 
-    const read = screen.getByRole("button", { name: /Read: Regular experience/ });
+    const read = screen.getByRole("button", { name: /Read: Turn the pages/ });
     fireEvent.click(read);
-    const ignite = screen.getByRole("button", { name: /Ignite: Flame playground/ });
+    const ignite = screen.getByRole("button", { name: /Ignite: Burn the book/ });
     fireEvent.click(ignite);
 
     expect(
@@ -70,7 +70,7 @@ describe("ExperienceDock", () => {
     expect(screen.getAllByRole("button")).toHaveLength(1);
     expect(
       screen
-        .getByRole("button", { name: /Ignite: Flame playground/ })
+        .getByRole("button", { name: /Ignite: Burn the book/ })
         .getAttribute("aria-pressed"),
     ).toBe("true");
   });
@@ -81,16 +81,16 @@ describe("ExperienceDock", () => {
       <ExperienceDock mode="read" onModeChange={onModeChange} />,
     );
 
-    const read = screen.getByRole("button", { name: /Read: Regular experience/ });
+    const read = screen.getByRole("button", { name: /Read: Turn the pages/ });
     fireEvent.click(read);
-    const ignite = screen.getByRole("button", { name: /Ignite: Flame playground/ });
+    const ignite = screen.getByRole("button", { name: /Ignite: Burn the book/ });
     fireEvent.click(ignite);
     expect(onModeChange).toHaveBeenCalledTimes(1);
     expect(onModeChange).toHaveBeenLastCalledWith("ignite");
 
     rerender(<ExperienceDock mode="ignite" onModeChange={onModeChange} />);
     const selectedIgnite = screen.getByRole("button", {
-      name: /Ignite: Flame playground/,
+      name: /Ignite: Burn the book/,
     });
     expect(selectedIgnite.getAttribute("aria-pressed")).toBe("true");
     fireEvent.click(selectedIgnite);
@@ -101,7 +101,7 @@ describe("ExperienceDock", () => {
     render(<ExperienceDock />);
 
     const dock = screen.getByRole("toolbar", { name: "Experience modes" });
-    const read = screen.getByRole("button", { name: /Read: Regular experience/ });
+    const read = screen.getByRole("button", { name: /Read: Turn the pages/ });
     fireEvent.pointerDown(read, { pointerType: "touch" });
     read.focus();
     fireEvent.click(read);
@@ -114,12 +114,12 @@ describe("ExperienceDock", () => {
     render(<ExperienceDock />);
 
     const dock = screen.getByRole("toolbar", { name: "Experience modes" });
-    const read = screen.getByRole("button", { name: /Read: Regular experience/ });
+    const read = screen.getByRole("button", { name: /Read: Turn the pages/ });
     read.focus();
     fireEvent.keyDown(dock, { key: "ArrowDown" });
 
     expect(document.activeElement?.getAttribute("aria-label")).toMatch(
-      /Ignite: Flame playground/,
+      /Ignite: Burn the book/,
     );
     fireEvent.keyDown(dock, { key: "Escape" });
 
@@ -132,10 +132,10 @@ describe("ExperienceDock", () => {
     render(<ExperienceDock />);
 
     const dock = screen.getByRole("toolbar", { name: "Experience modes" });
-    const read = screen.getByRole("button", { name: /Read: Regular experience/ });
+    const read = screen.getByRole("button", { name: /Read: Turn the pages/ });
     read.focus();
     fireEvent.keyDown(dock, { key: "ArrowDown" });
-    const ignite = screen.getByRole("button", { name: /Ignite: Flame playground/ });
+    const ignite = screen.getByRole("button", { name: /Ignite: Burn the book/ });
     expect(document.activeElement).toBe(ignite);
 
     fireEvent.pointerLeave(dock, { pointerType: "mouse" });
@@ -150,7 +150,7 @@ describe("ExperienceDock", () => {
     render(<ExperienceDock />);
 
     const dock = screen.getByRole("toolbar", { name: "Experience modes" });
-    const read = screen.getByRole("button", { name: /Read: Regular experience/ });
+    const read = screen.getByRole("button", { name: /Read: Turn the pages/ });
     fireEvent.pointerDown(read, { pointerType: "mouse" });
     read.focus();
     fireEvent.click(read);
@@ -167,7 +167,7 @@ describe("ExperienceDock", () => {
     render(<ExperienceDock />);
 
     const dock = screen.getByRole("toolbar", { name: "Experience modes" });
-    const read = screen.getByRole("button", { name: /Read: Regular experience/ });
+    const read = screen.getByRole("button", { name: /Read: Turn the pages/ });
     read.focus();
     fireEvent.keyDown(dock, { key: "ArrowDown" });
     fireEvent.pointerDown(document.body);
@@ -182,7 +182,7 @@ describe("ExperienceDock", () => {
     render(<ExperienceDock />);
 
     const dock = screen.getByRole("toolbar", { name: "Experience modes" });
-    screen.getByRole("button", { name: /Read: Regular experience/ }).focus();
+    screen.getByRole("button", { name: /Read: Turn the pages/ }).focus();
     fireEvent.keyDown(dock, { key: "End" });
 
     expect(onWindowKeyDown).not.toHaveBeenCalled();
@@ -195,9 +195,9 @@ describe("ExperienceDock", () => {
     render(<ExperienceDock mode="read" onModeChange={onModeChange} />);
 
     fireEvent.click(
-      screen.getByRole("button", { name: /Read: Regular experience/ }),
+      screen.getByRole("button", { name: /Read: Turn the pages/ }),
     );
-    const drift = screen.getByRole("button", { name: /Drift: Weightless mode/ });
+    const drift = screen.getByRole("button", { name: /Drift: Let the pages float/ });
     expect(drift.getAttribute("aria-disabled")).toBeNull();
     fireEvent.click(drift);
     expect(onModeChange).toHaveBeenCalledTimes(1);
@@ -210,12 +210,12 @@ describe("ExperienceDock", () => {
     render(<ExperienceDock mode="read" onModeChange={onModeChange} />);
 
     fireEvent.click(
-      screen.getByRole("button", { name: /Read: Regular experience/ }),
+      screen.getByRole("button", { name: /Read: Turn the pages/ }),
     );
     // The dock still shows every mode; the unavailable one only dims.
     expect(screen.getAllByRole("button")).toHaveLength(3);
     const drift = screen.getByRole("button", {
-      name: /Drift: Weightless mode, unavailable/,
+      name: /Drift: Let the pages float, unavailable/,
     });
     expect(drift.getAttribute("aria-disabled")).toBe("true");
     fireEvent.click(drift);
@@ -226,7 +226,7 @@ describe("ExperienceDock", () => {
     render(<ExperienceDock />);
 
     const dock = screen.getByRole("toolbar", { name: "Experience modes" });
-    screen.getByRole("button", { name: /Read: Regular experience/ }).focus();
+    screen.getByRole("button", { name: /Read: Turn the pages/ }).focus();
     // Collapsed: the dock must not claim the key — the stage uses it to land
     // Drift. fireEvent returns false only when preventDefault was called.
     expect(fireEvent.keyDown(dock, { key: "Escape" })).toBe(true);
@@ -239,7 +239,7 @@ describe("ExperienceDock", () => {
 
     const dock = screen.getByRole("toolbar", { name: "Experience modes" });
     const orb = screen.getByRole("button", {
-      name: /Drift: Weightless mode, selected, unavailable/,
+      name: /Drift: Let the pages float, selected, unavailable/,
     });
     fireEvent.pointerDown(orb, { pointerType: "touch" });
     orb.focus();

@@ -38,7 +38,6 @@ export function EditorsLetter({ face, mode }: SpreadFaceProps) {
     return (
       <div className="letter" data-face="verso" data-mode={mode}>
         <section className="letter__column" aria-label="A letter">
-          <p className="letter__eyebrow">a letter</p>
           <h2 className="letter__heading">{about.heading}</h2>
           <p className="letter__body">
             <DropCapText text={about.lede} />
@@ -49,7 +48,7 @@ export function EditorsLetter({ face, mode }: SpreadFaceProps) {
             </p>
           ))}
           <p className="letter__signoff">
-            alan
+            Alan
             <EndMark />
           </p>
         </section>

@@ -255,8 +255,8 @@ describe("the pages left up until the app draws them", { timeout: 30_000 }, () =
       vi.resetModules();
       await import("@/prerender/stackClock.inline");
       expect(stack.querySelector(".cover2__issue > :last-child")!.textContent).toBe("SPRING 2031");
-      expect(stack.querySelector(".back2__issue")!.textContent).toBe("ISSUE 01 / 2031");
-      expect(stack.querySelector(".reader__foot")!.textContent).toBe("ALAN TAI / ISSUE 01 / 2031");
+      expect(stack.querySelector(".back2__issue")!.textContent).toBe("ISSUE 01, 2031");
+      expect(stack.querySelector(".reader__foot")!.textContent).toBe("ALAN TAI, ISSUE 01, 2031");
       expect(press(route).standsIn).toBe(true);
     }
     expect(press("/about").standsIn).toBe(false);

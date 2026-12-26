@@ -20,11 +20,11 @@ function Count() {
     <div className="proj-count" data-page-tone="dark">
       <h2
         className="proj-count__word"
-        aria-label={`${projects.length} project files`}
+        aria-label={`${projects.length} projects`}
       >
         {String(projects.length).padStart(2, "0")}
       </h2>
-      <p className="proj-count__sub">project files</p>
+      <p className="proj-count__sub">projects</p>
       <ol className="proj-count__plates" aria-label="Selected project index">
         {projects.map((project, index) => (
           <li className="proj-count__plate" key={project.id}>
@@ -75,7 +75,7 @@ function Index({ mode }: { mode: SpreadMode }) {
       }}
     >
       <p className="proj-index__eyebrow mono-label">
-        {String(projects.length).padStart(2, "0")} files / select to read
+        Pick one to read more
       </p>
       <ol className="proj-index__list">
         {projects.map((project, i) => {
@@ -109,7 +109,7 @@ function Index({ mode }: { mode: SpreadMode }) {
                   </span>
                   <span className="proj-index__name">{project.name}</span>
                   <span className="proj-index__meta mono-label">
-                    {project.discipline} · {project.year}
+                    {project.discipline}
                   </span>
                   <span className="proj-index__toggle mono-label" aria-hidden>
                     {open ? "−" : "+"}
@@ -156,7 +156,7 @@ function Index({ mode }: { mode: SpreadMode }) {
                               rel="noopener noreferrer"
                               aria-label={`${link.label} for ${project.name} (opens in a new tab)`}
                             >
-                              {link.label} ↗
+                              {link.label}
                             </a>
                           ))}
                         </div>

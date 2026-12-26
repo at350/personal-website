@@ -1848,9 +1848,9 @@ export function BookStage({
                   }}
                 >
                   <span className="mono-label bstage__toc-no">
-                    {p ? String(p[0]).padStart(2, "0") : i === 0 ? "-" : "··"}
+                    {p ? String(p[0]).padStart(2, "0") : null}
                   </span>
-                  <span className="bstage__toc-label">{def.label.toLowerCase()}</span>
+                  <span className="bstage__toc-label">{def.label}</span>
                 </button>
               );
             })}
@@ -1866,7 +1866,7 @@ export function BookStage({
       ) : null}
 
       <div aria-live="polite" className="visually-hidden">
-        {`${pageLabel(state.current)} · ${SPREADS[state.current]?.label ?? ""}`}
+        {`${pageLabel(state.current)}, ${SPREADS[state.current]?.label ?? ""}`}
       </div>
 
       {!bookDrawn ? <EntryLoader {...textureProgress} /> : null}

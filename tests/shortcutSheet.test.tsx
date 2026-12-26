@@ -28,8 +28,8 @@ describe("ShortcutSheet", () => {
     // engine commits a turn past a pull threshold, never from a bare
     // press — so the sheet must not promise one.
     expect(dialog.textContent).not.toContain("tap");
-    expect(dialog.textContent).toContain("printer's grid");
-    expect(dialog.textContent).toContain("read, ignite, drift");
+    expect(dialog.textContent).toContain("layout grid");
+    expect(dialog.textContent).toContain("read, ignite and drift");
   });
 
   it("closes from the close button and from Escape", () => {

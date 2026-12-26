@@ -57,7 +57,7 @@ describe("the client head", () => {
     seedHead();
     applyMeta("/colophon");
     expect(document.title).toBe(metaForPath("/colophon").title);
-    expect(document.title).toMatch(/^Colophon/u);
+    expect(document.title).toMatch(/^How Alan Tai/u);
     expect(
       head().querySelector<HTMLLinkElement>('link[rel="canonical"]')?.href,
     ).toBe(`${SITE_URL}/contact`);

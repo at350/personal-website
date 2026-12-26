@@ -52,8 +52,6 @@ export function useLibraryFilter(): LibraryFilter {
 
 /* ————— The wall ————— */
 
-const PAGE_FOLIOS = { verso: "014", recto: "015" } as const;
-
 /* The wall is a drifting mosaic: three columns per face, each running its own
    endless loop, alternate columns travelling opposite ways. Nothing here is
    interactive scrolling — the column simply never stops, so a face that used
@@ -150,8 +148,6 @@ export function MediaWall({ items, page }: MediaWallProps) {
             key={`${filter}:${column}`}
             plates={plates}
             column={column}
-            columnCount={columnCount}
-            page={page}
             driftKey={`${filter}:${page}:${column}`}
           />
         ),
@@ -185,8 +181,6 @@ export function columnLoops(copyHeight: number, columnHeight: number): boolean {
 interface MediaColumnProps {
   plates: PrintedMedia[];
   column: number;
-  columnCount: number;
-  page: "verso" | "recto";
   /** The column's place on the shared drift clock (mosaicDrift.ts). */
   driftKey: string;
 }
@@ -194,8 +188,6 @@ interface MediaColumnProps {
 function MediaColumn({
   plates,
   column,
-  columnCount,
-  page,
   driftKey,
 }: MediaColumnProps) {
   const columnRef = useRef<HTMLDivElement>(null);
@@ -251,7 +243,7 @@ function MediaColumn({
     >
       <ul ref={trackRef} className="media-col__track">
         {(loops ? [0, 1] : [0]).map((copy) =>
-          plates.map((item, order) => (
+          plates.map((item) => (
             <li
               key={`${copy}:${item.id}`}
               className={`media-cell media-cell--${item.kind}`}
@@ -264,9 +256,6 @@ function MediaColumn({
             >
               <MediaPlate
                 item={item}
-                index={`${PAGE_FOLIOS[page]}·${String(
-                  column + order * columnCount + 1,
-                ).padStart(2, "0")}`}
               />
             </li>
           )),
@@ -278,9 +267,13 @@ function MediaColumn({
 
 /* ————— Plates ————— */
 
-/** "2026-08-11T…" → "2026.08.11" for the mono source line. */
-function catalogDate(iso: string): string {
-  return iso.slice(0, 10).replaceAll("-", ".");
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+/** "2026-08-11T…" → "Aug 11, 2026", read off the string so that no time zone
+    can move the day. */
+function printedDate(iso: string): string {
+  const [year, month, day] = iso.slice(0, 10).split("-");
+  return `${MONTHS[Number(month) - 1]} ${Number(day)}, ${year}`;
 }
 
 function sourceLine(item: PrintedMedia): string {
@@ -292,12 +285,12 @@ function sourceLine(item: PrintedMedia): string {
     item.author,
     SOURCE_LABELS[item.source],
     item.year !== undefined ? String(item.year) : undefined,
-    logged !== undefined ? catalogDate(logged) : undefined,
-    item.isRewatch ? "REWATCH" : undefined,
-    item.isReading ? "READING" : undefined,
+    logged !== undefined ? printedDate(logged) : undefined,
+    item.isRewatch ? "rewatched" : undefined,
+    item.isReading ? "reading now" : undefined,
   ]
     .filter(Boolean)
-    .join(" · ");
+    .join(", ");
 }
 
 function StarRating({ value }: { value: number }) {
@@ -350,7 +343,7 @@ function PlateThumb({ image, alt }: { image: NonNullable<PrintedMedia["image"]>;
   );
 }
 
-function MediaPlate({ item, index }: { item: PrintedMedia; index: string }) {
+function MediaPlate({ item }: { item: PrintedMedia }) {
   const className = `media-plate media-plate--${item.kind}`;
   const excerpt =
     item.kind === "photo" ? undefined : distinctExcerpt(item.title, item.excerpt);
@@ -358,7 +351,6 @@ function MediaPlate({ item, index }: { item: PrintedMedia; index: string }) {
   const body = (
     <>
       <p className="media-plate__meta mono-label">
-        <span className="media-plate__index">{index}</span>
         <span className="media-plate__kind">{item.kind}</span>
       </p>
       {item.image ? (

@@ -1,25 +1,26 @@
 import { Link } from "react-router";
 import type { SpreadFaceProps } from "@/magazine/spread-types";
 import { dispatches } from "@/lib/content";
+import { withBasePath } from "@/lib/basePath";
 import "@/styles/spreads/dispatches.css";
 
-/* Verso (p. 16): two dispatches as numbered editorial entries.
+/* Verso (p. 16): the site notes.
    Signature interaction: the mono jump line draws a red underline. */
 function DispatchIndex() {
   return (
     <div className="dispatches" data-face="verso">
       <div className="dispatches__entries">
-        {dispatches.map((d, index) => (
+        {dispatches.map((d) => (
           <article className="dispatches__entry" key={d.id}>
-            <span className="dispatches__no" aria-hidden>
-              {String(index + 1).padStart(2, "0")}
-            </span>
             <div className="dispatches__text">
-              <p className="dispatches__status mono-label">{d.status}</p>
               <h3 className="dispatches__title">{d.title}</h3>
               <p className="dispatches__dek">{d.dek}</p>
-              <Link className="dispatches__jump" to={`/writing/${d.id}`}>
-                read site note
+              <Link
+                className="dispatches__jump"
+                to={`/writing/${d.id}`}
+                aria-label={`Read it: ${d.title}`}
+              >
+                Read it
               </Link>
             </div>
           </article>
@@ -29,16 +30,20 @@ function DispatchIndex() {
   );
 }
 
-/* Recto (p. 17): one line, a red hairline, then paper. */
-function DispatchCredo() {
+/* Recto (p. 17): the plate fills the page. */
+function DispatchPlate() {
   return (
     <div className="dispatches" data-face="recto">
-      <p className="dispatches__credo">Read slowly enough to disagree.</p>
-      <span className="dispatches__rule" aria-hidden />
+      <img
+        className="dispatches__plate"
+        src={withBasePath("/images/editorial/index-letter.webp")}
+        alt=""
+        decoding="async"
+      />
     </div>
   );
 }
 
 export function Dispatches({ face }: SpreadFaceProps) {
-  return face === "verso" ? <DispatchIndex /> : <DispatchCredo />;
+  return face === "verso" ? <DispatchIndex /> : <DispatchPlate />;
 }

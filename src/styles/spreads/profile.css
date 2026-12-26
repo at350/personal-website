@@ -1,5 +1,5 @@
 /* V2 THE PROFILE — pages 06–07. White paper, black ink, one red.
-   Verso: display statement with a numbered ledger stepped right.
+   Verso: display statement with three notes stepped right.
    Recto: an ink-ground off-hours poster with shared issue furniture. */
 
 .profile {
@@ -27,15 +27,7 @@
   color: var(--ink);
 }
 
-.profile__statement-line {
-  display: block;
-}
-
-.profile__dot {
-  color: var(--red);
-}
-
-/* The four notes as a ledger, stepped right; emptiness holds the left. */
+/* The notes as a ledger, stepped right. */
 .profile__ledger {
   margin-top: 5cqw;
   margin-left: 27cqw;
@@ -43,23 +35,12 @@
 }
 
 .profile__entry {
-  display: grid;
-  grid-template-columns: max(22px, 5cqw) 1fr;
-  column-gap: max(8px, 2cqw);
-  align-items: baseline;
   padding: max(6px, 1.4cqw) 0 max(7px, 1.7cqw);
   border-top: 1px solid var(--hairline);
 }
 
 .profile__entry:last-child {
   border-bottom: 1px solid var(--hairline);
-}
-
-.profile__num {
-  font-family: var(--font-mono);
-  font-size: max(11px, 1.7cqw);
-  letter-spacing: 0.08em;
-  color: var(--red);
 }
 
 .profile__note {
@@ -163,13 +144,6 @@
   display: flex;
   align-items: baseline;
   gap: 3cqw;
-}
-
-.profile__poster-no {
-  font-family: var(--font-mono);
-  font-size: max(11px, 1.8cqw);
-  color: var(--red);
-  font-feature-settings: "lnum" 1;
 }
 
 .profile__poster-word {
