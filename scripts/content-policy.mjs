@@ -10,13 +10,11 @@
 import { createHash } from "node:crypto";
 import { BEACON_SRC } from "./cf-beacon-plugin.mjs";
 
-/** The library's three seeded videos show YouTube's own stills. */
-const STILLS = "https://i.ytimg.com";
 /** Where Cloudflare's beacon reports, when the build has one. */
 const BEACON_REPORTS = "https://cloudflareinsights.com";
 
 const CHARSET = /<meta charset="[^"]*"\s*\/?>/i;
-const SCRIPT = /<script\b([^>]*)>([\s\S]*?)<\/script>/gi;
+const SCRIPT = /<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi;
 
 /** The code of every inline script the browser would run. A script with a
     type of its own (JSON-LD, the phone's first page) is data, which no policy
@@ -29,8 +27,10 @@ const inlineCode = (html) =>
 
 const hashOf = (code) => `'sha256-${createHash("sha256").update(code).digest("base64")}'`;
 
-/** The policy for one finished document. */
-export function policyFor(html) {
+/** The policy for one finished document. `pictureHosts` are the sites a page
+    shows pictures from: the library keeps an item's own address when its
+    picture could not be copied here. */
+export function policyFor(html, pictureHosts = []) {
   const beacon = html.includes(BEACON_SRC);
   const directives = {
     "default-src": ["'self'"],
@@ -40,10 +40,10 @@ export function policyFor(html) {
       ...(beacon ? [BEACON_SRC] : []),
     ],
     "style-src": ["'self'", "'unsafe-inline'"],
-    "img-src": ["'self'", "data:", "blob:", STILLS],
+    "img-src": ["'self'", "data:", "blob:", ...pictureHosts],
     "font-src": ["'self'", "data:"],
     // The book fetches a page's pictures again to draw them into its texture.
-    "connect-src": ["'self'", "data:", STILLS, ...(beacon ? [BEACON_REPORTS] : [])],
+    "connect-src": ["'self'", "data:", ...pictureHosts, ...(beacon ? [BEACON_REPORTS] : [])],
     "object-src": ["'none'"],
     "base-uri": ["'none'"],
     "form-action": ["'none'"],
@@ -54,9 +54,9 @@ export function policyFor(html) {
 }
 
 /** The document with its policy in place, right after the charset. */
-export function withPolicy(html) {
+export function withPolicy(html, pictureHosts) {
   if (!CHARSET.test(html)) throw new Error("the shell lost its charset, which the policy follows");
-  const policy = policyFor(html);
+  const policy = policyFor(html, pictureHosts);
   return html.replace(
     CHARSET,
     (charset) =>

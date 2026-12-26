@@ -586,6 +586,24 @@ describe("fromAnyApiX", () => {
   });
 });
 
+describe("entities in a post", () => {
+  it("decodes each one once, so markup someone wrote about stays text", async () => {
+    const body = {
+      output: {
+        data: {
+          tweets: [
+            { id: "1", text: "use &amp;lt;main&amp;gt; &amp; &lt;nav&gt;", createdUtc: 1787071196 },
+          ],
+        },
+      },
+    };
+    const script = await loadScript();
+    for (const read of [fromAnyApiX, script.fromAnyApiX]) {
+      expect((read(body, "alan_tai1")[0] as { title?: string }).title).toBe("use &lt;main&gt; & <nav>");
+    }
+  });
+});
+
 describe("refresh-media.mjs / normalize.ts parity", () => {
   it("normalizes AnyAPI bodies identically to the app's normalizer", async () => {
     // Invariant: the .mjs duplicates normalize.ts so it can run under plain

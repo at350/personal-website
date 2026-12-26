@@ -441,6 +441,39 @@ describe("refresh-media thumbnails", { timeout: 60_000 }, () => {
     await expectNoMissingFiles(third.items);
   });
 
+  it("publishes nothing that is not a picture, whatever it is called", async () => {
+    const { mirrorThumbnails } = await loadRefresh();
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>';
+    for (const body of ["<!doctype html><p>Sign in</p>", svg]) {
+      const answer = new Response(body, { headers: { "content-type": "image/jpeg" } });
+      vi.stubGlobal("fetch", vi.fn(async () => answer));
+      const items = [item("post", "https://example.com/photo.jpg")];
+      expect(await mirrorThumbnails(items, dir)).toEqual({ mirrored: 0, kept: 1 });
+      expect(items[0]!.image!.src).toBe("https://example.com/photo.jpg");
+    }
+    expect(await files()).toEqual([]);
+    expect(warn).toHaveBeenCalledTimes(2);
+  });
+
+  it("stops reading a download that does not end", async () => {
+    const { mirrorThumbnails } = await loadRefresh();
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    let sent = 0;
+    const endless = new ReadableStream({
+      pull(controller) {
+        sent += 1;
+        controller.enqueue(new Uint8Array(1024 * 1024));
+      },
+    });
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(endless)));
+    const items = [item("post", "https://example.com/photo.jpg")];
+    expect(await mirrorThumbnails(items, dir)).toEqual({ mirrored: 0, kept: 1 });
+    expect(sent).toBeLessThan(20);
+    expect(await files()).toEqual([]);
+    expect(warn.mock.calls[0]![0]).toContain("more than");
+  });
+
   it("makes the sibling again when the source changes under the same URL", async () => {
     const { mirrorThumbnails } = await loadRefresh();
     const first = await noise(1600, 1200).jpeg({ quality: 90 }).toBuffer();

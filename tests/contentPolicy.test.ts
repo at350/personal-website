@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 
 const load = async () =>
   (await import(/* @vite-ignore */ pathToFileURL(resolve(process.cwd(), "scripts/content-policy.mjs")).href)) as {
-    policyFor: (html: string) => string;
+    policyFor: (html: string, pictureHosts?: readonly string[]) => string;
     withPolicy: (html: string) => string;
   };
 
@@ -35,6 +35,16 @@ describe("the content policy", () => {
     const { policyFor } = await load();
     const scripts = directive(policyFor(page("<script>boot()</script>")), "script-src");
     expect(scripts).not.toContain("unsafe");
+  });
+
+  it("lets in the sites the library shows pictures from, and no other", async () => {
+    const { policyFor } = await load();
+    expect(directive(policyFor(page("")), "img-src")).toBe("img-src 'self' data: blob:");
+    const policy = policyFor(page(""), ["https://i.ytimg.com"]);
+    expect(directive(policy, "img-src")).toContain("https://i.ytimg.com");
+    // The book fetches them too, to draw them into its pages.
+    expect(directive(policy, "connect-src")).toContain("https://i.ytimg.com");
+    expect(directive(policy, "script-src")).not.toContain("ytimg");
   });
 
   it("lets Cloudflare's counter in only when the build has one", async () => {
