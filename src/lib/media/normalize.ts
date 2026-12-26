@@ -59,7 +59,7 @@ function isoDate(value: unknown): string | undefined {
 
 function firstImgSrc(html: string | undefined): string | undefined {
   if (!html) return undefined;
-  const match = /<img[^>]*\ssrc=["']([^"']+)["']/i.exec(html);
+  const match = /<img[^<>]*\ssrc=["']([^"']+)["']/i.exec(html);
   return match?.[1];
 }
 
@@ -77,7 +77,7 @@ function decodeEntities(text: string): string {
 }
 
 function stripHtml(html: string): string {
-  return decodeEntities(html.replace(/<[^>]*>/g, " "))
+  return decodeEntities(html.replace(/<[^<>]*>/g, " "))
     .replace(/\s+/g, " ")
     .trim();
 }
@@ -120,6 +120,11 @@ const X_STATUS_URL =
 function handleFromStatusUrl(url: string | undefined): string | undefined {
   return url ? X_STATUS_URL.exec(url)?.[1] : undefined;
 }
+
+/* The patterns below that look back from the end of a text take time by the
+   square of its length. Nothing real is this long, and nothing this long prints. */
+const TITLE_READ = 400;
+const POST_READ = 25_000;
 
 /**
  * X — and only X — appends a t.co shortlink for any attached photo, video, or
@@ -210,7 +215,7 @@ const LETTERBOXD_DIARY_LINE = /^(?:re)?watched on\b/iu;
 function letterboxdReview(html: string | undefined): string | undefined {
   if (!html) return undefined;
   const copy = html
-    .replace(/<img[^>]*>/gi, " ")
+    .replace(/<img[^<>]*>/gi, " ")
     .split(/<\/p\s*>/i)
     .map((chunk) => stripHtml(chunk))
     .filter((text) => text.length > 0 && !LETTERBOXD_DIARY_LINE.test(text))
@@ -238,7 +243,7 @@ function parseLetterboxdTitle(raw: string): {
   year: number | undefined;
   rating: number | undefined;
 } {
-  const groups = LETTERBOXD_TITLE.exec(raw)?.groups;
+  const groups = LETTERBOXD_TITLE.exec(raw.slice(0, TITLE_READ))?.groups;
   return {
     title: groups?.title?.trim() ?? raw.trim(),
     year: groups?.year ? Number(groups.year) : undefined,
@@ -463,7 +468,7 @@ export function fromAnyApiX(
         const id = textOf(record?.id);
         const raw = textOf(record?.text);
         if (!record || !id || !raw) return [];
-        const text = postText(raw.replace(TRAILING_TCO, ""));
+        const text = postText(raw.slice(0, POST_READ).replace(TRAILING_TCO, ""));
         // A media-only post has no copy left once the furniture is gone, and
         // a repost is not ours to print under this byline.
         if (!text || RETWEET_PREFIX.test(text)) return [];
