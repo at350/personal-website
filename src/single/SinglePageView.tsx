@@ -16,7 +16,8 @@
    What a sheet carries is printed separately. All twenty faces at once meant
    a phone asked for every image in the issue at once, and the page on screen
    shared the line with the rest. So the first commit prints only the page it
-   opens on, and the others follow outward from there (usePrintRun). A face is
+   opens on, and the others follow outward from there (usePrintRun): the next
+   few at once, the rest when the reader turns a page. A face is
    printed once, ahead of being seen, and never taken back. */
 
 import {
@@ -54,8 +55,10 @@ import {
   edgeForDelta,
   flickVelocity,
   shouldEngage,
+  turnForSwipe,
   type PointerSample,
 } from "./dragMath";
+import { savesData } from "@/lib/dataSaver";
 import { dropFirstPage } from "./firstPage";
 import { springAtRest, stepSpring } from "./flipSpring";
 import { watchOverflow } from "./overflow";
@@ -67,7 +70,10 @@ type SheetRole = "under" | "leaf" | "idle";
 
 interface SinglePageViewProps {
   targetSpread: number;
+  /** The page to open in that spread; its first when absent. */
+  targetFace?: number;
   onSpreadSettled?: (spread: number) => void;
+  onFaceSettled?: (face: number) => void;
   canOpenBook?: boolean;
   onOpenBook?: () => void;
   onOpenReader?: () => void;
@@ -87,6 +93,13 @@ function useOverflowState(
 }
 
 /* ---- the print run ------------------------------------------------------ */
+
+/** Before the first turn the press stops this many pages out: enough to turn
+    into without a wait, and a visitor who only looks at the page they opened
+    does not pay for the pictures of the whole issue. */
+const RINGS_AHEAD = 3;
+/** How far it ever goes for a reader who saves data: the pages either side. */
+const RINGS_SPARING = 1;
 
 /** A stalled image holds the next pages back no longer than this. */
 const RING_TIMEOUT_MS = 2500;
@@ -138,14 +151,18 @@ function whenImagesLand(root: HTMLElement | null, done: () => void): () => void 
 /** How far from the page on screen faces are printed: the page itself in the
     first commit, then one more ring of neighbours each time the last ring's
     images have landed and the thread is idle. The next page is therefore
-    always the next thing on the wire. Holds still while paper is moving. */
+    always the next thing on the wire. Holds still while paper is moving, and
+    RINGS_AHEAD out until the reader has turned a page. For a reader who saves
+    data it follows a page ahead and no more. */
 function usePrintRun(
   paperRef: RefObject<HTMLDivElement | null>,
   busy: boolean,
+  reading: boolean,
 ): number {
   const [reach, setReach] = useState(0);
   useEffect(() => {
-    if (busy || reach >= TOTAL_FACES - 1) return;
+    const furthest = savesData() ? RINGS_SPARING : reading ? TOTAL_FACES - 1 : RINGS_AHEAD;
+    if (busy || reach >= furthest) return;
     let cancelIdle: (() => void) | null = null;
     const cancelImages = whenImagesLand(paperRef.current, () => {
       cancelIdle = whenIdle(() =>
@@ -156,7 +173,7 @@ function usePrintRun(
       cancelImages();
       cancelIdle?.();
     };
-  }, [paperRef, busy, reach]);
+  }, [paperRef, busy, reach, reading]);
   return reach;
 }
 
@@ -211,7 +228,9 @@ function Sheet({
 
 export function SinglePageView({
   targetSpread,
+  targetFace = faceForSpread(targetSpread),
   onSpreadSettled,
+  onFaceSettled,
   canOpenBook = false,
   onOpenBook,
   onOpenReader,
@@ -219,7 +238,7 @@ export function SinglePageView({
 }: SinglePageViewProps) {
   const [state, dispatch] = useReducer(
     (s: EngineState, e: EngineEvent) => reduce(s, e, TOTAL_FACES),
-    faceForSpread(targetSpread),
+    targetFace,
     initialEngineState,
   );
   const { current, sheet, riffle, settleTarget, dragging, progress } = state;
@@ -247,7 +266,10 @@ export function SinglePageView({
   const face = FACES[current];
   const underFace = sheet === null ? current : sheet + 1;
   const busy = sheet !== null || riffle !== null;
-  const reach = usePrintRun(paperRef, busy);
+  /* Latched, so that turning back to the first page does not stop the press. */
+  const [reading, setReading] = useState(false);
+  if (current !== openingFace && !reading) setReading(true);
+  const reach = usePrintRun(paperRef, busy, reading);
 
   /* Aim the paint at the turning sheet before the browser shows the commit —
      a backward turn's leaf must already lie flipped (--flip: 1) on its first
@@ -323,6 +345,37 @@ export function SinglePageView({
     return () => document.documentElement.classList.remove("fn-lock-scroll");
   }, []);
 
+  /* ---- navigation ---------------------------------------------------- */
+
+  const turnTo = useCallback((to: number) => {
+    dispatch({ type: "TURN", to });
+  }, []);
+
+  /* The engine turns one page at a time and lets a TURN that comes in between
+     go by. Two quick taps mean two pages, so the ones made while the paper is
+     moving are kept and turned together when it lands. */
+  const owedRef = useRef(0);
+  const step = useCallback(
+    (way: 1 | -1) => {
+      if (busy) owedRef.current += way;
+      else turnTo(current + way);
+    },
+    [busy, current, turnTo],
+  );
+  useEffect(() => {
+    if (busy || owedRef.current === 0) return;
+    const owed = owedRef.current;
+    owedRef.current = 0;
+    turnTo(current + owed);
+  }, [busy, current, turnTo]);
+
+  /* A swipe can end after the paper it began over has landed, so it asks for
+     the step as it is by then. */
+  const latestStep = useRef(step);
+  useEffect(() => {
+    latestStep.current = step;
+  }, [step]);
+
   /* ---- gesture ------------------------------------------------------- */
 
   const gesture = useRef<{
@@ -330,6 +383,8 @@ export function SinglePageView({
     startX: number;
     startY: number;
     engaged: boolean;
+    /** It began while a page was still turning, so it moves no paper. */
+    late: boolean;
     startProgress: 0 | 1;
     samples: PointerSample[];
   } | null>(null);
@@ -356,6 +411,12 @@ export function SinglePageView({
     }
     const velocity = flickVelocity(drag.samples);
     const span = Math.max(1, (paperRef.current?.clientWidth ?? 1) * DRAG_SPAN);
+    if (drag.late) {
+      const travel = (drag.startX - drag.samples.at(-1)!.x) / span;
+      const way = turnForSwipe(travel, velocity);
+      if (way !== 0) latestStep.current(way);
+      return;
+    }
     // px/ms → progress/s: over the span that is a whole turn, times 1000.
     flungVelocityRef.current = (velocity / span) * 1000;
     dispatch({ type: "DRAG_MOVE", progress: progressRef.current });
@@ -364,13 +425,18 @@ export function SinglePageView({
 
   const onPointerDown = useCallback(
     (event: ReactPointerEvent) => {
-      if (event.button !== 0 || sheet !== null || riffle !== null) return;
+      // A second finger does not take the paper from the first.
+      if (event.button !== 0 || gesture.current?.engaged) return;
+      /* A swipe sends no click on a touch screen. Its guard must not stay up
+         and take the reader's next tap. */
+      swallowClick.current = false;
       stopListening();
       gesture.current = {
         id: event.pointerId,
         startX: event.clientX,
         startY: event.clientY,
         engaged: false,
+        late: busy,
         startProgress: 0,
         samples: [{ x: event.clientX, t: event.timeStamp }],
       };
@@ -391,6 +457,7 @@ export function SinglePageView({
           drag.startX = move.clientX;
           drag.engaged = true;
           swallowClick.current = true;
+          if (drag.late) return;
           try {
             paperRef.current?.setPointerCapture(move.pointerId);
           } catch {
@@ -409,6 +476,7 @@ export function SinglePageView({
           return;
         }
 
+        if (drag.late) return;
         const width = paperRef.current?.clientWidth ?? 1;
         paint(dragProgress(drag.startProgress, drag.startX, move.clientX, width));
       };
@@ -429,7 +497,7 @@ export function SinglePageView({
         window.removeEventListener("touchmove", onTouchMove);
       };
     },
-    [sheet, riffle, current, paint, endGesture, stopListening],
+    [busy, current, paint, endGesture, stopListening],
   );
 
   /* A drag that began on a link must not also follow it. */
@@ -444,12 +512,6 @@ export function SinglePageView({
     event.preventDefault();
   }, []);
 
-  /* ---- navigation ---------------------------------------------------- */
-
-  const turnTo = useCallback((to: number) => {
-    dispatch({ type: "TURN", to });
-  }, []);
-
   /* An address bar change turns the page. Only an actual *change* of target
      counts: reacting to any disagreement instead would fight the reader, since
      the page lands before the parent echoes the new route back, and the stale
@@ -460,14 +522,16 @@ export function SinglePageView({
     if (appliedTarget.current === targetSpread) return;
     appliedTarget.current = targetSpread;
     if (spreadForFace(current) === targetSpread) return;
-    turnTo(faceForSpread(targetSpread));
-  }, [targetSpread, current, turnTo]);
+    turnTo(targetFace);
+  }, [targetSpread, targetFace, current, turnTo]);
 
-  const settledSpread =
-    sheet === null && riffle === null ? spreadForFace(current) : null;
+  const settledSpread = busy ? null : spreadForFace(current);
   useEffect(() => {
     if (settledSpread !== null) onSpreadSettled?.(settledSpread);
   }, [settledSpread, onSpreadSettled]);
+  useEffect(() => {
+    if (!busy) onFaceSettled?.(current);
+  }, [busy, current, onFaceSettled]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -486,8 +550,10 @@ export function SinglePageView({
       ) {
         return;
       }
-      if (event.key === "ArrowRight") turnTo(current + 1);
-      else if (event.key === "ArrowLeft") turnTo(current - 1);
+      if (event.key === "ArrowRight" || event.key === "ArrowLeft") {
+        // A key held down turns a page at a time and stops when it is let go.
+        if (!event.repeat || !busy) step(event.key === "ArrowRight" ? 1 : -1);
+      }
       else if (event.key === "Home") turnTo(0);
       else if (event.key === "End") turnTo(TOTAL_FACES - 1);
       else return;
@@ -495,7 +561,7 @@ export function SinglePageView({
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [current, turnTo, contentsOpen]);
+  }, [busy, step, turnTo, contentsOpen]);
 
   /* ---- render -------------------------------------------------------- */
 
@@ -558,7 +624,7 @@ export function SinglePageView({
           className="single__step"
           aria-label="Previous page"
           disabled={current === 0}
-          onClick={() => turnTo(current - 1)}
+          onClick={() => step(-1)}
         >
           ←
         </button>
@@ -574,7 +640,7 @@ export function SinglePageView({
           className="single__step"
           aria-label="Next page"
           disabled={current === TOTAL_FACES - 1}
-          onClick={() => turnTo(current + 1)}
+          onClick={() => step(1)}
         >
           →
         </button>

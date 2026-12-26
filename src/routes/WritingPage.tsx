@@ -1,4 +1,5 @@
-import { Link, useParams } from "react-router";
+import { useEffect, useRef } from "react";
+import { Link, useNavigationType, useParams } from "react-router";
 import { dispatches } from "@/lib/content";
 import { DropCapText } from "@/components/furniture/DropCapText";
 import { EndMark } from "@/components/furniture/EndMark";
@@ -9,13 +10,21 @@ import "@/styles/routes.css";
 export function WritingPage() {
   const { slug } = useParams();
   const dispatch = dispatches.find((d) => d.id === slug);
+  const titleRef = useRef<HTMLHeadingElement>(null);
+  /* The link that opened the note left with the page it was on. The focus goes
+     to the title, so a screen reader reads that and Tab goes on from there. A
+     note opened by its address starts at the top, as any page does. */
+  const followed = useNavigationType() === "PUSH";
+  useEffect(() => {
+    if (followed) titleRef.current?.focus();
+  }, [followed, slug]);
   if (!dispatch) return <NotFound />;
 
   return (
     <main className="reading">
       <article className="reading__column">
         <p className="mono-label reading__eyebrow">{dispatch.label}</p>
-        <h1 className="reading__title">{dispatch.title}</h1>
+        <h1 className="reading__title" ref={titleRef} tabIndex={-1}>{dispatch.title}</h1>
         <p className="reading__dek">{dispatch.dek}</p>
         <hr className="rule" />
         {dispatch.body.map((paragraph, i) => (

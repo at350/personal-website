@@ -3,9 +3,10 @@
    book is drawn a mode switch can render its cursor in the same commit,
    online or off. */
 
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { Canvas } from "@react-three/fiber";
 import { WebGLRenderer, type WebGLRendererParameters } from "three";
+import { watchContext } from "./contextWatch";
 import { loadLightTables } from "./rectAreaLight";
 import { loadScenePictures } from "./scenePictures";
 
@@ -27,7 +28,7 @@ export function StageCanvas({
   children,
 }: {
   drawn: boolean;
-  /** This browser has no WebGL to draw the book with. */
+  /** This browser has no WebGL to draw the book with, or has lost it. */
   onUnavailable?: () => void;
   children: ReactNode;
 }) {
@@ -46,12 +47,18 @@ export function StageCanvas({
     renderers.set(settings.canvas, renderer);
     return renderer;
   };
+  const canvasRef = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     loadScenePictures();
     void loadLightTables();
   }, []);
+  useEffect(() => {
+    if (!canvasRef.current || !onUnavailable) return;
+    return watchContext(canvasRef.current, onUnavailable);
+  }, [onUnavailable]);
   return (
     <Canvas
+      ref={canvasRef}
       className={`bstage__canvas${drawn ? " bstage__canvas--drawn" : ""}`}
       shadows="percentage"
       // White paper must render as white paper: no filmic curve between the

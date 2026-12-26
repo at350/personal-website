@@ -5,6 +5,7 @@ import {
   stepCursorFlameBody,
   type CursorFlameBodyState,
 } from "@/ignite/cursorMotion";
+import { releaseContext } from "@/lib/release-context";
 import "@/styles/ignite.css";
 
 const VERTEX_SHADER = /* glsl */ `
@@ -831,6 +832,7 @@ export function IgniteCursor() {
       reducedMotion.removeEventListener("change", syncCursorMode);
       context.deleteBuffer(corners);
       context.deleteProgram(program);
+      releaseContext(context);
       document.documentElement.classList.remove(
         "ignite-active",
         "ignite-hides-cursor",

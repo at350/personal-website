@@ -59,24 +59,25 @@ function isoDate(value: unknown): string | undefined {
 
 function firstImgSrc(html: string | undefined): string | undefined {
   if (!html) return undefined;
-  const match = /<img[^>]*\ssrc=["']([^"']+)["']/i.exec(html);
+  const match = /<img[^<>]*\ssrc=["']([^"']+)["']/i.exec(html);
   return match?.[1];
 }
 
 /** Decode the handful of entities feeds actually emit, in a fixed order. */
 function decodeEntities(text: string): string {
   return text
-    .replace(/&amp;/g, "&")
     .replace(/&lt;/g, "<")
     .replace(/&gt;/g, ">")
     .replace(/&quot;/g, '"')
     .replace(/&#0?39;|&apos;/g, "'")
     .replace(/&(?:nbsp|#160);/g, " ")
-    .replace(/&(?:mdash|#8212);/g, "—");
+    .replace(/&(?:mdash|#8212);/g, "—")
+    // Last, or "&amp;lt;" would be decoded twice and lose what was written.
+    .replace(/&amp;/g, "&");
 }
 
 function stripHtml(html: string): string {
-  return decodeEntities(html.replace(/<[^>]*>/g, " "))
+  return decodeEntities(html.replace(/<[^<>]*>/g, " "))
     .replace(/\s+/g, " ")
     .trim();
 }
@@ -119,6 +120,11 @@ const X_STATUS_URL =
 function handleFromStatusUrl(url: string | undefined): string | undefined {
   return url ? X_STATUS_URL.exec(url)?.[1] : undefined;
 }
+
+/* The patterns below that look back from the end of a text take time by the
+   square of its length. Nothing real is this long, and nothing this long prints. */
+const TITLE_READ = 400;
+const POST_READ = 25_000;
 
 /**
  * X — and only X — appends a t.co shortlink for any attached photo, video, or
@@ -209,7 +215,7 @@ const LETTERBOXD_DIARY_LINE = /^(?:re)?watched on\b/iu;
 function letterboxdReview(html: string | undefined): string | undefined {
   if (!html) return undefined;
   const copy = html
-    .replace(/<img[^>]*>/gi, " ")
+    .replace(/<img[^<>]*>/gi, " ")
     .split(/<\/p\s*>/i)
     .map((chunk) => stripHtml(chunk))
     .filter((text) => text.length > 0 && !LETTERBOXD_DIARY_LINE.test(text))
@@ -237,7 +243,7 @@ function parseLetterboxdTitle(raw: string): {
   year: number | undefined;
   rating: number | undefined;
 } {
-  const groups = LETTERBOXD_TITLE.exec(raw)?.groups;
+  const groups = LETTERBOXD_TITLE.exec(raw.slice(0, TITLE_READ))?.groups;
   return {
     title: groups?.title?.trim() ?? raw.trim(),
     year: groups?.year ? Number(groups.year) : undefined,
@@ -270,106 +276,6 @@ export function fromLetterboxdRss(xml: string): MediaItem[] {
         image: poster
           ? { src: poster, alt: `Poster for ${title}` }
           : undefined,
-      };
-    });
-    return validateItems(candidates);
-  } catch {
-    return [];
-  }
-}
-
-/** The two Goodreads shelves the library reads; the name is the RSS `shelf=`. */
-export type GoodreadsShelf = "read" | "currently-reading";
-
-/**
- * Goodreads writes 0 where a book was shelved without a rating, and prints
- * "rating: 0" in the description to match. Zero stars is not a verdict, so it
- * never reaches the plate.
- */
-function bookRating(value: unknown): number | undefined {
-  const rating = numOf(value);
-  return rating !== undefined && rating > 0 ? rating : undefined;
-}
-
-/**
- * `book_published` is the first edition's year, and for a classical text that
- * is negative — Gorgias' Encomium of Helen arrives as -380. The schema's year
- * range belongs to the film era, and a value outside it would sink the whole
- * item rather than just the year, so only a year the schema accepts is kept.
- */
-function bookYear(value: unknown): number | undefined {
-  const year = numOf(value);
-  return year !== undefined && z.safeParse(MediaItemSchema.shape.year, year).success
-    ? year
-    : undefined;
-}
-
-/** The member's own review, as written; Goodreads allows light HTML in it. */
-function goodreadsReview(value: unknown): string | undefined {
-  const text = textOf(value);
-  if (!text) return undefined;
-  const copy = stripHtml(text);
-  return copy ? truncate(copy, 280) : undefined;
-}
-
-/**
- * A Goodreads cover URL usually ends in a size suffix (`._SX318_.jpg`,
- * `._SY475_.jpg`) that the CDN resolves to a plate-sized file. Some covers
- * arrive bare, and a bare URL is the full scan: one such cover weighed 2.5 MB
- * against 32 KB for its sized twin. The CDN honours the suffix on any cover,
- * so a bare URL is given the standard large width before it is ever fetched
- * or mirrored.
- *
- * Only a real cover can take the suffix, though. A book with no cover on
- * file arrives with Goodreads' stock "nophoto" placeholder instead
- * (`…/assets/nophoto/book/111x148-….png`), and that file has no sized twin:
- * suffixing it yields a URL the CDN answers 404, which ships a broken plate
- * and has the mirror retrying it every cycle. Real covers all live under a
- * `/books/<stamp>l/<id>.<ext>` path, so only that shape is ever rewritten;
- * anything else is passed through untouched, and the bare placeholder loads
- * as-is.
- */
-const GOODREADS_SIZED = /\._S[XY]\d+_\.(?:jpe?g|png|gif|webp)$/i;
-const GOODREADS_BARE = /\.(?:jpe?g|png|gif|webp)$/i;
-const GOODREADS_COVER_PATH = /\/books\//;
-
-function goodreadsCover(value: unknown): string | undefined {
-  const src = textOf(value);
-  if (!src) return undefined;
-  if (!GOODREADS_COVER_PATH.test(src) || GOODREADS_SIZED.test(src)) return src;
-  return src.replace(GOODREADS_BARE, "._SX318_$&");
-}
-
-/**
- * Goodreads publishes every fact twice: once as its own element and once
- * folded into an HTML description ("author: …", "rating: …"). The elements are
- * read; the description is furniture and is never parsed. The `read` shelf
- * is the default; pass `"currently-reading"` for the open books, which the
- * feed itself does not label.
- */
-export function fromGoodreadsRss(
-  xml: string,
-  shelf: GoodreadsShelf = "read",
-): MediaItem[] {
-  try {
-    const candidates = rssItems(xml).map((item) => {
-      const title = textOf(item.title) ?? "";
-      const link = textOf(item.link);
-      const cover = goodreadsCover(item.book_large_image_url);
-      return {
-        id: `goodreads:${textOf(item.book_id) ?? textOf(item.guid) ?? link ?? title}`,
-        source: "goodreads",
-        kind: "book",
-        title,
-        url: link,
-        author: textOf(item.author_name),
-        excerpt: goodreadsReview(item.user_review),
-        publishedAt: isoDate(item.pubDate),
-        readAt: isoDate(item.user_read_at),
-        rating: bookRating(item.user_rating),
-        year: bookYear(item.book_published),
-        isReading: shelf === "currently-reading",
-        image: cover ? { src: cover, alt: `Cover of ${title}` } : undefined,
       };
     });
     return validateItems(candidates);
@@ -462,7 +368,7 @@ export function fromAnyApiX(
         const id = textOf(record?.id);
         const raw = textOf(record?.text);
         if (!record || !id || !raw) return [];
-        const text = postText(raw.replace(TRAILING_TCO, ""));
+        const text = postText(raw.slice(0, POST_READ).replace(TRAILING_TCO, ""));
         // A media-only post has no copy left once the furniture is gone, and
         // a repost is not ours to print under this byline.
         if (!text || RETWEET_PREFIX.test(text)) return [];

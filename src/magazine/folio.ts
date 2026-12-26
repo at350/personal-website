@@ -26,7 +26,7 @@ export const SPREADS: readonly SpreadDef[] = [
 
 export interface BookLocation {
   pathname: string;
-  state: { bookSpread: number } | null;
+  state: { bookSpread?: number; face?: number } | null;
 }
 
 const normalizeRoute = (route: string) =>
@@ -156,6 +156,27 @@ export function spreadForBookLocation(
   }
 
   return spreadForRoute(normalized, defs);
+}
+
+/** The two pages of a spread share its URL. When the reader is on the second,
+    history state keeps that, so a reload or Back returns to the same page. */
+export function bookLocationForFace(face: number): BookLocation {
+  const spread = spreadForFace(face);
+  const location = bookLocationForSpread(spread);
+  return face === faceForSpread(spread)
+    ? location
+    : { ...location, state: { ...location.state, face } };
+}
+
+/** Resolve a URL to one page: the one history state names when it belongs to
+    the URL's spread, or else that spread's first. */
+export function faceForBookLocation(route: string, state: unknown): number {
+  const spread = spreadForBookLocation(route, state);
+  const face =
+    typeof state === "object" && state !== null && "face" in state ? state.face : null;
+  return typeof face === "number" && FACES[face]?.spread === spread
+    ? face
+    : faceForSpread(spread);
 }
 
 export function isKnownRoute(route: string): boolean {

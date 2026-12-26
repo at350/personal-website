@@ -167,6 +167,11 @@ html.fn-lock-scroll body {
   touch-action: pan-y;
 }
 
+/* The ring goes inside the paper, which cuts off all that is drawn past it. */
+.single__sheet-front > :focus-visible {
+  outline-offset: -4px;
+}
+
 .single__sheet-front > .folio,
 .single__sheet-front > .running-head {
   z-index: 4;

@@ -1,0 +1,46 @@
+# Follows the links that leave the live site once a week. A dead one fails the
+# run and opens an issue, which closes when every link works again.
+name: Links
+
+on:
+  schedule:
+    - cron: "41 15 * * 1"
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - scripts/check-links.mjs
+      - .github/workflows/links.yml
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  follow:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+
+      - run: node scripts/check-links.mjs https://alantai.me
+
+      - name: Open or close the issue
+        if: always() && github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          OUTCOME: ${{ job.status }}
+          LOG: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          title="A link on the site is dead"
+          open=$(gh issue list --state open --json number,title \
+            -q "[.[] | select(.title == \"$title\")][0].number // empty")
+          if [ "$OUTCOME" = success ]; then
+            if [ -n "$open" ]; then gh issue close "$open" --comment "Every link [works again]($LOG)."; fi
+          elif [ -z "$open" ]; then
+            gh issue create --title "$title" --body "[The log]($LOG) names it. This issue closes by itself when every link works."
+          fi

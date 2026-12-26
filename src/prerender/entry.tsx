@@ -17,6 +17,7 @@ import { WritingPage } from "@/routes/WritingPage";
 import { SinglePageView } from "@/single/SinglePageView";
 import { spreadFaces } from "@/book3d/pageFaces";
 import { EntryStage } from "@/components/EntryLoader";
+import { items } from "virtual:media-library";
 import { SPREADS, isKnownRoute, spreadForRoute } from "@/magazine/folio";
 import { dispatches, siteMeta } from "@/lib/content";
 import { routerBasename, withBasePath } from "@/lib/basePath";
@@ -50,6 +51,15 @@ export function staticRoutes(): string[] {
 export function sitemapRoutes(): string[] {
   return staticRoutes().filter((route) => metaForPath(route).path === route);
 }
+
+/** The other sites the library shows pictures from, for the content policy. */
+export const pictureHosts = [
+  ...new Set(
+    items.flatMap(({ image }) =>
+      image && /^https:/.test(image.src) ? [new URL(image.src).origin] : [],
+    ),
+  ),
+];
 
 /** Where the site is served from; the press checks files against it. */
 export const BASE_URL = import.meta.env.BASE_URL;

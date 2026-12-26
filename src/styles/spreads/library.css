@@ -58,7 +58,38 @@
   color: var(--red);
 }
 
-/* ————— The section mark ————— */
+/* ————— The section mark, and the wall's pause at the other end of it ————— */
+
+.library__mark {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+}
+
+.library__pause {
+  flex: none;
+  padding-right: 0;
+  text-align: right;
+}
+
+/* In the book and the reader one button is enough for both faces. A phone
+   shows recto alone, so there it gets its own. */
+.library[data-face="recto"] > .library__pause {
+  display: none;
+}
+
+@container (max-width: 520px) {
+  .library[data-face="recto"] > .library__pause {
+    display: block;
+    align-self: flex-end;
+  }
+}
+
+/* Nothing to pause: every column fits its window, or no script moves them. */
+.library:not(:has(.media-col:not([data-static]))) .library__pause,
+html:not(.js) .library__pause {
+  visibility: hidden;
+}
 
 .library__display {
   margin-top: 1cqh;
@@ -397,6 +428,10 @@ a.media-plate:focus-visible .media-plate__title {
 @media (prefers-reduced-motion: reduce) {
   .media-col__track {
     animation: none;
+  }
+
+  .library .library__pause {
+    visibility: hidden;
   }
 }
 
