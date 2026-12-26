@@ -42,6 +42,10 @@ jobs:
         env:
           CHROME_PATH: /usr/bin/google-chrome
 
+      - run: node scripts/note-shift-check.mjs
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+
   # The same pages in Safari's engine, which every browser on an iPhone uses.
   safari:
     runs-on: ubuntu-latest
