@@ -35,6 +35,8 @@ jobs:
           VITE_BASE: /
           SITE_URL: https://alantai.me
 
+      - run: npm run test:size
+
       # The runner image ships Chrome.
       - run: npm run test:browser
         env:
