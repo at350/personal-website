@@ -30,9 +30,9 @@ export default tseslint.config(
     languageOptions: { globals: globals.node },
   },
   {
-    // The benchmark scripts and the browser check also run callbacks inside the page (page.evaluate),
+    // The benchmark scripts, the browser check and the pictures also run callbacks inside the page (page.evaluate),
     // and instrument.js is injected into it whole.
-    files: ["scripts/bench/**/*.{mjs,js}", "scripts/browser-check.mjs"],
+    files: ["scripts/bench/**/*.{mjs,js}", "scripts/browser-check.mjs", "scripts/pr-shots.mjs"],
     extends: [js.configs.recommended],
     languageOptions: { globals: { ...globals.node, ...globals.browser } },
   },
