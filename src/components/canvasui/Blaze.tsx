@@ -11,6 +11,7 @@ import {
   type ReactNode,
 } from "react";
 import { releaseContext } from "@/lib/release-context";
+import { useRestoredContext } from "@/lib/useRestoredContext";
 
 export interface BlazeOptions {
   /** Height of the blaze zone as a fraction of the screen (0 to 1). */
@@ -731,6 +732,8 @@ export function Blaze({ children, className, style, ...options }: BlazeProps) {
   const instanceRef = useRef<BlazeInstance | null>(null);
   const [initialOptions] = useState(options);
   const [failed, setFailed] = useState(false);
+  /* Local addition: a reset driver leaves the glow blank until it is rebuilt. */
+  const restored = useRestoredContext(outputRef);
 
   const supported = useSyncExternalStore(
     emptySubscribe,
@@ -757,7 +760,7 @@ export function Blaze({ children, className, style, ...options }: BlazeProps) {
       instanceRef.current?.destroy();
       instanceRef.current = null;
     };
-  }, [initialOptions, native]);
+  }, [initialOptions, native, restored]);
 
   useEffect(() => {
     instanceRef.current?.setOptions(options);

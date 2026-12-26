@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useLayoutEffect, useRef } from "react";
 import { Link, useNavigationType, useParams } from "react-router";
 import { dispatches } from "@/lib/content";
 import { DropCapText } from "@/components/furniture/DropCapText";
@@ -13,9 +13,10 @@ export function WritingPage() {
   const titleRef = useRef<HTMLHeadingElement>(null);
   /* The link that opened the note left with the page it was on. The focus goes
      to the title, so a screen reader reads that and Tab goes on from there. A
-     note opened by its address starts at the top, as any page does. */
+     note opened by its address starts at the top, as any page does. It moves
+     before the note is drawn, so it is never on nothing in between. */
   const followed = useNavigationType() === "PUSH";
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (followed) titleRef.current?.focus();
   }, [followed, slug]);
   if (!dispatch) return <NotFound />;
