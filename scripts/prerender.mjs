@@ -10,6 +10,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import { withPolicy } from "./content-policy.mjs";
 import { inlineScript } from "./inline-script.mjs";
 
 const HEAD_START = "<!--head:start-->";
@@ -217,7 +218,7 @@ async function main() {
   };
   const routes = staticRoutes();
   for (const route of routes) {
-    const html = documentFor(shell, render(route), scripts);
+    const html = withPolicy(documentFor(shell, render(route), scripts));
     demand(route, preloadedFiles(html));
     for (const file of [fileForRoute(dist, route), slashFileForRoute(dist, route)]) {
       if (!file) continue;
@@ -229,7 +230,7 @@ async function main() {
   /* GitHub Pages has no rewrite layer: an unknown path is served this file
      with a 404 status, and the app decides what to show. It stays a plain shell, default head and empty
      root, because there is no page to print. */
-  writeFileSync(resolve(dist, "404.html"), withoutBoot(shell));
+  writeFileSync(resolve(dist, "404.html"), withPolicy(withoutBoot(shell)));
   writeFileSync(resolve(dist, ".nojekyll"), "");
 
   const listed = sitemapRoutes();
