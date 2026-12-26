@@ -1,0 +1,58 @@
+import { createHash } from "node:crypto";
+import { resolve } from "node:path";
+import { pathToFileURL } from "node:url";
+import { describe, expect, it } from "vitest";
+
+const load = async () =>
+  (await import(/* @vite-ignore */ pathToFileURL(resolve(process.cwd(), "scripts/content-policy.mjs")).href)) as {
+    policyFor: (html: string) => string;
+    withPolicy: (html: string) => string;
+  };
+
+const hash = (code: string) => `'sha256-${createHash("sha256").update(code).digest("base64")}'`;
+const directive = (policy: string, name: string) =>
+  policy.split("; ").find((part) => part.startsWith(`${name} `));
+
+const page = (scripts: string) =>
+  `<!doctype html><html><head><meta charset="UTF-8" /><title>x</title></head><body>${scripts}</body></html>`;
+
+describe("the content policy", () => {
+  it("names every inline script that runs, and no script that is only data", async () => {
+    const { policyFor } = await load();
+    const policy = policyFor(
+      page(
+        `<script>boot()</script><script type="application/ld+json">{"a":1}</script>` +
+          `<script type="text/plain" id="first-page"><p>hi</p></script>` +
+          `<script type="module" src="/assets/index.js"></script><script>clock()</script>`,
+      ),
+    );
+    expect(directive(policy, "script-src")).toBe(
+      `script-src 'self' ${hash("boot()")} ${hash("clock()")}`,
+    );
+  });
+
+  it("never lets an unnamed inline script or eval run", async () => {
+    const { policyFor } = await load();
+    const scripts = directive(policyFor(page("<script>boot()</script>")), "script-src");
+    expect(scripts).not.toContain("unsafe");
+  });
+
+  it("lets Cloudflare's counter in only when the build has one", async () => {
+    const { policyFor } = await load();
+    expect(policyFor(page(""))).not.toContain("cloudflareinsights");
+    const counted = policyFor(
+      page(`<script defer src="https://static.cloudflareinsights.com/beacon.min.js"></script>`),
+    );
+    expect(directive(counted, "script-src")).toContain(
+      "https://static.cloudflareinsights.com/beacon.min.js",
+    );
+    expect(directive(counted, "connect-src")).toContain("https://cloudflareinsights.com");
+  });
+
+  it("stands ahead of every script, and stops the press if it cannot", async () => {
+    const { withPolicy } = await load();
+    const html = withPolicy(page("<script>boot()</script>"));
+    expect(html.indexOf("Content-Security-Policy")).toBeLessThan(html.indexOf("<title>"));
+    expect(() => withPolicy("<html></html>")).toThrow(/charset/u);
+  });
+});

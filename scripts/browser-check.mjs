@@ -100,6 +100,9 @@ async function check(browser, base, { device, route, missing, visit }) {
       problems.push(`${response.status()} ${response.url()}`);
     }
   });
+  page.on("console", (message) => {
+    if (/content security policy/i.test(message.text())) problems.push(message.text());
+  });
   try {
     await page.goto(base + route, { waitUntil: "load" });
     await page.locator("#root > :not(.prerender):not(.entry-press)").first().waitFor({ state: "attached" });
