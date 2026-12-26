@@ -15,7 +15,9 @@ export type PrintedMedia = Pick<
   isReading?: boolean;
 };
 
-/** The items some filter can seat, without the fields no plate prints. */
+/** The items some filter can seat, without the fields no plate prints. The
+    excerpt is one of them: the drifting wall hides it (library.css), and with
+    it every page and the first script were some 4 KB heavier, zipped. */
 export function printedMedia(items: readonly MediaItem[]): PrintedMedia[] {
   const seats = new Map<string, number>();
   const seated = (list: string) => {
@@ -30,10 +32,10 @@ export function printedMedia(items: readonly MediaItem[]): PrintedMedia[] {
       return inAll || inKind;
     })
     .map((item) => {
-      const { id, source, kind, title, excerpt, url, author, rating, year } = item;
+      const { id, source, kind, title, url, author, rating, year } = item;
       const { publishedAt, watchedAt, readAt, image, isRewatch, isReading } = item;
       return {
-        id, source, kind, title, excerpt, url, author, rating, year,
+        id, source, kind, title, url, author, rating, year,
         publishedAt, watchedAt, readAt,
         ...(image && {
           image: {

@@ -432,6 +432,24 @@ describe("refresh-media, run for real with the network stubbed out", () => {
     expect(paid[1]?.recorded).toEqual(BOTH);
   });
 
+  it("reports the pictures of the posts apart from the posts", async () => {
+    await seed(OLD);
+    const report = join(dir, "feeds.json");
+    const env = { ANYAPI_KEY: "dummy-key-for-tests", MEDIA_REPORT: report };
+    const pictures = async () =>
+      (JSON.parse(await readFile(report, "utf8")) as { feed: string; ok: boolean }[])
+        .filter(({ feed }) => feed.startsWith("x"))
+        .map(({ feed, ok }) => [feed, ok]);
+
+    const down = await refresh(THURSDAY, EVERYTHING, { env });
+    expect(await pictures()).toEqual([["x pictures", false], ["x", true]]);
+    expect(down.output).toMatch(/gave up on pictures.*HTTP 404/);
+
+    const lookups = { "https://cdn.syndication.twimg.com/": { body: "{}" } };
+    await refresh(MONDAY, { ...EVERYTHING, ...lookups }, { env });
+    expect(await pictures()).toEqual([["x pictures", true], ["x", true]]);
+  });
+
   it.each<[string, Answer]>([
     ["an HTTP failure", { status: 502, body: "bad gateway" }],
     ["a body that is not JSON", { body: "<html>429</html>" }],

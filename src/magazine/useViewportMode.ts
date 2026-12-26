@@ -36,12 +36,20 @@ export function usePrefersReducedMotion(): boolean {
   return reduced;
 }
 
+/* What the reader chose when the browser would not store it (site data
+   blocked, or the store full). Each route asks for the view afresh, so without
+   this the choice would be lost on the way from one to the next. */
+let unstored: { mode: ViewMode | null } | null = null;
+
+const chosenPreference = () => (unstored ? unstored.mode : storedPreference());
+
 function writePreference(mode: ViewMode | null) {
   try {
     if (mode) localStorage.setItem(STORAGE_KEY, mode);
     else localStorage.removeItem(STORAGE_KEY);
+    unstored = null;
   } catch {
-    // A preference that cannot be persisted still applies to this session.
+    unstored = { mode };
   }
 }
 
@@ -101,7 +109,7 @@ export interface ViewportMode {
 export function useViewportMode(): ViewportMode {
   const reducedMotion = usePrefersReducedMotion();
   const touchPrimary = useTouchPrimary();
-  const [override, setOverride] = useState<ViewMode | null>(storedPreference);
+  const [override, setOverride] = useState<ViewMode | null>(chosenPreference);
   const [width, setWidth] = useState(viewportWidth);
   const refused = useSyncExternalStore(watchRefusal, isBookRefused, isBookRefused);
 

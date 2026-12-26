@@ -31,6 +31,39 @@ describe("a browser that turns out not to be able to show the book", () => {
   });
 });
 
+describe("a view chosen where the browser stores nothing", () => {
+  it("holds from one route to the next, until a choice can be stored", async () => {
+    vi.resetModules();
+    const { useViewportMode: useMode } = await import("@/magazine/useViewportMode");
+    const refuse = () => {
+      throw new DOMException("blocked", "SecurityError");
+    };
+    vi.stubGlobal("localStorage", { getItem: refuse, setItem: refuse, removeItem: refuse });
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: query === REDUCED_MOTION, addEventListener: vi.fn(), removeEventListener: vi.fn(),
+    }));
+    // Each route mounts the hook for itself.
+    const open = () => renderHook(() => useMode()).result;
+    const first = open();
+    expect(first.current.mode).toBe("reader");
+    act(() => first.current.setPreference("single"));
+    expect(first.current.mode).toBe("single");
+    expect(open().current.mode).toBe("single");
+    act(() => first.current.setPreference(null));
+    expect(open().current.mode).toBe("reader");
+
+    act(() => first.current.setPreference("single"));
+    let stored: string | null = null;
+    vi.stubGlobal("localStorage", {
+      getItem: () => stored,
+      setItem: (_: string, mode: string) => { stored = mode; },
+    });
+    act(() => first.current.setPreference("reader"));
+    stored = "book";
+    expect(open().current.mode).toBe("book");
+  });
+});
+
 describe("the view the app opens on", { timeout: 30_000 }, () => {
   it("is the one currentViewMode names, for every visitor", () => {
     const width = Object.getOwnPropertyDescriptor(window, "innerWidth")!;

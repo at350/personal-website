@@ -10,6 +10,11 @@ describe("the pressed media library", () => {
     expect(items).toEqual(JSON.parse(JSON.stringify(printedMedia(loadMedia()))));
   });
 
+  it("leaves out the excerpts, which the wall does not show", () => {
+    expect(loadMedia().some((item) => item.excerpt)).toBe(true);
+    expect(items.filter((item) => item.excerpt)).toEqual([]);
+  });
+
   it("seats the same plates in the same order under every filter", () => {
     const seated = (list: readonly { id: string; kind: string }[], filter: string) =>
       list

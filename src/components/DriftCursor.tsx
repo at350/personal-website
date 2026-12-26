@@ -17,6 +17,7 @@ import {
 // One source of truth for what counts as a tap: the cursor must not play a
 // gust the field will not deliver.
 import { DRIFT_TAP_SLOP } from "@/drift/driftField";
+import { releaseContext } from "@/lib/release-context";
 import "@/styles/drift.css";
 
 /** Room for the whorl, the widest shed parcel at the far end of the trail,
@@ -610,6 +611,7 @@ export function DriftCursor() {
       reducedMotion.removeEventListener("change", syncCursorMode);
       context.deleteBuffer(corners);
       context.deleteProgram(program);
+      releaseContext(context);
       document.documentElement.classList.remove(
         "drift-active",
         "drift-hides-cursor",

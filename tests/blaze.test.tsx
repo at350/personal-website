@@ -1,13 +1,17 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { StrictMode } from "react";
 import { cleanup, render } from "@testing-library/react";
 import { Blaze } from "@/components/canvasui/Blaze";
 
 /** Enough WebGL to start: without it Blaze gives up on the canvas by itself. */
-const fakeGl = () =>
+const loseContext = vi.fn();
+const fakeGl = (canvas: HTMLCanvasElement) =>
   new Proxy(
     {},
     {
       get: (_, name) => {
+        if (name === "canvas") return canvas;
+        if (name === "getExtension") return () => ({ loseContext });
         if (name === "isContextLost") return () => false;
         if (name === "getProgramParameter") return () => 0;
         return () => ({});
@@ -19,9 +23,13 @@ const fakeGl = () =>
    content it wraps, and an empty wrapper inside the canvas measures zero. */
 describe("Blaze where the browser can draw HTML into a canvas", () => {
   beforeEach(() => {
-    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation(((
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation(function (
+      this: HTMLCanvasElement,
       kind: string,
-    ) => (kind === "2d" ? { drawElementImage: () => {} } : fakeGl())) as never);
+    ) {
+      return kind === "2d" ? { drawElementImage: () => {} } : fakeGl(this);
+    } as never);
+    loseContext.mockClear();
     class Observer {
       observe() {}
       disconnect() {}
@@ -55,5 +63,17 @@ describe("Blaze where the browser can draw HTML into a canvas", () => {
   it("still captures content when it has some", () => {
     const { container } = render(<Blaze>words</Blaze>);
     expect(container.querySelector("canvas > div")?.textContent).toBe("words");
+  });
+
+  it("gives its graphics back when it leaves, and not when it only starts again", () => {
+    const blaze = (
+      <StrictMode>
+        <Blaze>words</Blaze>
+      </StrictMode>
+    );
+    const { unmount } = render(blaze);
+    expect(loseContext).not.toHaveBeenCalled();
+    unmount();
+    expect(loseContext).toHaveBeenCalled();
   });
 });
