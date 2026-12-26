@@ -1,5 +1,5 @@
 import { firefox } from "playwright-core";
-import { serve } from "./bench/serve.mjs";
+import { serve } from "./serve.mjs";
 const { url } = await serve("dist");
 const prefs = { "webgl.force-enabled": true, "webgl.disabled": false };
 for (const [name, opt] of [["headless", {}], ["headless+prefs", { firefoxUserPrefs: prefs }], ["headed", { headless: false }], ["headed+prefs", { headless: false, firefoxUserPrefs: prefs }]]) {

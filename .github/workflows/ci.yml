@@ -92,7 +92,7 @@ jobs:
 
       - run: npx playwright-core install --with-deps firefox
 
-      - run: xvfb-run -a node scripts/_probe.mjs
+      - run: xvfb-run -a node scripts/bench/probe.mjs
         env:
           SHOTS: /tmp/firefox-shots
 
