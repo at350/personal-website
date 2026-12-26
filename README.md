@@ -321,6 +321,11 @@ machine's drift lands on both sides:
 npm run bench:ab -- ../baseline-dist dist --rounds 3
 ```
 
+**On each pull request**, the `speed` job opens main and the change on a slow
+phone line (`scripts/load-compare.mjs`) and fails when a first paint, a largest
+paint or the app's start is more than 5% and 100 ms later. It needs no
+graphics card, so it says nothing about the book's own drawing.
+
 **Pictures.** `node scripts/bench/image-audit.mjs` lists every image the
 book downloads for its 20 pages, with its bytes, its slot, and its `fill`: how
 its pixels compare with the slot's largest footprint. Over 2× wants a
