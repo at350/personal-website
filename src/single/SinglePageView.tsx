@@ -466,6 +466,24 @@ export function SinglePageView({
     dispatch({ type: "TURN", to });
   }, []);
 
+  /* The engine turns one page at a time and lets a TURN that comes in between
+     go by. Two quick taps mean two pages, so the ones made while the paper is
+     moving are kept and turned together when it lands. */
+  const owedRef = useRef(0);
+  const step = useCallback(
+    (way: 1 | -1) => {
+      if (busy) owedRef.current += way;
+      else turnTo(current + way);
+    },
+    [busy, current, turnTo],
+  );
+  useEffect(() => {
+    if (busy || owedRef.current === 0) return;
+    const owed = owedRef.current;
+    owedRef.current = 0;
+    turnTo(current + owed);
+  }, [busy, current, turnTo]);
+
   /* An address bar change turns the page. Only an actual *change* of target
      counts: reacting to any disagreement instead would fight the reader, since
      the page lands before the parent echoes the new route back, and the stale
@@ -502,8 +520,10 @@ export function SinglePageView({
       ) {
         return;
       }
-      if (event.key === "ArrowRight") turnTo(current + 1);
-      else if (event.key === "ArrowLeft") turnTo(current - 1);
+      if (event.key === "ArrowRight" || event.key === "ArrowLeft") {
+        // A key held down turns a page at a time and stops when it is let go.
+        if (!event.repeat || !busy) step(event.key === "ArrowRight" ? 1 : -1);
+      }
       else if (event.key === "Home") turnTo(0);
       else if (event.key === "End") turnTo(TOTAL_FACES - 1);
       else return;
@@ -511,7 +531,7 @@ export function SinglePageView({
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [current, turnTo, contentsOpen]);
+  }, [busy, step, turnTo, contentsOpen]);
 
   /* ---- render -------------------------------------------------------- */
 
@@ -574,7 +594,7 @@ export function SinglePageView({
           className="single__step"
           aria-label="Previous page"
           disabled={current === 0}
-          onClick={() => turnTo(current - 1)}
+          onClick={() => step(-1)}
         >
           ←
         </button>
@@ -590,7 +610,7 @@ export function SinglePageView({
           className="single__step"
           aria-label="Next page"
           disabled={current === TOTAL_FACES - 1}
-          onClick={() => turnTo(current + 1)}
+          onClick={() => step(1)}
         >
           →
         </button>

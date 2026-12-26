@@ -1521,7 +1521,9 @@ export function BookStage({
         heldArrowKeys.current[key] = true;
         heldArrowKeys.current.active = arrowDirection;
         setHeldDirection(arrowDirection);
-        goAdjacent(arrowDirection);
+        // Pressed while paper is moving, a key still means a page: it waits its
+        // turn as a tap does, however soon it is let go.
+        if (!goAdjacent(arrowDirection)) enqueueAdjacent(arrowDirection);
         return;
       }
       if ((e.key === "Home" || e.key === "End") && e.repeat) {
@@ -1572,6 +1574,7 @@ export function BookStage({
     };
   }, [
     driftRequested,
+    enqueueAdjacent,
     goAbsolute,
     goAdjacent,
     modeLocked,
