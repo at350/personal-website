@@ -1,7 +1,8 @@
 import { Component, useCallback, useEffect, useLayoutEffect, type ReactNode } from "react";
 import { BrowserRouter, Route, Routes, useLocation, useNavigate } from "react-router";
 import {
-  bookLocationForSpread,
+  bookLocationForFace,
+  faceForBookLocation,
   isKnownRoute,
   spreadForBookLocation,
 } from "./magazine/folio";
@@ -84,24 +85,26 @@ function SingleView({
   const location = useLocation();
   const navigate = useNavigate();
   const target = spreadForBookLocation(location.pathname, location.state);
+  const targetFace = faceForBookLocation(location.pathname, location.state);
 
   const onSettled = useCallback(
-    (index: number) => {
-      const destination = bookLocationForSpread(index);
-      if (destination.pathname !== location.pathname || target !== index) {
+    (face: number) => {
+      const destination = bookLocationForFace(face);
+      if (destination.pathname !== location.pathname || targetFace !== face) {
         navigate(destination.pathname, {
           replace: true,
           state: destination.state,
         });
       }
     },
-    [location.pathname, navigate, target],
+    [location.pathname, navigate, targetFace],
   );
 
   return (
     <SinglePageView
       targetSpread={target}
-      onSpreadSettled={onSettled}
+      targetFace={targetFace}
+      onFaceSettled={onSettled}
       canOpenBook={canOpenBook}
       onOpenBook={onOpenBook}
       onOpenReader={onOpenReader}

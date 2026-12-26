@@ -3,7 +3,9 @@ import { ALL_PAGE_KEYS } from "@/book3d/pageTextures";
 import {
   FACES,
   SPREADS,
+  bookLocationForFace,
   bookLocationForSpread,
+  faceForBookLocation,
   faceForSpread,
   isRenderableFace,
   spreadForFace,
@@ -68,6 +70,22 @@ describe("folio arithmetic", () => {
 
     // A direct visit still opens the routed projects spread, not its well.
     expect(spreadForBookLocation("/projects", null)).toBe(projects);
+  });
+
+  it("round-trips every page through its location", () => {
+    for (const face of FACES.keys()) {
+      const { pathname, state } = bookLocationForFace(face);
+      expect(faceForBookLocation(pathname, state)).toBe(face);
+      expect(spreadForBookLocation(pathname, state)).toBe(spreadForFace(face));
+    }
+  });
+
+  it("opens the spread's first page for a page the URL does not hold", () => {
+    const projects = faceForSpread(spreadForRoute("/projects"));
+    for (const face of [0, projects + 5, -1, 1.5, 999, "9", null]) {
+      expect(faceForBookLocation("/projects", { face })).toBe(projects);
+    }
+    expect(faceForBookLocation("/projects", null)).toBe(projects);
   });
 
   it("spreadForPage inverts spreadPages", () => {

@@ -336,6 +336,18 @@ describe("the touch reader", () => {
     expect(entrance.play.mock.calls.length).toBe(entrancesAfterMount);
   });
 
+  it("opens on the page it is given, and says which page it rests on", async () => {
+    stubMatchMedia(true);
+    const onFaceSettled = vi.fn();
+    const second = faceForSpread(3) + 1;
+    renderIssue({ targetSpread: 3, targetFace: second, onFaceSettled });
+    expect(onFaceSettled).toHaveBeenLastCalledWith(second);
+    act(() => {
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true }));
+    });
+    await waitFor(() => expect(onFaceSettled).toHaveBeenLastCalledWith(second - 1));
+  });
+
   it("lands a route on the spread's first face, never mid-spread", () => {
     const resume = SPREADS.findIndex((s) => s.id === "resume");
     expect(FACES[faceForSpread(resume)]!.side).toBe("verso");

@@ -145,6 +145,8 @@ describe("the printed first page", { timeout: 30_000 }, () => {
     expect(document.querySelector("script#first-page")).not.toBeNull();
     history.replaceState({ usr: { bookSpread: 5 } }, "");
     expect(open("/projects")).toBeNull();
+    history.replaceState({ usr: { face: 8 } }, "");
+    expect(open("/projects")).toBeNull();
     history.replaceState({ usr: null, key: "a", idx: 0 }, "");
     expect(open("/projects")).not.toBeNull();
   });

@@ -70,7 +70,10 @@ type SheetRole = "under" | "leaf" | "idle";
 
 interface SinglePageViewProps {
   targetSpread: number;
+  /** The page to open in that spread; its first when absent. */
+  targetFace?: number;
   onSpreadSettled?: (spread: number) => void;
+  onFaceSettled?: (face: number) => void;
   canOpenBook?: boolean;
   onOpenBook?: () => void;
   onOpenReader?: () => void;
@@ -225,7 +228,9 @@ function Sheet({
 
 export function SinglePageView({
   targetSpread,
+  targetFace = faceForSpread(targetSpread),
   onSpreadSettled,
+  onFaceSettled,
   canOpenBook = false,
   onOpenBook,
   onOpenReader,
@@ -233,7 +238,7 @@ export function SinglePageView({
 }: SinglePageViewProps) {
   const [state, dispatch] = useReducer(
     (s: EngineState, e: EngineEvent) => reduce(s, e, TOTAL_FACES),
-    faceForSpread(targetSpread),
+    targetFace,
     initialEngineState,
   );
   const { current, sheet, riffle, settleTarget, dragging, progress } = state;
@@ -517,14 +522,16 @@ export function SinglePageView({
     if (appliedTarget.current === targetSpread) return;
     appliedTarget.current = targetSpread;
     if (spreadForFace(current) === targetSpread) return;
-    turnTo(faceForSpread(targetSpread));
-  }, [targetSpread, current, turnTo]);
+    turnTo(targetFace);
+  }, [targetSpread, targetFace, current, turnTo]);
 
-  const settledSpread =
-    sheet === null && riffle === null ? spreadForFace(current) : null;
+  const settledSpread = busy ? null : spreadForFace(current);
   useEffect(() => {
     if (settledSpread !== null) onSpreadSettled?.(settledSpread);
   }, [settledSpread, onSpreadSettled]);
+  useEffect(() => {
+    if (!busy) onFaceSettled?.(current);
+  }, [busy, current, onFaceSettled]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
