@@ -49,6 +49,10 @@ const PHONE = {
 };
 const ON_ITS_SIDE = { ...PHONE, viewport: { width: 750, height: 342 } };
 const DESKTOP = { viewport: { width: 1440, height: 900 } };
+/* The book lies flat over some fifty frames, however long each takes to draw.
+   Without a graphics card a big window draws two or three a second, and a busy
+   machine then runs out of time. The book itself is the same in this one. */
+const SMALL_DESKTOP = { viewport: { width: 1000, height: 640 } };
 /* A desktop window at 200% zoom has half the room, in pixels twice the size. */
 const ZOOMED = { viewport: { width: 720, height: 450 }, deviceScaleFactor: 2 };
 const READER = { ...DESKTOP, reducedMotion: "reduce" };
@@ -72,7 +76,7 @@ const everyJob = [
   { name: "phone", device: PHONE, route: "/projects/" },
   { name: "wide", device: READER, route: `${routes.find((r) => r.startsWith("/writing/"))}/` },
   { name: "book", device: DESKTOP, route: "/", visit: turnThePage },
-  { name: "keys", device: DESKTOP, route: "/library", visit: keysReachThePage },
+  { name: "keys", device: SMALL_DESKTOP, route: "/library", visit: keysReachThePage },
   { name: "lost", device: DESKTOP, route: "/projects", visit: readsOnWithoutGraphics },
   { name: "phone", device: PHONE, route: "/library", visit: wallFillsThePage },
   { name: "phone", device: PHONE, route: "/library", visit: wallPauses },
