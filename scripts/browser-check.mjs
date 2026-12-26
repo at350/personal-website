@@ -30,13 +30,17 @@ const isRedOnBlack = (rule, node) =>
 
 /* The library's columns are longer than the window they drift behind. axe does
    not see the window cut them off, so whichever cover has drifted level with
-   the buttons above seems to lie on top of them. */
+   the buttons above seems to lie on top of them. It names the next button too
+   when the cover seems to reach both. */
 const isBehindTheWall = (rule, node) => {
-  const near = node.any.flatMap((check) => check.relatedNodes ?? []);
+  const near = node.any
+    .flatMap((check) => check.relatedNodes ?? [])
+    .map(({ target }) => target.join(" "));
+  const isCover = (target) => target.includes(".media-col__track");
   return (
     rule === "target-size" &&
-    near.length > 0 &&
-    near.every(({ target }) => target.join(" ").includes(".media-col__track"))
+    near.some(isCover) &&
+    near.every((target) => isCover(target) || target.includes(".library__chip"))
   );
 };
 const isKnown = (rule, node) => isRedOnBlack(rule, node) || isBehindTheWall(rule, node);
