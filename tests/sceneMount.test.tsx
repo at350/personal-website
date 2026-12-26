@@ -143,11 +143,12 @@ describe("the scene, drawn from the catalogue alone", { timeout: 30_000 }, () =>
   });
 
   it("would notice a missing element", async () => {
-    await expect(
-      act(async () => {
+    // Fiber 9.8 throws out of act() itself, where 9.7 rejected its promise.
+    await expect(async () => {
+      await act(async () => {
         root.render(<torusKnotGeometry />);
         await Promise.resolve();
-      }),
-    ).rejects.toThrow(MISSING);
+      });
+    }).rejects.toThrow(MISSING);
   });
 });
