@@ -42,7 +42,23 @@ const jobs = [
   { name: "wide", device: READER, route: "/no-such-page", missing: true },
   { name: "book", device: DESKTOP, route: "/", visit: turnThePage },
   { name: "phone", device: PHONE, route: "/library", visit: wallFillsThePage },
+  // Every page of the issue on a sheet of its own; the open spread elsewhere.
+  { name: "print", device: READER, route: "/reader", visit: printsOneToASheet },
+  { name: "print", device: PHONE, route: "/projects", visit: printsOneToASheet },
+  { name: "print", device: DESKTOP, route: "/resume", visit: printsOneToASheet },
 ];
+
+async function printsOneToASheet(page) {
+  const reader = await page.locator(".reader > .reader__spread .reader__page").count();
+  const problems = [];
+  for (const format of ["Letter", "A4"]) {
+    const pdf = (await page.pdf({ format })).toString("latin1");
+    const sheets = pdf.match(/\/Type\s*\/Page\b(?!s)/g)?.length ?? 0;
+    const wanted = reader || 2;
+    if (sheets !== wanted) problems.push(`${format} takes ${sheets} sheets, not ${wanted}`);
+  }
+  return problems;
+}
 
 async function turnThePage(page) {
   const folio = page.locator(".bstage__folio");

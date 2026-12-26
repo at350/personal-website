@@ -13,6 +13,7 @@ import { lateModule } from "./lib/lateModule";
 const useBookView = lateModule(() => import("./routes/BookView"));
 import { refuseBook, useViewportMode } from "./magazine/useViewportMode";
 import { ReaderView } from "./routes/ReaderView";
+import { PrintSheet } from "./routes/PrintSheet";
 import { WritingPage } from "./routes/WritingPage";
 import { NotFound } from "./routes/NotFound";
 import { applyMeta } from "./lib/meta";
@@ -49,17 +50,23 @@ function IssueView() {
   }
   if (mode === "single") {
     return (
-      <SingleView
-        canOpenBook={canOpenBook}
-        onOpenBook={() => setPreference("book")}
-        onOpenReader={() => setPreference("reader")}
-      />
+      <>
+        <SingleView
+          canOpenBook={canOpenBook}
+          onOpenBook={() => setPreference("book")}
+          onOpenReader={() => setPreference("reader")}
+        />
+        <PrintSheet />
+      </>
     );
   }
   return (
-    <BookBoundary>
-      <BookRoute />
-    </BookBoundary>
+    <>
+      <BookBoundary>
+        <BookRoute />
+      </BookBoundary>
+      <PrintSheet />
+    </>
   );
 }
 

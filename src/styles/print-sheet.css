@@ -1,0 +1,94 @@
+/* Paper. One page of the issue to a sheet, at the page's own 3:4: a half-inch
+   margin leaves 7.5 by 10 inches on Letter and a little more height on A4. */
+
+/* Hidden, not only undrawn: the cover's entrance checks for it and stands
+   still, so the masthead is not printed halfway up. */
+.print-sheet {
+  display: none;
+  visibility: hidden;
+}
+
+@media print {
+  @page {
+    margin: 0.5in;
+  }
+
+  html,
+  body {
+    background: none !important;
+  }
+
+  .print-sheet {
+    display: block;
+    visibility: visible;
+  }
+
+  /* The canvas and the phone's window, while their pages stand in for them. */
+  #root:has(.print-sheet) > :not(.print-sheet),
+  .reader__mast,
+  .reader__foot,
+  .grain {
+    display: none !important;
+  }
+
+  .reader,
+  .reader__spread {
+    display: block;
+    max-width: none;
+    min-height: 0;
+    margin: 0;
+    padding: 0;
+    background: none;
+  }
+
+  /* A hair under the 7.5 inches, so rounding never spills onto a new sheet. */
+  .reader__page {
+    width: 100%;
+    max-width: 7.4in;
+    margin: 0 auto;
+    box-shadow: none;
+    break-after: page;
+    /* The black pages carry white type: without their ground it is lost. */
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+
+  .print-sheet > .reader__page:last-child,
+  .reader__spread:last-of-type > .reader__page:last-child {
+    break-after: auto;
+  }
+
+  .reader__page *,
+  .reader__page *::before,
+  .reader__page *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+  /* Eleven rows have to share one sheet with the page's folio. */
+  .proj-index[data-mode="reader"] {
+    padding-block: 9cqw 8cqw;
+  }
+
+  .proj-index[data-mode="reader"] .proj-index__row {
+    padding-block: 1.6cqw;
+  }
+
+  /* Chrome fragments a closed row's empty panel and lets the rules drift off
+     their rows; a block list with those panels gone keeps them together. */
+  .reader__page .proj-index__list {
+    display: block;
+  }
+
+  .reader__page .proj-index__item:not([data-open]) .proj-index__reveal {
+    display: none;
+  }
+
+  /* No one waits for a picture on paper: print it, never its placeholder. */
+  .reader__page .media-plate__thumb {
+    opacity: 1;
+  }
+
+  .reader__page .media-plate__media::after {
+    display: none;
+  }
+}
