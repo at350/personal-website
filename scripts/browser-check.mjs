@@ -78,6 +78,7 @@ const everyJob = [
   { name: "book", device: DESKTOP, route: "/", visit: turnThePage },
   { name: "keys", device: SMALL_DESKTOP, route: "/library", visit: keysReachThePage },
   { name: "lost", device: DESKTOP, route: "/projects", visit: readsOnWithoutGraphics },
+  { name: "book", device: SMALL_DESKTOP, route: "/projects", visit: modesReturnTheirGraphics },
   { name: "phone", device: PHONE, route: "/library", visit: wallFillsThePage },
   { name: "phone", device: PHONE, route: "/library", visit: wallPauses },
   { name: "touch", device: PHONE, route: "/projects", visit: everySwipeCounts },
@@ -163,6 +164,37 @@ async function readsOnWithoutGraphics(page) {
   });
   await page.locator("main.reader").waitFor({ timeout: 15_000 });
   return [];
+}
+
+/* The browser keeps sixteen WebGL contexts and takes the oldest, the book's,
+   when it needs another. So Ignite and Drift must not leave theirs behind. */
+async function modesReturnTheirGraphics(page) {
+  await page.locator(".bstage__canvas--drawn").waitFor({ timeout: 45_000 });
+  await page.evaluate(() => {
+    const made = [];
+    const getContext = HTMLCanvasElement.prototype.getContext;
+    /** @type {any} */ (HTMLCanvasElement.prototype).getContext = function (kind, ...rest) {
+      const context = getContext.call(this, kind, ...rest);
+      if (context && kind.startsWith("webgl")) made.push(context);
+      return context;
+    };
+    /** @type {any} */ (window).madeContexts = made;
+  });
+  for (const mode of ["ignite", "drift", "ignite", "drift"]) {
+    const button = page.locator(`.experience-dock button[aria-label^="${mode}" i]`);
+    await button.evaluate((element) => /** @type {HTMLElement} */ (element).click());
+    await page.locator(`.${mode}-cursor`).waitFor({ state: "attached", timeout: 45_000 });
+  }
+  const kept = await page.evaluate(async () => {
+    const contexts = /** @type {any} */ (window).madeContexts;
+    const left = () => contexts.filter((one) => !one.canvas.isConnected);
+    const held = () => left().filter((one) => !one.isContextLost()).length;
+    const until = performance.now() + 5000;
+    while (held() > 0 && performance.now() < until) await new Promise((next) => setTimeout(next, 50));
+    return left().length ? held() : -1;
+  });
+  if (kept < 0) return ["Ignite and Drift drew nothing, so nothing was checked"];
+  return kept > 0 ? [`${kept} canvases kept their graphics after they left the page`] : [];
 }
 
 async function wallFillsThePage(page) {

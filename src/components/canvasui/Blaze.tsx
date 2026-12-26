@@ -10,6 +10,7 @@ import {
   type CSSProperties,
   type ReactNode,
 } from "react";
+import { releaseContext } from "@/lib/release-context";
 
 export interface BlazeOptions {
   /** Height of the blaze zone as a fraction of the screen (0 to 1). */
@@ -709,6 +710,8 @@ export function createBlaze(
       }
       gl!.deleteBuffer(quad);
       if (htmlInCanvas) paintable.onpaint = null;
+      /* Local addition. */
+      releaseContext(gl!);
     },
   };
 }
