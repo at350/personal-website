@@ -16,7 +16,8 @@
    What a sheet carries is printed separately. All twenty faces at once meant
    a phone asked for every image in the issue at once, and the page on screen
    shared the line with the rest. So the first commit prints only the page it
-   opens on, and the others follow outward from there (usePrintRun). A face is
+   opens on, and the others follow outward from there (usePrintRun): the next
+   few at once, the rest when the reader turns a page. A face is
    printed once, ahead of being seen, and never taken back. */
 
 import {
@@ -88,6 +89,11 @@ function useOverflowState(
 
 /* ---- the print run ------------------------------------------------------ */
 
+/** Before the first turn the press stops this many pages out: enough to turn
+    into without a wait, and a visitor who only looks at the page they opened
+    does not pay for the pictures of the whole issue. */
+const RINGS_AHEAD = 3;
+
 /** A stalled image holds the next pages back no longer than this. */
 const RING_TIMEOUT_MS = 2500;
 
@@ -138,14 +144,16 @@ function whenImagesLand(root: HTMLElement | null, done: () => void): () => void 
 /** How far from the page on screen faces are printed: the page itself in the
     first commit, then one more ring of neighbours each time the last ring's
     images have landed and the thread is idle. The next page is therefore
-    always the next thing on the wire. Holds still while paper is moving. */
+    always the next thing on the wire. Holds still while paper is moving, and
+    RINGS_AHEAD out until the reader has turned a page. */
 function usePrintRun(
   paperRef: RefObject<HTMLDivElement | null>,
   busy: boolean,
+  reading: boolean,
 ): number {
   const [reach, setReach] = useState(0);
   useEffect(() => {
-    if (busy || reach >= TOTAL_FACES - 1) return;
+    if (busy || reach >= (reading ? TOTAL_FACES - 1 : RINGS_AHEAD)) return;
     let cancelIdle: (() => void) | null = null;
     const cancelImages = whenImagesLand(paperRef.current, () => {
       cancelIdle = whenIdle(() =>
@@ -156,7 +164,7 @@ function usePrintRun(
       cancelImages();
       cancelIdle?.();
     };
-  }, [paperRef, busy, reach]);
+  }, [paperRef, busy, reach, reading]);
   return reach;
 }
 
@@ -247,7 +255,10 @@ export function SinglePageView({
   const face = FACES[current];
   const underFace = sheet === null ? current : sheet + 1;
   const busy = sheet !== null || riffle !== null;
-  const reach = usePrintRun(paperRef, busy);
+  /* Latched, so that turning back to the first page does not stop the press. */
+  const [reading, setReading] = useState(false);
+  if (current !== openingFace && !reading) setReading(true);
+  const reach = usePrintRun(paperRef, busy, reading);
 
   /* Aim the paint at the turning sheet before the browser shows the commit —
      a backward turn's leaf must already lie flipped (--flip: 1) on its first
