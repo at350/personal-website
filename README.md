@@ -16,6 +16,7 @@ npm run dev        # http://localhost:5173
 npm run build      # type-checks, bundles, prerenders every route, writes rss.xml + sitemap.xml
 npm test           # engine, folio math, content schemas, media normalizers
 npm run test:browser  # every page of the build in Chrome: errors, layout, accessibility
+npm run test:size     # the build against its size limits (scripts/size-limits.mjs)
 npm run lint
 ```
 
