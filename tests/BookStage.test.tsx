@@ -11,6 +11,7 @@ vi.mock("@react-three/fiber", () => ({
 const scene = vi.hoisted(() => ({
   motion: null as null | {
     onSettled: (() => void) | null;
+    poseTarget: number;
     onPose: ((pose: number, handoff: number) => void) | null;
     target: number | null;
     pointerActive: boolean;
@@ -877,6 +878,33 @@ describe("BookStage page-turn input", () => {
     fireEvent.keyDown(window, { key: "Escape" });
     expect(onExperienceModeChange).toHaveBeenCalledTimes(1);
     expect(onExperienceModeChange).toHaveBeenLastCalledWith("read");
+  });
+
+  it("lays the page down for a keyboard and hands it the focus", async () => {
+    stubMatchMedia();
+    const { container } = renderStage(1);
+    const overlay = container.querySelector<HTMLElement>(".bstage__spread")!;
+    for (const image of Array.from(overlay.querySelectorAll("img"))) fireEvent.load(image);
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    scene.motion!.poseTarget = 0;
+
+    fireEvent.keyDown(document.body, { key: "Tab" });
+    expect(scene.motion!.poseTarget).toBe(1);
+
+    const skip = screen.getByRole("button", { name: "Go to the page" });
+    skip.focus();
+    fireEvent.click(skip);
+    // Not before the page is on stage: a hidden one cannot hold the focus.
+    act(() => scene.motion?.onPose?.(0.5, 0));
+    expect(document.activeElement).toBe(skip);
+    act(() => scene.motion?.onPose?.(1, 1));
+    expect(document.activeElement).toBe(overlay);
+
+    // A pointer away from the book lets it stand up again.
+    fireEvent.pointerMove(container.querySelector(".bstage")!, { clientX: 0, clientY: 0 });
+    expect(scene.motion!.poseTarget).toBe(0);
   });
 
   it("closes the contents menu on Escape while the folio or a row holds focus", () => {
