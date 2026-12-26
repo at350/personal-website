@@ -201,6 +201,7 @@ html.fn-lock-scroll body {
    over the cover's barcode or the colophon's closing mark would wash out
    content that was never going anywhere. */
 .single__fade {
+  --fade-paper: var(--washi);
   position: absolute;
   left: 0;
   right: 0;
@@ -210,13 +211,18 @@ html.fn-lock-scroll body {
   transition: opacity 180ms ease;
 }
 
+/* Black paper fades to black: white would also hide the white page number. */
+[data-page-tone="dark"] ~ .single__fade {
+  --fade-paper: var(--ink);
+}
+
 .single__fade--top {
   top: 0;
   height: calc(var(--page-pad) * 1.6);
   background: linear-gradient(
     to bottom,
-    var(--washi) 52%,
-    rgba(255, 255, 255, 0)
+    var(--fade-paper) 52%,
+    transparent
   );
 }
 
@@ -225,8 +231,8 @@ html.fn-lock-scroll body {
   height: calc(var(--page-pad) * 2);
   background: linear-gradient(
     to top,
-    var(--washi) 62%,
-    rgba(255, 255, 255, 0)
+    var(--fade-paper) 62%,
+    transparent
   );
 }
 
