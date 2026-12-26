@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { Link, useLocation } from "react-router";
 import { SPREADS, isRenderableFace, spreadForRoute } from "@/magazine/folio";
 import { PageFace } from "@/magazine/PageFace";
+import { keepPlace, keptPlace } from "@/lib/place";
 import "@/styles/reader.css";
 
 interface ReaderViewProps {
@@ -18,8 +19,14 @@ export function ReaderView({
 }: ReaderViewProps) {
   const location = useLocation();
 
-  // Deep links scroll to their spread.
+  // Deep links scroll to their spread; a reload or Back, to where it was left.
   useEffect(() => {
+    const place = keptPlace();
+    if (place !== null) {
+      // Where the browser has put the reader back already, it knows best.
+      if (window.scrollY === 0) window.scrollTo({ top: place, behavior: "instant" });
+      return;
+    }
     const index = spreadForRoute(location.pathname);
     if (index > 0) {
       document
@@ -27,6 +34,7 @@ export function ReaderView({
         ?.scrollIntoView({ block: "start" });
     }
   }, [location.pathname]);
+  useEffect(keepPlace, []);
 
   return (
     <main className="reader">
