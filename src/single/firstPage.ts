@@ -37,8 +37,9 @@ export function layOutFirstPage(): void {
   const printed = document.getElementById(ID);
   if (!(printed instanceof HTMLScriptElement)) return;
   if (document.documentElement.dataset.view !== "single") return;
-  // The entry names a spread with no URL of its own; this page is not it.
-  if (history.state?.usr?.bookSpread != null) return;
+  // The entry names a page with no URL of its own; this page is not it.
+  const entry = history.state?.usr;
+  if (entry?.bookSpread != null || entry?.face != null) return;
 
   const page = document.createElement("div");
   page.id = ID;
