@@ -15,6 +15,21 @@ export type PrintedMedia = Pick<
   isReading?: boolean;
 };
 
+/* LinkedIn has no bold, so writers paste mathematical letters that look bold:
+   "𝟭𝘀𝘁" for "1st". Our type has none of them, so a headline changes face halfway,
+   and a screen reader spells them out one symbol at a time or skips them. The
+   alphabets have holes that older letters fill (the italic h is ℎ), which count
+   only beside one of their own. A superscript (2⁸) is not one: it means more
+   than its digit. */
+const HOLES = String.raw`\u2102\u210a-\u2113\u2115\u2119-\u211d\u2124\u2128\u212c\u212d\u212f-\u2131\u2133\u2134`;
+const STYLED = new RegExp(
+  String.raw`[${HOLES}]*[\u{1d400}-\u{1d7ff}][\u{1d400}-\u{1d7ff}${HOLES}]*`,
+  "gu",
+);
+
+export const plainLetters = (text: string): string =>
+  text.replace(STYLED, (run) => run.normalize("NFKC"));
+
 /** The items some filter can seat, without the fields no plate prints. The
     excerpt is one of them: the drifting wall hides it (library.css), and with
     it every page and the first script were some 4 KB heavier, zipped. */
@@ -32,10 +47,10 @@ export function printedMedia(items: readonly MediaItem[]): PrintedMedia[] {
       return inAll || inKind;
     })
     .map((item) => {
-      const { id, source, kind, title, url, author, rating, year } = item;
+      const { id, source, kind, url, author, rating, year } = item;
       const { publishedAt, watchedAt, readAt, image, isRewatch, isReading } = item;
       return {
-        id, source, kind, title, url, author, rating, year,
+        id, source, kind, title: plainLetters(item.title), url, author, rating, year,
         publishedAt, watchedAt, readAt,
         ...(image && {
           image: {

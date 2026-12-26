@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { items } from "virtual:media-library";
 import { loadMedia } from "@/lib/media/store";
-import { printedMedia, WALL_CAPACITY } from "@/lib/media/printed";
+import { plainLetters, printedMedia, WALL_CAPACITY } from "@/lib/media/printed";
 
 const filters = ["all", "post", "film", "book", "article", "video", "photo", "link"];
 
@@ -23,6 +23,19 @@ describe("the pressed media library", () => {
         .map((item) => item.id);
     for (const filter of filters) {
       expect(seated(items, filter), filter).toEqual(seated(loadMedia(), filter));
+    }
+  });
+
+  it("sets a headline typed in look-alike bold letters in our own type", () => {
+    const [post] = loadMedia().filter((item) => item.kind === "post");
+    const title = "My team took home the 𝟭𝘀𝘁 𝗣𝗹𝗮𝗰𝗲…";
+    expect(printedMedia([{ ...post!, title }])[0]?.title).toBe("My team took home the 1st Place…");
+    expect(plainLetters("𝑤ℎ𝑦 and ℎ𝑜𝑤, 𝒮ℯ𝓇𝒾ℴ𝓊𝓈")).toBe("why and how, Serious");
+  });
+
+  it("leaves every other sign as it was written", () => {
+    for (const title of ["we reached 2⁸ followers", "Peel™ at ½ price 🍊", "ℝ, ℏ and №5", "天地 é ﬁ"]) {
+      expect(plainLetters(title)).toBe(title);
     }
   });
 });
