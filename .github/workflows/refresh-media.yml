@@ -65,7 +65,7 @@ jobs:
   refresh:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       # The overlay below replaces this checkout's own snapshot, and that copy
       # still has films the live one lost when letterboxd's feed shrank from
