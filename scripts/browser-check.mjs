@@ -46,6 +46,7 @@ const jobs = [
   { name: "wide", device: READER, route: `${routes.find((r) => r.startsWith("/writing/"))}/` },
   { name: "book", device: DESKTOP, route: "/", visit: turnThePage },
   { name: "keys", device: DESKTOP, route: "/library", visit: keysReachThePage },
+  { name: "lost", device: DESKTOP, route: "/projects", visit: readsOnWithoutGraphics },
   { name: "phone", device: PHONE, route: "/library", visit: wallFillsThePage },
   // Every page of the issue on a sheet of its own; the open spread elsewhere.
   { name: "print", device: READER, route: "/reader", visit: printsOneToASheet },
@@ -90,6 +91,16 @@ async function keysReachThePage(page) {
     Boolean(document.activeElement?.closest(".bstage__spread-pages")),
   );
   return inside ? [] : ["Tab does not reach the links on the page"];
+}
+
+async function readsOnWithoutGraphics(page) {
+  await page.locator(".bstage__canvas--drawn").waitFor({ timeout: 45_000 });
+  await page.evaluate(() => {
+    const canvas = document.querySelector(".bstage__canvas canvas");
+    canvas.getContext("webgl2").getExtension("WEBGL_lose_context").loseContext();
+  });
+  await page.locator("main.reader").waitFor({ timeout: 15_000 });
+  return [];
 }
 
 async function wallFillsThePage(page) {
