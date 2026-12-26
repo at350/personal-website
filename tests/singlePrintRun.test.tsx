@@ -78,10 +78,21 @@ describe("the print run", () => {
     expect(printedOf(container)).toEqual([0, 1]);
   });
 
+  it("stops three pages out until the reader turns one", () => {
+    const { container } = renderIssue();
+    for (let ring = 0; ring < 8; ring += 1) {
+      landImages(container);
+      act(() => vi.advanceTimersByTime(60));
+    }
+    expect(printedOf(container)).toEqual([0, 1, 2, 3]);
+  });
+
   it("prints outward from a deep link and ends with every page, for good", () => {
-    const start = faceForSpread(6);
     const { container } = renderIssue(6);
-    expect(printedOf(container)).toEqual([start]);
+    expect(printedOf(container)).toEqual([faceForSpread(6)]);
+    key("ArrowRight");
+    const start = faceForSpread(6) + 1;
+    // The page turned from and the one turned to are both down already.
     for (let ring = 1; ring < FACES.length; ring += 1) {
       landImages(container);
       act(() => vi.advanceTimersByTime(60));
