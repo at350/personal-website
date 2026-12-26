@@ -104,3 +104,39 @@ jobs:
           name: firefox-book
           path: /tmp/firefox-shots
           retention-days: 7
+
+  # Main and the pull request, each opened on a slow line, one after the other
+  # on the same machine.
+  speed:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: after
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: before
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: after/package-lock.json
+
+      - name: Build both
+        run: |
+          for side in before after; do
+            (cd "$side" && npm ci && npm run build)
+          done
+        env:
+          VITE_BASE: /
+          SITE_URL: https://alantai.me
+
+      # The runner image ships Chrome.
+      - run: node scripts/load-compare.mjs ../before/dist dist
+        working-directory: after
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
