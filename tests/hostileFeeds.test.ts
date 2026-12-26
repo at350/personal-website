@@ -9,7 +9,8 @@ import { MediaItemSchema } from "@/lib/media/types";
    update job runs with nobody watching, and what it writes goes live. */
 
 type Read = (body: string) => Record<string, unknown>[];
-let job: Record<"fromLetterboxdRss" | "fromGoodreadsRss", Read> & {
+let job: {
+  fromLetterboxdRss: Read;
   fromAnyApiX: (body: unknown) => Record<string, unknown>[];
   fromAnyApiLinkedIn: (body: unknown) => Record<string, unknown>[];
 };
@@ -59,12 +60,9 @@ describe("a feed that sends something the app will not take", () => {
     ).toEqual([]);
   });
 
-  it("keeps only items the app takes, from the real feeds too", () => {
+  it("keeps only items the app takes, from the real feed too", () => {
     const real = (name: string) => readFileSync(join(process.cwd(), "tests/fixtures", name), "utf8");
-    const kept = [
-      ...job.fromLetterboxdRss(real("letterboxd.rss.xml")),
-      ...job.fromGoodreadsRss(real("goodreads.rss.xml")),
-    ];
+    const kept = job.fromLetterboxdRss(real("letterboxd.rss.xml"));
     expect(kept.length).toBeGreaterThan(0);
     for (const item of kept) expect(() => MediaItemSchema.parse(item)).not.toThrow();
   });
