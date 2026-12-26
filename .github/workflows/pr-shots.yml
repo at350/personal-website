@@ -1,0 +1,119 @@
+# Puts before and after pictures of every page that looks different on the pull
+# request, so a visual change can be approved by looking at it.
+name: Pictures
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: shots-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # Builds and runs the pull request's code, so it may only read.
+  take:
+    # Dependabot and forks get a token that cannot post the result.
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: after
+
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: before
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: after/package-lock.json
+
+      - name: Build both
+        run: |
+          for side in before after; do
+            (cd "$side" && npm ci && npm run build)
+          done
+        env:
+          VITE_BASE: /
+          SITE_URL: https://alantai.me
+
+      # The runner image ships Chrome.
+      - run: node scripts/pr-shots.mjs ../before/dist dist ../shots
+        working-directory: after
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: shots
+          path: shots
+          retention-days: 7
+
+  # May write, so it runs nothing but git, gh and one script without packages.
+  post:
+    needs: take
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      pull-requests: write
+    # Two pull requests must not rebuild the pictures branch at once.
+    concurrency:
+      group: shots-branch
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      PR: ${{ github.event.pull_request.number }}
+      SHA: ${{ github.event.pull_request.head.sha }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: scripts
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: shots
+          path: shots
+
+      # A comment cannot hold a picture through the API, so the pictures sit on
+      # a branch of their own: one parentless commit with those of the pull
+      # requests still open, so it never grows with the history.
+      - name: Publish the pictures
+        run: |
+          git init -q pictures
+          cd pictures
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git config http.https://github.com/.extraheader "AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          git remote add origin "https://github.com/$REPO.git"
+          if git fetch -q --depth 1 origin pr-pictures; then
+            git checkout -q FETCH_HEAD -- .
+            open=$(gh api "repos/$REPO/pulls?state=open&per_page=100" -q '.[].number')
+            for kept in */; do
+              grep -qx "${kept%/}" <<<"$open" || rm -rf "$kept"
+            done
+          fi
+          rm -rf "$PR"
+          mkdir -p "$PR/$SHA"
+          cp ../shots/* "$PR/$SHA/"
+          git checkout -q --orphan pictures
+          git add -A
+          git commit -qm "Pictures of the open pull requests"
+          git push -q --force origin pictures:pr-pictures
+
+      - name: Comment
+        run: |
+          node scripts/pr-shots-comment.mjs shots "https://raw.githubusercontent.com/$REPO/pr-pictures/$PR/$SHA" > comment.md
+          id=$(gh api "repos/$REPO/issues/$PR/comments?per_page=100" -q '[.[] | select(.body | startswith("<!-- pr-shots -->"))][0].id // empty')
+          if [ -n "$id" ]; then
+            gh api -X PATCH "repos/$REPO/issues/comments/$id" -F body=@comment.md -q .html_url
+          else
+            gh api "repos/$REPO/issues/$PR/comments" -F body=@comment.md -q .html_url
+          fi
