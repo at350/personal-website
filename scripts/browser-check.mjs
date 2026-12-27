@@ -98,6 +98,10 @@ const everyJob = [
   { name: "print", device: READER, route: "/reader", visit: printsOneToASheet },
   { name: "print", device: PHONE, route: "/projects", visit: printsOneToASheet },
   { name: "print", device: DESKTOP, route: "/resume", visit: printsOneToASheet },
+  // A note or a case study prints alone, without the grey round it.
+  ...routes
+    .filter((route) => standalone(route) && route !== "/reader")
+    .map((route) => ({ name: "print", device: DESKTOP, route, visit: printsOnlyItsPaper })),
 ];
 const jobs = everyJob.filter(
   ({ name, visit }) => !WEBKIT || !(CHROME_ONLY.includes(name) || visit === keysReachThePage),
@@ -112,6 +116,24 @@ async function printsOneToASheet(page) {
     const wanted = reader || 2;
     if (sheets !== wanted) problems.push(`${format} takes ${sheets} sheets, not ${wanted}`);
   }
+  return problems;
+}
+
+/* Room left under the paper goes on to a last sheet with nothing on it. */
+async function printsOnlyItsPaper(page) {
+  await page.emulateMedia({ media: "print" });
+  const { room, shadow } = await page.evaluate(() => {
+    const main = /** @type {Element} */ (document.querySelector("#root > :not(.prerender) article")?.parentElement);
+    const paper = /** @type {Element} */ (main.querySelector("article"));
+    return {
+      room: Math.round(main.getBoundingClientRect().height - paper.getBoundingClientRect().height),
+      shadow: getComputedStyle(paper).boxShadow,
+    };
+  });
+  await page.emulateMedia({ media: null });
+  const problems = [];
+  if (room > 0) problems.push(`prints ${room}px of empty room round the paper`);
+  if (shadow !== "none") problems.push("prints the shadow of the paper");
   return problems;
 }
 

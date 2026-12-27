@@ -58,6 +58,27 @@
   color: var(--shu);
 }
 
+/* On paper the sheet is the sheet: no void round it, no shadow, no link back. */
+@media print {
+  .reading {
+    display: block;
+    min-height: 0;
+    padding: 0;
+    background: none;
+  }
+
+  .reading__column {
+    margin-inline: auto;
+    padding: 0;
+    background: none;
+    box-shadow: none;
+  }
+
+  .reading__footer {
+    display: none;
+  }
+}
+
 /* 404 */
 .lost {
   min-height: 100vh;

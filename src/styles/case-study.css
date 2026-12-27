@@ -168,3 +168,29 @@
   line-height: 1.4;
   text-transform: none;
 }
+
+/* On paper the sheet is the sheet: no void round it, no shadow, no links to
+   the next page. */
+@media print {
+  .case {
+    display: block;
+    min-height: 0;
+    padding: 0;
+    background: none;
+  }
+
+  .case__sheet {
+    max-width: none;
+    padding-block: 0;
+    box-shadow: none;
+  }
+
+  .case__figure,
+  .case__text {
+    break-inside: avoid;
+  }
+
+  .case__foot {
+    display: none;
+  }
+}
