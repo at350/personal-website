@@ -1,19 +1,19 @@
-/* Opens a production build in Firefox: every page in a desktop window and a
-   narrow one, the 3D book, and its two other modes, Ignite and Drift. The book
-   prints each page into a picture before it draws it, and every browser engine
-   makes that picture its own way, so a book that is right in Chrome can still
-   have blank paper here. Ignite and Drift add shaders that each browser
-   compiles for itself.
+/* Opens the 3D book in a production build, in each browser engine: every page of
+   it, a turn, and its two other modes, Ignite and Drift. The book prints each
+   page into a picture before it draws it, and every engine makes that picture
+   its own way, so a book that is right in Chrome can still have blank paper in
+   Safari. Ignite and Drift add shaders that each browser compiles for itself.
 
-     npx playwright-core install firefox
-     npm run build && node scripts/firefox-check.mjs
+     npm run build && BROWSER=firefox node scripts/book-check.mjs
 
-   On Linux without a screen, put `xvfb-run -a` in front: Firefox has no WebGL
-   there otherwise.
+   BROWSER is firefox, webkit (Safari's engine) or, left out, Chrome.
+   `npx playwright-core install firefox webkit` gets the first two. On Linux
+   without a screen, put `xvfb-run -a` in front: Firefox has no WebGL there
+   otherwise.
 
-   scripts/browser-check.mjs reads the same pages in Chrome and Safari's engine,
-   and holds them to the accessibility rules. BROWSER=chromium runs this one in
-   Chrome instead, to tell a fault of Firefox from a fault of the page. */
+   scripts/browser-check.mjs reads the same pages in the reader and phone views,
+   in Chrome and Safari's engine, and holds them to the accessibility rules. It
+   does not run in Firefox, so there this one opens those views as well. */
 import { mkdirSync } from "node:fs";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -37,9 +37,14 @@ const { staticRoutes } = await import(pathToFileURL(resolve("dist-ssr/entry.js")
 const routes = staticRoutes();
 const isBook = (route) => route !== "/reader" && !/^\/(writing|projects)\//.test(route);
 
-const jobs = [
+const BROWSER = process.env.BROWSER ?? "chromium";
+
+const otherViews = [
   ...routes.map((route) => ({ name: "wide", device: WIDE, route })),
   ...routes.map((route) => ({ name: "narrow", device: NARROW, route })),
+];
+const jobs = [
+  ...(BROWSER === "firefox" ? otherViews : []),
   ...routes.filter(isBook).map((route) => ({ name: "book", device: BOOK, route, visit: opensPrinted })),
   { name: "turn", device: BOOK, route: "/projects", visit: turnsThePage },
   { name: "ignite", device: BOOK, route: "/projects", visit: burnsThePage },
@@ -51,6 +56,15 @@ async function opens(page) {
   await page.locator(".bstage__canvas--drawn, main.reader").first().waitFor({ timeout: SLOW });
   if (await page.locator("main.reader").count()) throw new Error("the reader opened in place of the book");
   await page.locator(".bstage__arrow:not([disabled])").first().waitFor({ timeout: SLOW });
+  // The book fades in, and a fast machine can look at it while it is still pale.
+  await page.waitForFunction(
+    () => {
+      const canvas = document.querySelector(".bstage__canvas--drawn");
+      return canvas !== null && getComputedStyle(canvas).opacity === "1";
+    },
+    undefined,
+    { timeout: SLOW },
+  );
 }
 
 /** Which of the open pages came out as bare paper. */
@@ -225,15 +239,19 @@ async function check(browser, base, { device, route, visit }) {
   return problems;
 }
 
-const { chromium, firefox } = await loadPlaywright();
+const { chromium, firefox, webkit } = await loadPlaywright();
+const launch = {
+  firefox: () => firefox.launch(),
+  webkit: () => webkit.launch(),
+  chromium: () =>
+    chromium.launch({
+      executablePath: chromeExecutable(),
+      args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
+    }),
+}[BROWSER];
+if (!launch) throw new Error(`BROWSER is firefox, webkit or chromium, not ${BROWSER}`);
 const { url, close } = await serve("dist");
-const browser =
-  process.env.BROWSER === "chromium"
-    ? await chromium.launch({
-        executablePath: chromeExecutable(),
-        args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
-      })
-    : await firefox.launch();
+const browser = await launch();
 
 let failed = 0;
 const queue = [...jobs];
