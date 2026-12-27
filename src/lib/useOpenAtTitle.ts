@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef } from "react";
 import { useNavigationType } from "react-router";
+import { pageArrived } from "./pageTurn";
 
 /** For a page of its own, reached by a link: a note or a case study.
 
@@ -14,9 +15,11 @@ export function useOpenAtTitle(page: string | undefined) {
   const title = useRef<HTMLHeadingElement>(null);
   const followed = useNavigationType() === "PUSH";
   useLayoutEffect(() => {
-    if (!followed) return;
-    window.scrollTo({ top: 0, behavior: "instant" });
-    title.current?.focus({ preventScroll: true });
+    if (followed) {
+      window.scrollTo({ top: 0, behavior: "instant" });
+      title.current?.focus({ preventScroll: true });
+    }
+    pageArrived();
   }, [followed, page]);
   return title;
 }

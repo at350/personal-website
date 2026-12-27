@@ -216,7 +216,8 @@ async function noteTakesTheFocus(page) {
 async function nextStartsAtItsTop(page) {
   const problems = [];
   const first = await page.locator(".case__title").textContent();
-  await page.locator(".case__next").click();
+  // Twice, as some people click every link. It is still one page turned.
+  await page.locator(".case__next").dblclick();
   await page.waitForFunction(
     (was) => document.querySelector(".case__title")?.textContent !== was,
     first,
@@ -225,6 +226,9 @@ async function nextStartsAtItsTop(page) {
     depth: Math.round(window.scrollY),
     on: document.activeElement?.className,
   }));
+  await page
+    .waitForFunction(() => !document.documentElement.dataset.pageMove, null, { timeout: 15_000 })
+    .catch(() => problems.push("the page never finishes its turn"));
   if (depth !== 0) problems.push(`the next case study opens ${depth}px down`);
   if (on !== "case__title") problems.push("the focus is not on the title of the case study");
   return problems;
