@@ -703,6 +703,26 @@ describe("media store", () => {
     expect(merged).toHaveLength(3);
   });
 
+  it("mergeMedia shows a hand-entered book as its shelf has it now", () => {
+    const entered = makeItem({
+      id: "goodreads:1",
+      title: "a book",
+      source: "goodreads",
+      kind: "book",
+      isReading: true,
+    });
+    const shelved = makeItem({
+      id: "goodreads:1",
+      title: "a book",
+      source: "goodreads",
+      kind: "book",
+      rating: 4,
+      excerpt: "finished it on the train",
+    });
+    expect(mergeMedia([entered], [shelved])).toEqual([shelved]);
+    expect(mergeMedia([entered], [])).toEqual([entered]);
+  });
+
   it("mergeMedia sorts publishedAt desc with undefined dates sinking", () => {
     const seed = [
       makeItem({

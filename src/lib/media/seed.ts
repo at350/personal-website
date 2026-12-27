@@ -150,8 +150,9 @@ export const CURATED_MEDIA_SEED: MediaItem[] = z.parse(z.array(MediaItemSchema),
     publishedAt: "2011-08-20T00:00:00.000Z",
     tags: ["Software", "Business"],
   },
-  // Goodreads retired its RSS feeds in October 2026, so changes to its shelves
-  // are entered here. An entry wins over live.json for the same id.
+  // Goodreads retired its RSS feeds in October 2026; the refresh job now reads
+  // both shelves from the public widget (scripts/lib/goodreads.mjs). A book
+  // entered here shows only while live.json does not have the same id.
   {
     id: "goodreads:99561",
     source: "goodreads",
