@@ -440,6 +440,7 @@ async function openWithoutApp(page, address, { how, spread }) {
   );
   await page.goto(address, { waitUntil: "load" });
   await page.locator(".prerender .reader__spread").first().waitFor();
+  await page.evaluate(() => document.fonts.ready);
   const left = await page.locator(".entry-press, #first-page").filter({ visible: true }).count();
   const problems = left ? ["the loader or the phone's first page is still up"] : [];
   // A spread stops a little short of the top, clear of the masthead.

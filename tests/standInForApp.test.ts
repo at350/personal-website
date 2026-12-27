@@ -51,6 +51,18 @@ describe("when the app never comes", () => {
     window.history.replaceState(null, "", "/");
   });
 
+  it("goes there again once everything has loaded", () => {
+    const shown: string[] = [];
+    Element.prototype.scrollIntoView = vi.fn(function (this: Element) { shown.push(this.id); });
+    const state = vi.spyOn(document, "readyState", "get").mockReturnValue("interactive");
+    window.history.replaceState(null, "", "/library");
+    lose(app());
+    window.dispatchEvent(new Event("load"));
+    expect(shown).toEqual(["spread-library", "spread-library"]);
+    state.mockRestore();
+    window.history.replaceState(null, "", "/");
+  });
+
   it("does nothing when some other script fails", () => {
     lose(document.querySelector("script[defer]")!);
     trip("chrome-extension://x/content.js");
