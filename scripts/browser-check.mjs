@@ -79,6 +79,8 @@ const everyJob = [
   { name: "small", device: SMALL_PHONE, route: "/projects", visit: pageFadesIntoItsPaper },
   { name: "small", device: SMALL_PHONE, route: "/resume", visit: pageFadesIntoItsPaper },
   { name: "keys", device: ZOOMED, route: "/writing", visit: noteTakesTheFocus },
+  { name: "next", device: PHONE, route: "/projects/peel", visit: nextStartsAtItsTop },
+  { name: "next", device: DESKTOP, route: "/projects/peel", visit: nextStartsAtItsTop },
   // An address with a slash on the end opens the same page, not a 404.
   { name: "phone", device: PHONE, route: "/projects/" },
   { name: "wide", device: READER, route: `${routes.find((r) => r.startsWith("/writing/"))}/` },
@@ -175,6 +177,24 @@ async function noteTakesTheFocus(page) {
   await page.locator(".reading__title").waitFor();
   const on = await page.evaluate(() => document.activeElement?.className);
   return on === "reading__title" ? [] : ["the focus is not on the title of the note"];
+}
+
+/** The link to the next case study is at the foot of this one. */
+async function nextStartsAtItsTop(page) {
+  const problems = [];
+  const first = await page.locator(".case__title").textContent();
+  await page.locator(".case__next").click();
+  await page.waitForFunction(
+    (was) => document.querySelector(".case__title")?.textContent !== was,
+    first,
+  );
+  const { depth, on } = await page.evaluate(() => ({
+    depth: Math.round(window.scrollY),
+    on: document.activeElement?.className,
+  }));
+  if (depth !== 0) problems.push(`the next case study opens ${depth}px down`);
+  if (on !== "case__title") problems.push("the focus is not on the title of the case study");
+  return problems;
 }
 
 async function readsOnWithoutGraphics(page) {

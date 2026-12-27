@@ -2,7 +2,7 @@ import { join } from "node:path";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router";
 import sharp from "sharp";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { caseStudies, caseStudyPath } from "@/lib/case-studies";
 import { projects } from "@/lib/content";
 import { metaForPath } from "@/lib/route-meta";
@@ -70,6 +70,22 @@ describe("case studies", () => {
     expect(within(foot).getByRole("link", { name: /^Next/ }).getAttribute("href")).toBe(
       caseStudyPath(caseStudies[0]!.id),
     );
+  });
+
+  it("starts the next case study at its top, with the focus on its title", () => {
+    const scrollTo = vi.spyOn(window, "scrollTo").mockImplementation(() => {});
+    open(caseStudyPath(caseStudies[0]!.id));
+    // Opened by its address: the browser's own business.
+    expect(scrollTo).not.toHaveBeenCalled();
+    for (const { id } of [...caseStudies.slice(1), caseStudies[0]!]) {
+      scrollTo.mockClear();
+      fireEvent.click(screen.getByRole("link", { name: /^Next/ }));
+      const title = screen.getByRole("heading", { level: 1 });
+      expect(title.textContent).toBe(projects.find((entry) => entry.id === id)!.name);
+      expect(document.activeElement).toBe(title);
+      expect(scrollTo).toHaveBeenCalledWith({ top: 0, behavior: "instant" });
+    }
+    scrollTo.mockRestore();
   });
 
   it("opens each case study from its picture and from its row in the index", () => {

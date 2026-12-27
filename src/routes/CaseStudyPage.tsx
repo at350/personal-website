@@ -7,12 +7,14 @@ import {
   type CaseFigure,
 } from "@/lib/case-studies";
 import { withBasePath } from "@/lib/basePath";
+import { useOpenAtTitle } from "@/lib/useOpenAtTitle";
 import { NotFound } from "./NotFound";
 import "@/styles/case-study.css";
 
 /** The long version of one project, led by its pictures. */
 export function CaseStudyPage() {
   const { id } = useParams();
+  const titleRef = useOpenAtTitle(id);
   const study = caseStudyFor(id);
   const project = projects.find((entry) => entry.id === id);
   if (!study || !project) return <NotFound />;
@@ -25,7 +27,9 @@ export function CaseStudyPage() {
     <main className="case">
       <article className="case__sheet">
         <header className="case__head">
-          <h1 className="case__title">{project.name}</h1>
+          <h1 className="case__title" ref={titleRef} tabIndex={-1}>
+            {project.name}
+          </h1>
           <p className="case__dek">{study.dek}</p>
         </header>
 
