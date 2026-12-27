@@ -10,8 +10,8 @@
 // (scripts/lib/film-history.mjs). The snapshot also remembers when each paid
 // lane was last tried (`anyapiAttempts`), which is what holds those lanes to
 // twice a week. The site merges this snapshot with the hand-verified seed at
-// load time (seed wins on id collisions — see src/lib/media/store.ts). Always
-// exits 0 (cron-safe).
+// load time (the seed wins on id collisions, except for books: see
+// src/lib/media/store.ts). Always exits 0 (cron-safe).
 //
 // Thumbnails are mirrored into public/media/thumbs/, and any wider than its
 // plate can show gets a right-sized WebP sibling the item points at instead

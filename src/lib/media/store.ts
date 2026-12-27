@@ -7,10 +7,10 @@ import liveRaw from "./live.json?raw";
 
 /**
  * The media store merges the build-time snapshot (`live.json`, written by
- * `scripts/refresh-media.mjs`) with the hand-verified seed. The seed always
- * wins on id collisions so a feed can never overwrite verified content, and
- * any invalid snapshot item is silently dropped — failures never break the
- * page.
+ * `scripts/refresh-media.mjs`) with the hand-verified seed. The seed wins on
+ * id collisions so a feed can never overwrite verified content, except for a
+ * book, which changes on its Goodreads shelf after it is entered here. Any
+ * invalid snapshot item is silently dropped — failures never break the page.
  */
 
 const LiveSnapshotSchema = z.object({
@@ -39,11 +39,18 @@ function byPublishedAtDesc(a: MediaItem, b: MediaItem): number {
   return b.publishedAt.localeCompare(a.publishedAt);
 }
 
-/** Merge live items into the seed: seed wins on id collision, newest first. */
+/**
+ * Merge live items into the seed, newest first. The seed wins on id collision,
+ * but a book entered by hand only stands in until its shelf is read: the shelf
+ * has the rating, the review and the READING mark as they are now.
+ */
 export function mergeMedia(seed: MediaItem[], live: MediaItem[]): MediaItem[] {
   const byId = new Map<string, MediaItem>();
   for (const item of live) byId.set(item.id, item);
-  for (const item of seed) byId.set(item.id, item);
+  for (const item of seed) {
+    if (item.source === "goodreads" && byId.has(item.id)) continue;
+    byId.set(item.id, item);
+  }
   return [...byId.values()].sort(byPublishedAtDesc);
 }
 
