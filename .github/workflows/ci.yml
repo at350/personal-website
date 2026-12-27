@@ -136,6 +136,9 @@ jobs:
           BROWSER: webkit
           SHOTS: /tmp/safari-shots
 
+      - run: node scripts/debug-book.mjs
+        if: ${{ !cancelled() && runner.os == 'macOS' }}
+
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}
         with:
