@@ -359,6 +359,12 @@
   transform: translateY(0);
 }
 
+/* The reader has put it away, and the pointer or the focus is still on it. */
+.resume2 .marginalia[data-dismissed] .marginalia__note {
+  opacity: 0;
+  visibility: hidden;
+}
+
 /* Bottom-of-page group opens upward instead. */
 .resume2__group--up .marginalia__note {
   top: auto;
