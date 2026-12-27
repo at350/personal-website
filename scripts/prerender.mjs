@@ -10,6 +10,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import sharp from "sharp";
 import { withPolicy } from "./content-policy.mjs";
 import { inlineScript } from "./inline-script.mjs";
 
@@ -175,6 +176,11 @@ Sitemap: ${site}/sitemap.xml
 `;
 }
 
+/** One share card: the picture cut to the card's shape from its top edge,
+    where these pictures keep their names and their subjects. */
+export const cutShareImage = (source, { width, height }) =>
+  sharp(source).resize(width, height, { fit: "cover", position: "top" }).jpeg({ quality: 82, mozjpeg: true });
+
 async function main() {
   const root = process.cwd();
   const dist = resolve(root, "dist");
@@ -196,7 +202,7 @@ async function main() {
     console.error(error);
     process.exit(1);
   }
-  const { render, staticRoutes, sitemapRoutes, pictureHosts, dispatches, FEED, SITE_URL: SITE } = press;
+  const { render, staticRoutes, sitemapRoutes, pictureHosts, dispatches, shareCuts, FEED, SITE_URL: SITE } = press;
 
   const shellPath = resolve(dist, "index.html");
   if (!existsSync(shellPath)) {
@@ -237,6 +243,12 @@ async function main() {
     }
   }
 
+  for (const cut of shareCuts) {
+    const file = resolve(dist, cut.file.slice(1));
+    mkdirSync(dirname(file), { recursive: true });
+    await cutShareImage(resolve(dist, cut.source.slice(1)), cut).toFile(file);
+  }
+
   /* GitHub Pages has no rewrite layer: an unknown path is served this file
      with a 404 status, and the app decides what to show. It stays a plain shell, default head and empty
      root, because there is no page to print. */
@@ -249,7 +261,7 @@ async function main() {
   writeFileSync(resolve(dist, "robots.txt"), robotsFor(SITE));
 
   console.log(
-    `prerender: ${routes.length} routes printed (${listed.length} in the sitemap), plus 404.html, rss.xml, sitemap.xml and robots.txt`,
+    `prerender: ${routes.length} routes printed (${listed.length} in the sitemap), plus ${shareCuts.length} share cards, 404.html, rss.xml, sitemap.xml and robots.txt`,
   );
 }
 

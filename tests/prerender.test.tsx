@@ -5,11 +5,13 @@
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { XMLValidator } from "fast-xml-parser";
+import type { Sharp } from "sharp";
 import { describe, expect, it } from "vitest";
 import { render, sitemapRoutes, staticRoutes } from "@/prerender/entry";
 import { SPREADS } from "@/magazine/folio";
 import { caseStudies } from "@/lib/case-studies";
 import { about, dispatches, siteMeta } from "@/lib/content";
+import { shareCuts } from "@/lib/share-image";
 import { BASE_TITLE, FEED, OG_IMAGE, SITE_URL, metaForPath } from "@/lib/route-meta";
 import type { Dispatch } from "@/lib/content-types";
 
@@ -27,6 +29,7 @@ interface Bindery {
   feedFor: (site: string, feed: typeof FEED, dispatches: readonly Dispatch[]) => string;
   sitemapFor: (site: string, routes: readonly string[]) => string;
   robotsFor: (site: string) => string;
+  cutShareImage: (source: string, size: { width: number; height: number }) => Sharp;
 }
 
 const loadBindery = async (): Promise<Bindery> =>
@@ -91,6 +94,21 @@ describe("the press run", { timeout: 30_000 }, () => {
     /* The static document has no other mode to open, so no mast buttons. */
     expect(body).not.toContain("open as book");
     expect(body).not.toContain("read as pages");
+  });
+
+  it("gives every case study a share card of its own, cut to the size its head says", async () => {
+    const { cutShareImage } = await loadBindery();
+    expect(shareCuts).toHaveLength(caseStudies.length);
+    for (const [index, { id }] of caseStudies.entries()) {
+      const { source, file, width, height } = shareCuts[index]!;
+      const { head } = render(`/projects/${id}`);
+      expect(head).toContain(`<meta property="og:image" content="${SITE_URL}${file}" />`);
+      expect(head).toContain(`<meta name="twitter:image" content="${SITE_URL}${file}" />`);
+      expect(head).toContain(`<meta property="og:image:type" content="image/jpeg" />`);
+      const { info } = await cutShareImage(join(process.cwd(), "public", source), { width, height })
+        .toBuffer({ resolveWithObject: true });
+      expect(info, id).toMatchObject({ format: "jpeg", width: 1200, height: 630 });
+    }
   });
 
   /* The stack is hidden once JavaScript runs, so nothing in it may download
