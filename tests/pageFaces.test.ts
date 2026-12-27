@@ -6,7 +6,7 @@ import {
   spreadFaces,
   turnFaces,
 } from "@/book3d/pageFaces";
-import { createBurnPagePlan } from "@/ignite/IgniteBook";
+import { createBurnPagePlan } from "@/ignite/burnStack";
 import { SPREADS } from "@/magazine/folio";
 
 const LAST = SPREADS.length - 1;
