@@ -7,6 +7,7 @@ import {
   releaseMosaicDrift,
   resetMosaicDrift,
   setMosaicPaused,
+  travelToShow,
 } from "@/components/mosaicDrift";
 
 /** Just enough of a CSS animation for the clock: a time, a loop, a state. */
@@ -203,5 +204,102 @@ describe("a wall on a phone page out of sight", () => {
     registerMosaicTrack(track, "all:verso:0", false, false)();
     await turn(sheet, "under");
     expect(animation.playState).toBe("paused");
+  });
+});
+
+describe("travelToShow", () => {
+  const FRAME = 400;
+  const LOOP = 2000;
+  const show = (travelled: number, top: number, height = 100) =>
+    travelToShow(travelled, { top, height }, FRAME, LOOP);
+
+  it("leaves a column alone whose plate is already whole in the window", () => {
+    expect(show(500, 650)).toBe(500);
+  });
+
+  it("goes no further than it must, up or down, and leaves room for the ring", () => {
+    expect(show(0, 1000)).toBe(1000 + 100 + 28 - FRAME);
+    expect(show(1500, 1000)).toBe(1000 - 28);
+  });
+
+  it("shows the first plate from the top, and the top of one taller than the window", () => {
+    expect(show(900, 0)).toBe(0);
+    expect(show(0, 700, 600)).toBe(700);
+  });
+
+  it("never reaches the seam, where the loop would start again", () => {
+    expect(show(0, 1995, FRAME)).toBeLessThan(LOOP);
+  });
+});
+
+describe("a plate the keyboard is on", () => {
+  const box = (top: number, height: number) => () => ({ top, height }) as DOMRect;
+
+  /** A column with a 400px window and a 1000px copy, its plate 600px down. */
+  function column(animation: ReturnType<typeof fakeAnimation>, scale = 1, byKeyboard = true) {
+    const frame = document.createElement("div");
+    const track = trackWith(animation);
+    track.innerHTML = '<li data-copy="0"><a href="#">Plate</a></li><li data-copy="1"></li>';
+    frame.append(track);
+    document.body.append(frame);
+    const plate = track.querySelector("a")!;
+    const matches = plate.matches.bind(plate);
+    plate.matches = ((selector: string) =>
+      selector === ":focus-visible" ? byKeyboard : matches(selector)) as typeof plate.matches;
+    plate.scrollIntoView = () => {};
+    plate.getBoundingClientRect = box(600 * scale, 100 * scale);
+    track.getBoundingClientRect = box(0, 2000 * scale);
+    Object.defineProperty(track, "offsetHeight", { value: 2000 });
+    Object.defineProperty(frame, "clientHeight", { value: 400 });
+    Object.defineProperty(track.lastElementChild!, "offsetTop", { value: 1000 });
+    return { frame, track, plate };
+  }
+
+  it("is brought into the window, and the column waits until the focus leaves", () => {
+    const animation = fakeAnimation(10_000);
+    const { frame, track, plate } = column(animation);
+    const leave = registerMosaicTrack(track, "all:verso:0", false, false);
+    frame.scrollTop = 300;
+    plate.focus();
+    // 600 + 100 + 28 of room - 400 of window = 328 of the 1000 it travels.
+    expect(animation.currentTime).toBeCloseTo(3_280);
+    expect(animation.playState).toBe("paused");
+    expect(frame.scrollTop).toBe(0);
+    expect(mosaicDriftAdvanced()).toBe(true);
+    plate.blur();
+    expect(animation.playState).toBe("running");
+    leave();
+  });
+
+  it("is found on a reversed column, and on a page the book has scaled", () => {
+    const animation = fakeAnimation(10_000, 9_999);
+    const { track, plate } = column(animation, 0.5);
+    const leave = registerMosaicTrack(track, "all:verso:1", true, false);
+    animation.currentTime = 9_999;
+    plate.focus();
+    expect(animation.currentTime).toBeCloseTo(6_720);
+    leave();
+  });
+
+  it("stays still through a pause the reader asked for", () => {
+    const animation = fakeAnimation(10_000);
+    const { track, plate } = column(animation);
+    const leave = registerMosaicTrack(track, "all:verso:0", false, false);
+    setMosaicPaused(true);
+    plate.focus();
+    expect(animation.currentTime).toBeCloseTo(3_280);
+    plate.blur();
+    expect(animation.playState).toBe("paused");
+    leave();
+  });
+
+  it("does not stop the column for a press", () => {
+    const animation = fakeAnimation(10_000);
+    const { track, plate } = column(animation, 1, false);
+    const leave = registerMosaicTrack(track, "all:verso:0", false, false);
+    plate.focus();
+    expect(animation.playState).toBe("running");
+    expect(animation.currentTime).toBe(0);
+    leave();
   });
 });
