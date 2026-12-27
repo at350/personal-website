@@ -151,3 +151,57 @@ describe("the reader's pause", () => {
     expect(animation.playState).toBe("paused");
   });
 });
+
+describe("a wall on a phone page out of sight", () => {
+  function sheetWith(animation: ReturnType<typeof fakeAnimation>, role: string) {
+    const sheet = document.createElement("div");
+    sheet.className = "single__sheet";
+    sheet.dataset.role = role;
+    const track = trackWith(animation);
+    sheet.append(track);
+    return { sheet, track };
+  }
+  /** The view changes the role; the wall hears of it a microtask later. */
+  const turn = async (sheet: HTMLElement, role: string) => {
+    sheet.dataset.role = role;
+    await Promise.resolve();
+  };
+
+  it("waits until its page is turned to, and stops where it was after", async () => {
+    const animation = fakeAnimation(30_000);
+    const { sheet, track } = sheetWith(animation, "idle");
+    registerMosaicTrack(track, "all:verso:0", false, false);
+    expect(animation.playState).toBe("paused");
+
+    await turn(sheet, "leaf");
+    expect(animation.playState).toBe("running");
+    await turn(sheet, "under");
+    expect(animation.playState).toBe("running");
+
+    animation.currentTime = 12_000;
+    await turn(sheet, "idle");
+    expect(animation.playState).toBe("paused");
+    await turn(sheet, "under");
+    expect(animation.currentTime).toBe(12_000);
+  });
+
+  it("stays still under the reader's pause, and out of sight after it", async () => {
+    const animation = fakeAnimation(30_000);
+    const { sheet, track } = sheetWith(animation, "idle");
+    registerMosaicTrack(track, "all:verso:0", false, false);
+    setMosaicPaused(true);
+    await turn(sheet, "under");
+    expect(animation.playState).toBe("paused");
+    await turn(sheet, "idle");
+    setMosaicPaused(false);
+    expect(animation.playState).toBe("paused");
+  });
+
+  it("is no longer followed once the column leaves", async () => {
+    const animation = fakeAnimation(30_000);
+    const { sheet, track } = sheetWith(animation, "idle");
+    registerMosaicTrack(track, "all:verso:0", false, false)();
+    await turn(sheet, "under");
+    expect(animation.playState).toBe("paused");
+  });
+});

@@ -17,7 +17,11 @@
    walls simply drift.
 
    The reader can also stop the wall (WCAG 2.2.2). That pause is theirs, not
-   the book's: it outlasts every hold and release until they lift it. */
+   the book's: it outlasts every hold and release until they lift it.
+
+   The phone view keeps the pages near the open one mounted, out of sight. A
+   wall on one of those waits where it is until its page is turned to: left
+   running, it kept the phone awake behind the resume and the letters. */
 
 import { useSyncExternalStore } from "react";
 
@@ -27,6 +31,8 @@ interface TrackEntry {
   key: string;
   /** The middle column runs its loop backwards. */
   reverse: boolean;
+  /** The phone's sheet this column is printed on, if it is on one. */
+  sheet: HTMLElement | null;
 }
 
 let held = false;
@@ -61,6 +67,29 @@ function loopPhase(animation: Animation): number | null {
   return (((time % duration) + duration) % duration) / duration;
 }
 
+const outOfSight = (entry: TrackEntry) => entry.sheet?.dataset.role === "idle";
+
+/** Runs a live column, unless something wants it still. */
+function runLiveTrack(entry: TrackEntry, animation: Animation) {
+  if (held || paused || outOfSight(entry)) {
+    animation.pause();
+    return;
+  }
+  animation.play();
+  advanced = true;
+}
+
+/** Follows a phone's sheet in and out of sight. Returns the way to stop. */
+function followSheet(entry: TrackEntry): () => void {
+  if (!entry.sheet || typeof MutationObserver === "undefined") return () => {};
+  const observer = new MutationObserver(() => {
+    const animation = driftAnimation(entry.track);
+    if (animation) runLiveTrack(entry, animation);
+  });
+  observer.observe(entry.sheet, { attributeFilter: ["data-role"] });
+  return () => observer.disconnect();
+}
+
 /** The farm's copy, set to the frame the keyframes would show at `phase`. */
 export function mosaicOffset(phase: number, reverse: boolean): string {
   const travelled = reverse ? (1 - phase) % 1 : phase;
@@ -82,11 +111,7 @@ function placeLiveTrack(entry: TrackEntry) {
   if (duration !== null) {
     animation.currentTime = (phases.get(entry.key) ?? 0) * duration;
   }
-  if (held || paused) animation.pause();
-  else {
-    animation.play();
-    advanced = true;
-  }
+  runLiveTrack(entry, animation);
 }
 
 /** A column joins the clock while it loops; the returned call leaves it. */
@@ -96,7 +121,8 @@ export function registerMosaicTrack(
   reverse: boolean,
   farm: boolean,
 ): () => void {
-  const entry: TrackEntry = { track, key, reverse };
+  const sheet = track.closest<HTMLElement>(".single__sheet");
+  const entry: TrackEntry = { track, key, reverse, sheet };
   if (farm) {
     farmTracks.add(entry);
     placeFarmTrack(entry);
@@ -107,7 +133,9 @@ export function registerMosaicTrack(
   }
   liveTracks.add(entry);
   placeLiveTrack(entry);
+  const unfollow = followSheet(entry);
   return () => {
+    unfollow();
     liveTracks.delete(entry);
   };
 }
@@ -141,12 +169,7 @@ export function setMosaicPaused(next: boolean): void {
   if (!held) {
     for (const entry of liveTracks) {
       const animation = driftAnimation(entry.track);
-      if (!animation) continue;
-      if (paused) animation.pause();
-      else {
-        animation.play();
-        advanced = true;
-      }
+      if (animation) runLiveTrack(entry, animation);
     }
   }
   for (const notify of [...pauseListeners]) notify();

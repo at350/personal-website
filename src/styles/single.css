@@ -136,6 +136,13 @@ html.fn-lock-scroll body {
   will-change: transform;
 }
 
+/* A picture still to come pulses. On a page out of sight, the browser does not
+   fetch it, and the pulse would keep the phone awake for as long as the site
+   is open. The wall's drift stops with it (mosaicDrift.ts). */
+.single__sheet[data-role="idle"] .media-plate__media::after {
+  animation-play-state: paused;
+}
+
 /* A definite size from the containing block is what lets
    `container-type: size` apply at all. */
 .single__sheet-front,
