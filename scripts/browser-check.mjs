@@ -100,6 +100,9 @@ const everyJob = [
   })),
   { name: "phone", device: PHONE, route: "/library", visit: wallFillsThePage },
   { name: "phone", device: PHONE, route: "/library", visit: wallPauses },
+  { name: "keys", device: PHONE, route: "/library", visit: wallShowsTheFocus },
+  { name: "keys", device: DESKTOP, route: "/reader", visit: wallShowsTheFocus },
+  { name: "book", device: SMALL_DESKTOP, route: "/library", visit: openWallShowsTheFocus },
   { name: "touch", device: PHONE, route: "/projects", visit: everySwipeCounts },
   { name: "touch", device: PHONE, route: "/writing", visit: tapAfterSwipeOpensTheNote },
   { name: "return", device: PHONE, route: "/projects", visit: returnsToThePage },
@@ -357,6 +360,48 @@ async function wallFillsThePage(page) {
 }
 
 /* The wall never stops by itself, so its button has to stop it (WCAG 2.2.2). */
+/* The book's pages take the focus only once they lie open. */
+async function openWallShowsTheFocus(page) {
+  const shut = await keysReachThePage(page);
+  return shut.length ? shut : wallShowsTheFocus(page);
+}
+
+/* The wall moves and its columns are longer than their windows, so a cover the
+   keyboard goes to has to be brought into view, and stay there. */
+async function wallShowsTheFocus(page) {
+  const wall = page
+    .locator("#root > :not(.prerender) .media-wall:not([data-capture-key] *)")
+    .first();
+  await wall.waitFor();
+  // The keyboard, not a press, is what a page takes a focus from a script for.
+  await page.keyboard.press("Shift");
+  const { plates, hidden, drifting } = await wall.evaluate(async (node) => {
+    const frames = () =>
+      new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+    const all = /** @type {HTMLElement[]} */ ([...node.querySelectorAll('[data-copy="0"] a')]);
+    const hidden = [];
+    let drifting = 0;
+    for (const plate of all) {
+      plate.focus();
+      await frames();
+      const box = plate.getBoundingClientRect();
+      const column = /** @type {Element} */ (plate.closest(".media-col"));
+      const view = column.getBoundingClientRect();
+      const top = Math.max(box.top, view.top, 0);
+      const seen = Math.min(box.bottom, view.bottom, window.innerHeight) - top;
+      if (seen < 0.9 * Math.min(box.height, view.height)) hidden.push(plate.textContent?.slice(0, 30));
+      await frames();
+      if (Math.abs(plate.getBoundingClientRect().top - box.top) > 0.5) drifting += 1;
+    }
+    return { plates: all.length, hidden, drifting };
+  });
+  const problems = [];
+  if (plates === 0) problems.push("the library wall has no covers to go to");
+  if (hidden.length) problems.push(`${hidden.length} of ${plates} covers have the focus out of view: ${hidden[0]}`);
+  if (drifting) problems.push(`${drifting} covers drift away with the focus on them`);
+  return problems;
+}
+
 async function wallPauses(page) {
   // One wall only: the phone prints the next page a moment after this one, and
   // its columns joining the list would read as movement.

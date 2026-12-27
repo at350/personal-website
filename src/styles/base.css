@@ -57,6 +57,12 @@ button {
   outline-offset: 2px;
 }
 
+/* A plate fills its cell on the library wall, and the cell cuts off all that
+   is outside it, so there the ring goes inside. */
+.media-wall a:focus-visible {
+  outline-offset: -2px;
+}
+
 h1,
 h2,
 h3 {
