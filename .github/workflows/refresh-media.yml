@@ -209,7 +209,8 @@ jobs:
         continue-on-error: true
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          MEDIA_REPORT: ${{ runner.temp }}/feeds.json
+          # As it came from the job above, inside the snapshot.
+          MEDIA_REPORT: ${{ runner.temp }}/snapshot/feeds.json
         run: node scripts/feed-issues.mjs
 
       # Publishes the snapshot as a single commit with NO parent whose tree
