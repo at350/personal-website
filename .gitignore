@@ -44,3 +44,7 @@ yarn-error.log*
 
 # benchmark output (npm run bench)
 /bench-results/
+
+# Design research and QA captures hold other people's work: keep them local.
+/research/
+/artifacts/
