@@ -2,8 +2,8 @@
 
    The page box is a real-pixel `container-type: size` element, which is the
    whole point of this renderer. Every spread is authored in cqw/cqh against a
-   page; the linear reader can only offer an inline-axis container, so its cqh
-   values silently resolve against the viewport. Here they resolve against the
+   page; the linear reader can only offer an inline-axis container, and has to say
+   what its cqh are worth (reader.css). Here they resolve against the
    paper, exactly as they do in the book. */
 
 html.fn-lock-scroll,

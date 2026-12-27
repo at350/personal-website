@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { cloudflareBeacon } from "./scripts/cf-beacon-plugin.mjs";
 import { bootScript } from "./scripts/boot-plugin.mjs";
 import { mediaLibrary } from "./scripts/media-library-plugin.mjs";
+import { pageUnits } from "./scripts/page-units-plugin.mjs";
 import { r3fCatalogue } from "./scripts/r3f-catalogue-plugin.mjs";
 
 export default defineConfig({
@@ -27,6 +28,9 @@ export default defineConfig({
     // local builds and forks ship no counter (see README, "Analytics").
     cloudflareBeacon(process.env.CF_BEACON_TOKEN?.trim()),
   ],
+  css: {
+    postcss: { plugins: [pageUnits()] },
+  },
   server: {
     port: Number(process.env.PORT) || 5173,
   },
