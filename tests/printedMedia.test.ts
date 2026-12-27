@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { items } from "virtual:media-library";
 import { loadMedia } from "@/lib/media/store";
-import { plainLetters, printedMedia, WALL_CAPACITY } from "@/lib/media/printed";
+import { plainAddresses, plainLetters, printedMedia, WALL_CAPACITY } from "@/lib/media/printed";
 
 const filters = ["all", "post", "film", "book", "article", "video", "photo", "link"];
 
@@ -36,6 +36,22 @@ describe("the pressed media library", () => {
   it("leaves every other sign as it was written", () => {
     for (const title of ["we reached 2⁸ followers", "Peel™ at ½ price 🍊", "ℝ, ℏ and №5", "天地 é ﬁ"]) {
       expect(plainLetters(title)).toBe(title);
+    }
+  });
+
+  it("prints a link that is a whole post short enough for its plate", () => {
+    const [post] = loadMedia().filter((item) => item.kind === "post");
+    const [plate] = printedMedia([{ ...post!, title: "https://northwesterngame.com/" }]);
+    expect(plate?.title.replaceAll("\u200b", "")).toBe("northwesterngame.com");
+    expect(plate?.url).toBe(post!.url);
+  });
+
+  it("lets a long address turn its line, and leaves the words around it", () => {
+    expect(plainAddresses("read https://www.example.com/one/two-three?id=4 today").split("\u200b")).toEqual([
+      "read example", ".com/", "one/", "two", "-three", "?id", "=4 today",
+    ]);
+    for (const title of ["https://", "either/or, 1/ we won", "a.b c-d"]) {
+      expect(plainAddresses(title)).toBe(title);
     }
   });
 });
