@@ -56,6 +56,15 @@ async function opens(page) {
   await page.locator(".bstage__canvas--drawn, main.reader").first().waitFor({ timeout: SLOW });
   if (await page.locator("main.reader").count()) throw new Error("the reader opened in place of the book");
   await page.locator(".bstage__arrow:not([disabled])").first().waitFor({ timeout: SLOW });
+  // The book fades in, and a fast machine can look at it while it is still pale.
+  await page.waitForFunction(
+    () => {
+      const canvas = document.querySelector(".bstage__canvas--drawn");
+      return canvas !== null && getComputedStyle(canvas).opacity === "1";
+    },
+    undefined,
+    { timeout: SLOW },
+  );
 }
 
 /** Which of the open pages came out as bare paper. */
