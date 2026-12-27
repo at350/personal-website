@@ -18,6 +18,7 @@ import {
 // gust the field will not deliver.
 import { DRIFT_TAP_SLOP } from "@/drift/driftField";
 import { releaseContext } from "@/lib/release-context";
+import { useRestoredContext } from "@/lib/useRestoredContext";
 import "@/styles/drift.css";
 
 /** Room for the whorl, the widest shed parcel at the far end of the trail,
@@ -282,10 +283,13 @@ function createWindProgram(context: WebGLRenderingContext) {
   return program;
 }
 
+const showPointer = () => document.documentElement.classList.remove("drift-hides-cursor");
+
 /** A whorl of air that leans into the stroke and sheds dissolving parcels
     along the path — Drift's counterpart to the ignite flame cursor. */
 export function DriftCursor() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const restored = useRestoredContext(canvasRef, showPointer);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -578,7 +582,7 @@ export function DriftCursor() {
     const syncCursorMode = () => {
       document.documentElement.classList.toggle(
         "drift-hides-cursor",
-        finePointer.matches && !reducedMotion.matches,
+        finePointer.matches && !reducedMotion.matches && !context.isContextLost(),
       );
       if (reducedMotion.matches) render(7.3);
       else wake();
@@ -617,7 +621,7 @@ export function DriftCursor() {
         "drift-hides-cursor",
       );
     };
-  }, []);
+  }, [restored]);
 
   return <canvas ref={canvasRef} className="drift-cursor" aria-hidden="true" />;
 }

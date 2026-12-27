@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { StrictMode } from "react";
-import { cleanup, render } from "@testing-library/react";
+import { act, cleanup, render } from "@testing-library/react";
 import { Blaze } from "@/components/canvasui/Blaze";
 
 /** Enough WebGL to start: without it Blaze gives up on the canvas by itself. */
@@ -75,5 +75,21 @@ describe("Blaze where the browser can draw HTML into a canvas", () => {
     expect(loseContext).not.toHaveBeenCalled();
     unmount();
     expect(loseContext).toHaveBeenCalled();
+  });
+
+  it("builds the fire again when the graphics come back", () => {
+    const { container } = render(<Blaze>{null}</Blaze>);
+    const output = [...container.querySelectorAll("canvas")].at(-1)!;
+    const built = () =>
+      vi.mocked(HTMLCanvasElement.prototype.getContext).mock.calls.filter(
+        ([kind]) => kind === "webgl2",
+      ).length;
+    expect(built()).toBe(1);
+
+    const lost = new Event("webglcontextlost", { cancelable: true });
+    act(() => void output.dispatchEvent(lost));
+    expect(lost.defaultPrevented).toBe(true);
+    act(() => void output.dispatchEvent(new Event("webglcontextrestored")));
+    expect(built()).toBe(2);
   });
 });
