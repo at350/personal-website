@@ -127,7 +127,7 @@ when the items actually changed (the `generatedAt` stamp alone never counts;
 the one other thing worth publishing is that a paid lane was tried, below).
 A film logged on [letterboxd.com/alantai](https://letterboxd.com/alantai/)
 is on the site within one cycle, and it needs no configuring at all — the
-username lives in `scripts/refresh-media.mjs` as `DEFAULT_LETTERBOXD_USER`.
+username lives in `scripts/lib/sources.mjs` as `DEFAULT_LETTERBOXD_USER`.
 Books work the same way: the Goodreads lane reads both the **read** and
 **currently-reading** shelves of
 [goodreads.com/user/show/169946288-alan-tai](https://www.goodreads.com/user/show/169946288-alan-tai)

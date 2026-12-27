@@ -27,7 +27,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const ROOT = process.cwd();
 const HOUR = 3_600_000;
 
-interface RefreshScript {
+interface PaidLanes {
   anyapiDue: (
     env: Record<string, string>,
     lastAttempt?: unknown,
@@ -37,8 +37,8 @@ interface RefreshScript {
 
 const { anyapiDue } = (await import(
   /* @vite-ignore */
-  pathToFileURL(join(ROOT, "scripts", "refresh-media.mjs")).href
-)) as RefreshScript;
+  pathToFileURL(join(ROOT, "scripts", "lib", "paid-lanes.mjs")).href
+)) as PaidLanes;
 
 describe("anyapiDue", () => {
   const due = (last: unknown, now: string) => anyapiDue({}, last, new Date(now));

@@ -55,7 +55,10 @@ const script = (name: string) =>
 const loadLib = async () =>
   (await import(/* @vite-ignore */ script("lib/right-size.mjs"))) as RightSize;
 const loadRefresh = async () =>
-  (await import(/* @vite-ignore */ script("refresh-media.mjs"))) as RefreshScript;
+  ({
+    ...(await import(/* @vite-ignore */ script("lib/thumbnails.mjs"))),
+    ...(await import(/* @vite-ignore */ script("lib/snapshot.mjs"))),
+  }) as RefreshScript;
 
 /** Deterministic noise: a photo-like image that does not compress to nothing. */
 function noise(width: number, height: number, channels: 3 | 4 = 3) {

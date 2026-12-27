@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 type Post = { id: string; title: string; image?: { src: string; alt: string } };
 const { attachXMedia } = (await import(
-  /* @vite-ignore */ pathToFileURL(resolve(process.cwd(), "scripts/refresh-media.mjs")).href
+  /* @vite-ignore */ pathToFileURL(resolve(process.cwd(), "scripts/lib/x-pictures.mjs")).href
 )) as {
   attachXMedia: (
     items: Post[],
