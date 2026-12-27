@@ -79,6 +79,8 @@ const everyJob = [
   { name: "side", device: ON_ITS_SIDE, route: "/about", visit: keysScrollThePage },
   { name: "small", device: SMALL_PHONE, route: "/projects", visit: pageFadesIntoItsPaper },
   { name: "small", device: SMALL_PHONE, route: "/resume", visit: pageFadesIntoItsPaper },
+  { name: "paper", device: READER, route: "/reader", visit: paperKeepsItsShape },
+  { name: "paper", device: { ...PHONE, reducedMotion: "reduce" }, route: "/reader", visit: paperKeepsItsShape },
   { name: "keys", device: ZOOMED, route: "/writing", visit: noteTakesTheFocus },
   { name: "next", device: PHONE, route: "/projects/peel", visit: nextStartsAtItsTop },
   { name: "next", device: DESKTOP, route: "/projects/peel", visit: nextStartsAtItsTop },
@@ -258,6 +260,39 @@ async function pageFadesIntoItsPaper(page) {
   return fades
     .filter((fade) => !fade.includes(`${paper} `))
     .map((fade) => `the page is ${paper} but fades into ${fade}`);
+}
+
+/* The pages of the stacked reader are as wide as the window lets them be, and
+   nothing on them may move because the window is taller or shorter. Checked
+   with motion off, or the entrances would move things too. */
+async function paperKeepsItsShape(page) {
+  const size = /** @type {{ width: number, height: number }} */ (page.viewportSize());
+  const measure = async (height) => {
+    await page.setViewportSize({ ...size, height });
+    // The covers in the library drift, and are only drawn when they are near.
+    return page.locator("#root > :not(.prerender) .reader__page").evaluateAll((papers) =>
+      papers.map((paper) => {
+        const { top } = paper.getBoundingClientRect();
+        return [paper, ...paper.querySelectorAll("*")]
+          .filter((node) => !node.closest(".media-col__track"))
+          .map((node) => {
+            const box = node.getBoundingClientRect();
+            return { name: node.getAttribute("class"), at: [box.top - top, box.height].map(Math.round) };
+          });
+      }),
+    );
+  };
+  const short = await measure(500);
+  const tall = await measure(1600);
+  if (short.length === 0) return ["the reader has no pages"];
+  return short.flatMap((paper, index) => {
+    const moved = paper.findIndex(({ at }, node) =>
+      at.some((value, side) => Math.abs(value - (tall[index]?.[node]?.at[side] ?? Infinity)) > 1),
+    );
+    return moved < 0
+      ? []
+      : [`page ${index + 1} changes with the window's height: ${paper[moved]?.name ?? "a part of it"}`];
+  });
 }
 
 async function noteTakesTheFocus(page) {
