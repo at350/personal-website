@@ -2,13 +2,6 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { describe, expect, it } from "vitest";
-import {
-  fromAnyApiLinkedIn,
-  fromAnyApiX,
-  fromLetterboxdRss,
-  fromSubstackRss,
-  fromXApi,
-} from "@/lib/media/normalize";
 import { MEDIA_SEED } from "@/lib/media/seed";
 import { loadMedia, mergeMedia } from "@/lib/media/store";
 import { MediaItemSchema, type MediaItem } from "@/lib/media/types";
@@ -22,9 +15,6 @@ const fixture = (name: string): string =>
  * it does not start a refresh — the script guards on being the entry point.
  */
 interface RefreshScript {
-  fromAnyApiX: (json: unknown, handle?: string) => unknown[];
-  fromAnyApiLinkedIn: (json: unknown) => unknown[];
-  fromLetterboxdRss: (xml: string) => unknown[];
   anyapiDue: (
     env: Record<string, string>,
     lastAttempt?: unknown,
@@ -39,6 +29,26 @@ const loadScript = async (): Promise<RefreshScript> =>
     /* @vite-ignore */
     pathToFileURL(join(process.cwd(), "scripts", "refresh-media.mjs")).href
   )) as RefreshScript;
+
+type Read<Body> = (body: Body, handle?: string) => unknown[];
+const feeds = (await import(
+  /* @vite-ignore */ pathToFileURL(join(process.cwd(), "scripts", "lib", "feeds.mjs")).href
+)) as Record<"fromLetterboxdRss" | "fromSubstackRss", Read<string>> &
+  Record<"fromXApi" | "fromAnyApiX" | "fromAnyApiLinkedIn", Read<unknown>>;
+
+/** What the site prints of a feed: written to the snapshot as JSON, then read
+    back through the app's own schema. */
+const published =
+  <Body>(read: Read<Body>) =>
+  (body: Body, handle?: string): MediaItem[] =>
+    (JSON.parse(JSON.stringify(read(body, handle))) as unknown[]).map((item) =>
+      MediaItemSchema.parse(item),
+    );
+const fromLetterboxdRss = published(feeds.fromLetterboxdRss);
+const fromSubstackRss = published(feeds.fromSubstackRss);
+const fromXApi = published(feeds.fromXApi);
+const fromAnyApiX = published(feeds.fromAnyApiX);
+const fromAnyApiLinkedIn = published(feeds.fromAnyApiLinkedIn);
 
 /** Shapes a broken or throttled AnyAPI response can actually take. */
 const GARBAGE: unknown[] = [
@@ -201,8 +211,8 @@ describe("fromSubstackRss", () => {
     expect(items[0]?.image?.src).toContain("substackcdn.com");
   });
 
-  it("returns [] on malformed xml", () => {
-    expect(fromSubstackRss("<<<")).toEqual([]);
+  it("refuses malformed xml, which counts as a failed feed", () => {
+    expect(() => fromSubstackRss("<<<")).toThrow();
   });
 });
 
@@ -413,7 +423,7 @@ describe("fromAnyApiX", () => {
 });
 
 describe("entities in a post", () => {
-  it("decodes each one once, so markup someone wrote about stays text", async () => {
+  it("decodes each one once, so markup someone wrote about stays text", () => {
     const body = {
       output: {
         data: {
@@ -423,86 +433,7 @@ describe("entities in a post", () => {
         },
       },
     };
-    const script = await loadScript();
-    for (const read of [fromAnyApiX, script.fromAnyApiX]) {
-      expect((read(body, "alan_tai1")[0] as { title?: string }).title).toBe("use &lt;main&gt; & <nav>");
-    }
-  });
-});
-
-describe("refresh-media.mjs / normalize.ts parity", () => {
-  it("normalizes AnyAPI bodies identically to the app's normalizer", async () => {
-    // Invariant: the .mjs duplicates normalize.ts so it can run under plain
-    // node. Drift there is silent — the cron would write a snapshot the app
-    // then parses differently — so compare the two on the same inputs.
-    // Round-tripping through JSON and the schema is exactly what the script
-    // writes and store.ts reads back.
-    const script = await loadScript();
-
-    const inputs: unknown[] = [
-      JSON.parse(fixture("anyapi.x.user_posts.json")),
-      ...GARBAGE,
-      {
-        output: {
-          data: {
-            tweets: [
-              { id: "1", text: "RT @a_person: not ours", createdUtc: 1787071196 },
-              { id: "2", text: "https://t.co/OnlyMedia", createdUtc: 1787071196 },
-              { id: "3", text: "kept &amp; counted", createdUtc: 1787071196 },
-              { id: "4", text: "no date at all" },
-              { id: "5", text: "x".repeat(900), createdUtc: 1787071196 },
-            ],
-          },
-        },
-      },
-    ];
-
-    for (const input of inputs) {
-      const viaScript = script
-        .fromAnyApiX(input, "alan_tai1")
-        .map((item) => MediaItemSchema.parse(JSON.parse(JSON.stringify(item))));
-      expect(viaScript).toEqual(fromAnyApiX(input, "alan_tai1"));
-    }
-  });
-
-  it("normalizes LinkedIn bodies identically to the app's normalizer", async () => {
-    const script = await loadScript();
-    const inputs: unknown[] = [
-      JSON.parse(fixture("anyapi.linkedin.profile_posts.json")),
-      ...GARBAGE,
-      {
-        output: {
-          data: {
-            items: [
-              { id: "1", repostText: "not ours", createdUtc: 1781138598 },
-              { id: "2", text: "kept &amp; counted", createdUtc: 1781138598 },
-              { id: "3", text: "no date at all" },
-              { id: "4", text: "x".repeat(900), createdUtc: 1781138598 },
-              {
-                id: "5",
-                text: "video only",
-                images: [],
-                videoThumbnail: "https://media.licdn.com/v.jpg",
-                createdUtc: 1781138598,
-              },
-              {
-                id: "6",
-                text: "bad dimensions",
-                images: [{ url: "https://media.licdn.com/i.jpg", width: 0, height: 1.5 }],
-                createdUtc: 1781138598,
-              },
-            ],
-          },
-        },
-      },
-    ];
-
-    for (const input of inputs) {
-      const viaScript = script
-        .fromAnyApiLinkedIn(input)
-        .map((item) => MediaItemSchema.parse(JSON.parse(JSON.stringify(item))));
-      expect(viaScript).toEqual(fromAnyApiLinkedIn(input));
-    }
+    expect(fromAnyApiX(body, "alan_tai1")[0]?.title).toBe("use &lt;main&gt; & <nav>");
   });
 });
 
@@ -853,15 +784,9 @@ describe("numeric character references", () => {
       </item>
     </channel></rss>`;
 
-  it("decodes them in the app normalizer", () => {
+  it("decodes them", () => {
     const [film] = fromLetterboxdRss(xml);
     expect(film?.title).toBe("Good Luck, Have Fun, Don't Die");
     expect(film?.image).toBeUndefined();
-  });
-
-  it("decodes them identically in the cron script", async () => {
-    const script = await loadScript();
-    const [film] = script.fromLetterboxdRss(xml) as Array<{ title: string }>;
-    expect(film?.title).toBe("Good Luck, Have Fun, Don't Die");
   });
 });
