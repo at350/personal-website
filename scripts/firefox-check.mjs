@@ -1,7 +1,9 @@
 /* Opens a production build in Firefox: every page in a desktop window and a
-   narrow one, and the 3D book. The book prints each page into a picture before
-   it draws it, and every browser engine makes that picture its own way, so a
-   book that is right in Chrome can still have blank paper here.
+   narrow one, the 3D book, and its two other modes, Ignite and Drift. The book
+   prints each page into a picture before it draws it, and every browser engine
+   makes that picture its own way, so a book that is right in Chrome can still
+   have blank paper here. Ignite and Drift add shaders that each browser
+   compiles for itself.
 
      npx playwright-core install firefox
      npm run build && node scripts/firefox-check.mjs
@@ -40,6 +42,8 @@ const jobs = [
   ...routes.map((route) => ({ name: "narrow", device: NARROW, route })),
   ...routes.filter(isBook).map((route) => ({ name: "book", device: BOOK, route, visit: opensPrinted })),
   { name: "turn", device: BOOK, route: "/projects", visit: turnsThePage },
+  { name: "ignite", device: BOOK, route: "/projects", visit: burnsThePage },
+  { name: "drift", device: BOOK, route: "/projects", visit: driftsAndLands },
 ];
 
 async function opens(page) {
@@ -93,8 +97,102 @@ async function turnsThePage(page) {
   return blankPages(page, "turned");
 }
 
+async function choose(page, mode) {
+  const button = page.locator(`.experience-dock button[aria-label^="${mode}" i]`);
+  await button.evaluate((element) => /** @type {HTMLElement} */ (element).click());
+}
+
+/** The middle of the right-hand page, in the window. */
+async function onThePage(page) {
+  const box = await page.locator(".bstage__spread-pages").boundingBox();
+  if (!box) throw new Error("the book has no open pages");
+  return { x: box.x + box.width * 0.75, y: box.y + box.height * 0.5 };
+}
+
+async function look(page, name) {
+  const picture = await page.screenshot();
+  if (SHOTS) {
+    mkdirSync(SHOTS, { recursive: true });
+    await sharp(picture).toFile(`${SHOTS}/${name}.png`);
+  }
+  return sharp(picture).greyscale().raw().toBuffer();
+}
+
+/** The share of the window that is clearly lighter or darker than it was. */
+function changed(before, after) {
+  return after.filter((grey, at) => Math.abs(grey - before[at]) > 40).length / after.length;
+}
+
+async function burnsThePage(page) {
+  await opens(page);
+  await choose(page, "ignite");
+  await page.locator(".bstage--ignite-ready").waitFor({ timeout: SLOW });
+  const whole = await look(page, "ignite-whole");
+  const { x, y } = await onThePage(page);
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.waitForFunction(
+    () => Number(document.querySelector(".ignite-hud__track")?.getAttribute("aria-valuenow")) >= 5,
+    undefined,
+    { timeout: SLOW },
+  );
+  await page.mouse.up();
+  const share = changed(whole, await look(page, "ignite-burning"));
+  return share < 0.02 ? ["the fire burns, but the page looks the same"] : [];
+}
+
+async function driftsAndLands(page) {
+  await opens(page);
+  await choose(page, "drift");
+  await page.locator(".drift-hud.is-adrift").waitFor({ timeout: SLOW });
+  // The book has lain down by now, so what changes from here on is the drift.
+  const flat = await look(page, "drift-flat");
+  const until = Date.now() + SLOW;
+  let share = 0;
+  while (share < 0.05 && Date.now() < until) share = changed(flat, await look(page, "drift-adrift"));
+  await page.keyboard.press("Escape");
+  await page.locator(".bstage:not(.bstage--drift)").waitFor({ timeout: SLOW });
+  return [
+    ...(share < 0.05 ? ["the pages are adrift, but they do not move"] : []),
+    ...(await blankPages(page, "landed")),
+  ];
+}
+
+/* The production build does not ask whether a shader compiled, because asking
+   makes the page wait. So keep every program, and ask at the end. */
+function keepPrograms() {
+  const kept = [];
+  /** @type {any} */ (window).keptPrograms = kept;
+  for (const { prototype } of [WebGLRenderingContext, WebGL2RenderingContext]) {
+    const linkProgram = prototype.linkProgram;
+    prototype.linkProgram = function (program) {
+      kept.push([this, program]);
+      return linkProgram.call(this, program);
+    };
+  }
+}
+
+/** What the browser said of each shader program it would not take. */
+function refusedPrograms(page) {
+  return page.evaluate(() =>
+    /** @type {any} */ (window).keptPrograms
+      .filter(
+        ([gl, program]) =>
+          !gl.isContextLost() &&
+          gl.isProgram(program) &&
+          !gl.getProgramParameter(program, gl.LINK_STATUS),
+      )
+      .map(([gl, program]) => {
+        const logs = (gl.getAttachedShaders(program) ?? []).map((one) => gl.getShaderInfoLog(one));
+        const why = [gl.getProgramInfoLog(program), ...logs].filter(Boolean).join(" ");
+        return `a shader was refused: ${why.replace(/\s+/g, " ").slice(0, 400)}`;
+      }),
+  );
+}
+
 async function check(browser, base, { device, route, visit }) {
   const context = await browser.newContext(device);
+  await context.addInitScript(keepPrograms);
   const page = await context.newPage();
   const problems = [];
   page.on("pageerror", (error) => problems.push(`script error: ${error.message}`));
@@ -108,7 +206,13 @@ async function check(browser, base, { device, route, visit }) {
     await page.goto(base + route, { waitUntil: "load" });
     await page.locator("#root > :not(.prerender):not(.entry-press)").first().waitFor({ state: "attached" });
     await page.evaluate(() => document.fonts.ready);
-    if (visit) problems.push(...(await visit(page, route)));
+    if (visit) {
+      try {
+        problems.push(...(await visit(page, route)));
+      } finally {
+        problems.push(...(await refusedPrograms(page)));
+      }
+    }
     const overflow = await page.evaluate(
       () => document.documentElement.scrollWidth - window.innerWidth,
     );
