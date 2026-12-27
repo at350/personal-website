@@ -92,6 +92,12 @@ const everyJob = [
   { name: "keys", device: SMALL_DESKTOP, route: "/library", visit: keysReachThePage },
   { name: "lost", device: DESKTOP, route: "/projects", visit: readsOnWithoutGraphics },
   { name: "book", device: SMALL_DESKTOP, route: "/projects", visit: modesReturnTheirGraphics },
+  ...["/projects", "/library", "/resume", "/contact"].map((route) => ({
+    name: "book",
+    device: SMALL_DESKTOP,
+    route,
+    visit: edgesLeaveThePageFree,
+  })),
   { name: "phone", device: PHONE, route: "/library", visit: wallFillsThePage },
   { name: "phone", device: PHONE, route: "/library", visit: wallPauses },
   { name: "touch", device: PHONE, route: "/projects", visit: everySwipeCounts },
@@ -162,6 +168,44 @@ async function turnThePage(page) {
     { timeout: 45_000 },
   );
   return [];
+}
+
+/* A press on the book's edge pulls the page, so nothing on the page that takes
+   a press of its own may lie under it, in a small window either. */
+async function edgesLeaveThePageFree(page) {
+  await page.locator(".bstage__edge--fore").waitFor({ state: "attached", timeout: 45_000 });
+  const problems = [];
+  for (const [width, height] of [[920, 700], [1000, 640], [1280, 720], [1440, 900], [1920, 600]]) {
+    await page.setViewportSize({ width, height });
+    // The book takes the new size on the frame after.
+    await page.waitForFunction(
+      (wanted) => {
+        const paper = document.querySelector(".bstage__spread-pages")?.getBoundingClientRect();
+        return paper !== undefined && Math.abs(paper.width / 2 - wanted) < 1;
+      },
+      Math.min(0.46 * width, 0.66 * height, (width - 160) / 2),
+    );
+    const { controls, covered, reach } = await page.evaluate(() => {
+      const [paper, back, fore] = [
+        ".bstage__spread-pages",
+        ".bstage__edge--back",
+        ".bstage__edge--fore",
+      ].map((selector) => /** @type {Element} */ (document.querySelector(selector)).getBoundingClientRect());
+      const boxes = [...document.querySelectorAll(".bstage__spread-pages :is(a[href], button)")]
+        .map((node) => node.getBoundingClientRect())
+        .filter((box) => box.width > 0);
+      return {
+        controls: boxes.length,
+        covered: boxes.filter((box) => box.left < back.right || box.right > fore.left).length,
+        reach: Math.min(back.right - paper.left, paper.right - fore.left),
+      };
+    });
+    const size = `${width} by ${height}`;
+    if (controls === 0) problems.push(`${size}: the open pages have nothing to press`);
+    if (covered > 0) problems.push(`${size}: the book's edges cover ${covered} of ${controls} links and buttons`);
+    if (reach < 20) problems.push(`${size}: only ${Math.round(reach)}px of the paper's edge can be pulled`);
+  }
+  return problems;
 }
 
 async function keysReachThePage(page) {
