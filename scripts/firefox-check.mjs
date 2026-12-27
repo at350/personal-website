@@ -158,8 +158,41 @@ async function driftsAndLands(page) {
   ];
 }
 
+/* The production build does not ask whether a shader compiled, because asking
+   makes the page wait. So keep every program, and ask at the end. */
+function keepPrograms() {
+  const kept = [];
+  /** @type {any} */ (window).keptPrograms = kept;
+  for (const { prototype } of [WebGLRenderingContext, WebGL2RenderingContext]) {
+    const linkProgram = prototype.linkProgram;
+    prototype.linkProgram = function (program) {
+      kept.push([this, program]);
+      return linkProgram.call(this, program);
+    };
+  }
+}
+
+/** What the browser said of each shader program it would not take. */
+function refusedPrograms(page) {
+  return page.evaluate(() =>
+    /** @type {any} */ (window).keptPrograms
+      .filter(
+        ([gl, program]) =>
+          !gl.isContextLost() &&
+          gl.isProgram(program) &&
+          !gl.getProgramParameter(program, gl.LINK_STATUS),
+      )
+      .map(([gl, program]) => {
+        const logs = (gl.getAttachedShaders(program) ?? []).map((one) => gl.getShaderInfoLog(one));
+        const why = [gl.getProgramInfoLog(program), ...logs].filter(Boolean).join(" ");
+        return `a shader was refused: ${why.replace(/\s+/g, " ").slice(0, 400)}`;
+      }),
+  );
+}
+
 async function check(browser, base, { device, route, visit }) {
   const context = await browser.newContext(device);
+  await context.addInitScript(keepPrograms);
   const page = await context.newPage();
   const problems = [];
   page.on("pageerror", (error) => problems.push(`script error: ${error.message}`));
@@ -167,16 +200,19 @@ async function check(browser, base, { device, route, visit }) {
     if (response.status() >= 400) problems.push(`${response.status()} ${response.url()}`);
   });
   page.on("console", (message) => {
-    const text = message.text();
-    if (/content.security.policy/i.test(text)) problems.push(text);
-    // What three.js says when the browser will not take a shader.
-    if (message.type() === "error" && /THREE\.|shader/i.test(text)) problems.push(text.slice(0, 600));
+    if (/content.security.policy/i.test(message.text())) problems.push(message.text());
   });
   try {
     await page.goto(base + route, { waitUntil: "load" });
     await page.locator("#root > :not(.prerender):not(.entry-press)").first().waitFor({ state: "attached" });
     await page.evaluate(() => document.fonts.ready);
-    if (visit) problems.push(...(await visit(page, route)));
+    if (visit) {
+      try {
+        problems.push(...(await visit(page, route)));
+      } finally {
+        problems.push(...(await refusedPrograms(page)));
+      }
+    }
     const overflow = await page.evaluate(
       () => document.documentElement.scrollWidth - window.innerWidth,
     );
