@@ -7,10 +7,11 @@ import "./styles/tokens.css";
 import "./styles/base.css";
 import "./styles/print-details.css";
 import App from "./App";
+import { standInForCrash } from "./lib/standInForCrash";
 import { followReader } from "./single/firstPage";
 
 followReader();
-createRoot(document.getElementById("root")!).render(
+createRoot(document.getElementById("root")!, { onUncaughtError: standInForCrash }).render(
   <StrictMode>
     <App />
   </StrictMode>,
