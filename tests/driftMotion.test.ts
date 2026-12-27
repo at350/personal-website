@@ -1,16 +1,18 @@
 import { describe, expect, it } from "vitest";
 import { LEAF_ROWS, LEAF_SEGMENTS, type LeafVertex } from "@/book3d/bend";
 import { PaperSheet } from "@/book3d/paperPhysics";
+import { stepDriftField } from "@/drift/driftField";
 import {
-  DRIFT_SHEET_MAX_DEVIATION,
-  createDriftField,
   driftLeafFlex,
   recordDriftDeviation,
-  stepDriftField,
   writeDriftLeafGuide,
+} from "@/drift/driftSheet";
+import {
+  createDriftField,
   type DriftLeafState,
   type DriftPointerInput,
-} from "@/drift/driftField";
+} from "@/drift/driftState";
+import { DRIFT_SHEET_MAX_DEVIATION } from "@/drift/driftTuning";
 
 /* Drift is meant to read as weather. It is easy to buy the no-clipping
    guarantee by quietly taking the motion away — pages pressed flat and stiff

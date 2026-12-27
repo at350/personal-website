@@ -1,19 +1,20 @@
 import { describe, expect, it } from "vitest";
+import { stepDriftField } from "../src/drift/driftField";
+import { beginDriftLanding } from "../src/drift/driftLanding";
+import { driftPairClearance } from "../src/drift/driftPairs";
+import { pickDriftLeaf, pointerPointAtDepth } from "../src/drift/driftPointer";
+import {
+  createDriftField,
+  type DriftField,
+  type DriftPointerInput,
+} from "../src/drift/driftState";
 import {
   DRIFT_DEV_CELLS,
   DRIFT_LAYER_GAP,
-  driftPairClearance,
-  beginDriftLanding,
   CONTAIN_Z_MAX_RATIO,
   CONTAIN_Z_MIN_RATIO,
   DRIFT_PAGE_SCALE,
-  createDriftField,
-  pickDriftLeaf,
-  pointerPointAtDepth,
-  stepDriftField,
-  type DriftField,
-  type DriftPointerInput,
-} from "../src/drift/driftField";
+} from "../src/drift/driftTuning";
 
 const PW = 500;
 const PH = 667;

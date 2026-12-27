@@ -11,18 +11,20 @@ import {
 } from "@/book3d/usePageMaterial";
 import { paperDriftActivity } from "@/book3d/paperMaterial";
 import { SHEET_REST_ENERGY } from "@/book3d/settle";
+import { stepDriftField } from "./driftField";
+import { beginDriftLanding } from "./driftLanding";
+import { pointerPointAtDepth } from "./driftPointer";
 import {
-  DRIFT_SHEET_MAX_DEVIATION,
-  beginDriftLanding,
-  createDriftField,
   driftLeafFlex,
-  pointerPointAtDepth,
   recordDriftDeviation,
-  stepDriftField,
   writeDriftLeafGuide,
+} from "./driftSheet";
+import {
+  createDriftField,
   type DriftPointerInput,
   type DriftVec,
-} from "./driftField";
+} from "./driftState";
+import { DRIFT_SHEET_MAX_DEVIATION } from "./driftTuning";
 import type { DriftPointerState } from "./types";
 
 export const DRIFT_TOTAL_LEAVES = SPREADS.length - 1;

@@ -16,7 +16,7 @@ import {
 } from "@/drift/cursorMotion";
 // One source of truth for what counts as a tap: the cursor must not play a
 // gust the field will not deliver.
-import { DRIFT_TAP_SLOP } from "@/drift/driftField";
+import { DRIFT_TAP_SLOP } from "@/drift/driftTuning";
 import { releaseContext } from "@/lib/release-context";
 import { useRestoredContext } from "@/lib/useRestoredContext";
 import "@/styles/drift.css";
