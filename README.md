@@ -169,7 +169,7 @@ actually serving:
 git fetch origin media-snapshot && git show FETCH_HEAD:src/lib/media/live.json
 ```
 
-Four details in that workflow are load-bearing:
+Five details in that workflow are load-bearing:
 
 - **Both workflows overlay the branch before anything else.**
   `.github/actions/overlay-media-snapshot` fetches `media-snapshot` (falling
@@ -178,10 +178,14 @@ Four details in that workflow are load-bearing:
   carry-forward and change detection start from the live snapshot rather
   than the stale baseline; `deploy.yml` does it so the build ships what the
   last refresh found. One shared action means the two cannot drift.
+- **The job that installs packages cannot write.** `refresh` runs `npm ci`
+  and the script with a read-only token and hands its files over; `publish`
+  holds the write access and installs nothing. Keep new steps on their side
+  of that line.
 - **It dispatches the deploy itself.** A push authenticated with
   `GITHUB_TOKEN` deliberately does not start another workflow run — and
   `deploy.yml` only watches `main`, which the snapshot never touches.
-  `workflow_dispatch` is the documented exception, so the refresh job calls
+  `workflow_dispatch` is the documented exception, so the publish job calls
   it explicitly after a changed publish. Remove that step and the snapshots
   keep landing while the published site quietly stops changing.
 - **A feed that fails keeps its last-known items.** `refresh-media.mjs`
