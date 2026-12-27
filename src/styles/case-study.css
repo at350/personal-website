@@ -2,26 +2,34 @@
    pictures. They run to both edges of the sheet; the text keeps one column. */
 
 .case {
-  --case-inset: clamp(22px, 6vw, 80px);
+  --case-inset: clamp(22px, 5vw, 56px);
   min-height: 100vh;
   background: var(--void);
   display: flex;
   justify-content: center;
-  padding: clamp(0px, 6vw, 88px) clamp(0px, 3vw, 24px) clamp(0px, 8vw, 96px);
+  padding: clamp(0px, 4vw, 40px) clamp(0px, 3vw, 24px) clamp(0px, 8vw, 80px);
 }
 
 .case__sheet {
   width: 100%;
-  max-width: 1120px;
+  max-width: 800px;
   background: var(--paper);
-  padding: clamp(36px, 5vw, 64px) var(--case-inset);
+  padding: clamp(32px, 4vw, 44px) var(--case-inset);
   box-shadow: 0 14px 44px rgb(28 26 23 / 0.12);
+}
+
+/* The name, its one sentence and the picture share the first screen. */
+.case__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 16px 32px;
 }
 
 .case__title {
   font-family: var(--font-condensed);
   font-weight: 400;
-  font-size: min(36vw, 380px);
+  font-size: clamp(80px, 22vw, 128px);
   line-height: 0.82;
   letter-spacing: -0.02em;
   /* Optical: the first letter's side bearing, so its stem meets the text. */
@@ -31,11 +39,11 @@
 }
 
 .case__dek {
-  margin-top: 1.1em;
-  max-width: 26ch;
+  flex: 1 1 280px;
+  max-width: 28ch;
   font-family: var(--font-display);
-  font-size: clamp(24px, 3.6vw, 42px);
-  line-height: 1.18;
+  font-size: clamp(20px, 2.4vw, 23px);
+  line-height: 1.25;
   color: var(--ink);
   text-wrap: balance;
 }
@@ -60,7 +68,7 @@
 }
 
 .case__opening {
-  margin-top: clamp(32px, 5vw, 60px);
+  margin-top: clamp(24px, 3vw, 32px);
 }
 
 .case__opening img {
@@ -72,34 +80,34 @@
 }
 
 .case__passage {
-  margin-top: clamp(44px, 7vw, 88px);
+  margin-top: clamp(36px, 5vw, 56px);
 }
 
 .case__text {
   max-width: 34em;
   margin-left: auto;
   font-family: var(--font-body);
-  font-size: clamp(19px, 2vw, 23px);
+  font-size: 18px;
   line-height: 1.5;
   color: var(--ink);
   text-wrap: pretty;
 }
 
 .case__figures {
-  margin-top: clamp(36px, 6vw, 72px);
+  margin-top: clamp(28px, 4vw, 44px);
 }
 
 /* Upright pictures stand in a pair, the second one lower than the first. */
 .case__figures:has([data-upright]) {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 380px));
+  grid-template-columns: repeat(2, minmax(0, 280px));
   justify-content: space-between;
   align-items: start;
   gap: clamp(16px, 5vw, 64px);
 }
 
 .case__figure[data-upright]:nth-child(2) {
-  margin-top: clamp(32px, 8vw, 104px);
+  margin-top: clamp(28px, 6vw, 64px);
 }
 
 .case__figure[data-upright] img {
@@ -107,7 +115,7 @@
 }
 
 .case__links {
-  margin-top: clamp(44px, 7vw, 88px);
+  margin-top: clamp(36px, 5vw, 56px);
   display: flex;
   flex-wrap: wrap;
   gap: 10px 28px;
@@ -144,7 +152,7 @@
 
 .case__next {
   font-family: var(--font-condensed);
-  font-size: clamp(40px, 8vw, 88px);
+  font-size: clamp(36px, 6vw, 52px);
   line-height: 0.9;
   text-align: right;
   text-transform: uppercase;
