@@ -258,7 +258,9 @@ async function graphics(browser) {
 
 const { chromium, firefox, webkit } = await loadPlaywright();
 const launch = {
-  firefox: () => firefox.launch(),
+  // On some of GitHub's machines Firefox distrusts the graphics and turns WebGL 2
+  // off. Told not to judge, it draws there as it does on the others.
+  firefox: () => firefox.launch({ firefoxUserPrefs: { "webgl.force-enabled": true } }),
   webkit: () => webkit.launch(),
   chromium: () =>
     chromium.launch({
