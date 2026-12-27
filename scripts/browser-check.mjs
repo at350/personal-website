@@ -53,6 +53,7 @@ const PHONE = {
 };
 const SMALL_PHONE = { ...PHONE, viewport: { width: 320, height: 568 } };
 const ON_ITS_SIDE = { ...PHONE, viewport: { width: 750, height: 342 } };
+const TABLET = { viewport: { width: 768, height: 1024 } };
 const DESKTOP = { viewport: { width: 1440, height: 900 } };
 /* The book lies flat over some fifty frames, however long each takes to draw.
    Without a graphics card a big window draws two or three a second, and a busy
@@ -81,6 +82,9 @@ const everyJob = [
   { name: "keys", device: ZOOMED, route: "/writing", visit: noteTakesTheFocus },
   { name: "next", device: PHONE, route: "/projects/peel", visit: nextStartsAtItsTop },
   { name: "next", device: DESKTOP, route: "/projects/peel", visit: nextStartsAtItsTop },
+  ...routes
+    .filter((route) => route.startsWith("/projects/"))
+    .map((route) => ({ name: "still", device: TABLET, route, visit: titleLandsInItsPlace })),
   // An address with a slash on the end opens the same page, not a 404.
   { name: "phone", device: PHONE, route: "/projects/" },
   { name: "wide", device: READER, route: `${routes.find((r) => r.startsWith("/writing/"))}/` },
@@ -224,6 +228,23 @@ async function nextStartsAtItsTop(page) {
   if (depth !== 0) problems.push(`the next case study opens ${depth}px down`);
   if (on !== "case__title") problems.push("the focus is not on the title of the case study");
   return problems;
+}
+
+/* The title's own font comes after the page is first drawn. What stands in for
+   it must take the same room, or the picture below jumps when it lands. */
+async function titleLandsInItsPlace(page) {
+  const pictureTop = async () => {
+    await page.reload({ waitUntil: "load" });
+    await page.evaluate(() => document.fonts.ready);
+    const picture = page.locator("#root > :not(.prerender) .case__opening");
+    return picture.evaluate((node) => Math.round(node.getBoundingClientRect().top + window.scrollY));
+  };
+  const landed = await pictureTop();
+  await page.route("**/Tanker-*", (route) => route.abort());
+  const waiting = await pictureTop();
+  await page.unroute("**/Tanker-*");
+  const jump = Math.abs(landed - waiting);
+  return jump > 4 ? [`the picture jumps ${jump}px when the title's font lands`] : [];
 }
 
 async function readsOnWithoutGraphics(page) {
