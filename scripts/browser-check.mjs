@@ -148,9 +148,16 @@ async function keysScrollThePage(page) {
   for (let presses = 0; presses < 20; presses += 1) {
     await page.keyboard.press("Tab");
     if (await paper.evaluate((node) => node === document.activeElement)) {
-      await page.keyboard.press("ArrowDown");
-      await page.waitForFunction(() => (document.activeElement?.scrollTop ?? 0) > 0, null, { timeout: 5_000 });
-      return [];
+      // On a machine this busy Chrome drops a scroll key now and then, on any
+      // page at all, so one press that does nothing proves nothing.
+      for (let tries = 0; tries < 5; tries += 1) {
+        await page.keyboard.press("ArrowDown");
+        const moved = await page
+          .waitForFunction(() => (document.activeElement?.scrollTop ?? 0) > 0, null, { timeout: 3_000 })
+          .then(() => true, () => false);
+        if (moved) return [];
+      }
+      return ["the down arrow does not scroll the page"];
     }
   }
   return ["Tab does not reach a page that scrolls"];

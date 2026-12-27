@@ -10,30 +10,33 @@ const fixture = (name: string): string =>
   readFileSync(join(process.cwd(), "tests", "fixtures", name), "utf8");
 
 /**
- * The cron script, imported on disk. jsdom serves import.meta.url over http:,
- * which the ESM loader refuses, so reach it through the filesystem. Importing
- * it does not start a refresh — the script guards on being the entry point.
+ * The parts of the cron script, imported on disk. jsdom serves import.meta.url
+ * over http:, which the ESM loader refuses, so reach them through the
+ * filesystem.
  */
-interface RefreshScript {
+const lib = (name: string): Promise<unknown> =>
+  import(
+    /* @vite-ignore */
+    pathToFileURL(join(process.cwd(), "scripts", "lib", name)).href
+  );
+
+const { anyapiDue } = (await lib("paid-lanes.mjs")) as {
   anyapiDue: (
     env: Record<string, string>,
     lastAttempt?: unknown,
     now?: Date,
   ) => boolean;
+};
+const { snapshotUnchanged, carriedUnconfigured } = (await lib("snapshot.mjs")) as {
   snapshotUnchanged: (previous: unknown[], next: unknown[]) => boolean;
   carriedUnconfigured: (previous: unknown[], feedNames: string[]) => unknown[];
-}
-
-const loadScript = async (): Promise<RefreshScript> =>
-  (await import(
-    /* @vite-ignore */
-    pathToFileURL(join(process.cwd(), "scripts", "refresh-media.mjs")).href
-  )) as RefreshScript;
+};
 
 type Read<Body> = (body: Body, handle?: string) => unknown[];
-const feeds = (await import(
-  /* @vite-ignore */ pathToFileURL(join(process.cwd(), "scripts", "lib", "feeds.mjs")).href
-)) as Record<"fromLetterboxdRss" | "fromSubstackRss", Read<string>> &
+const feeds = (await lib("feeds.mjs")) as Record<
+  "fromLetterboxdRss" | "fromSubstackRss",
+  Read<string>
+> &
   Record<"fromXApi" | "fromAnyApiX" | "fromAnyApiLinkedIn", Read<unknown>>;
 
 /** What the site prints of a feed: written to the snapshot as JSON, then read
@@ -602,8 +605,7 @@ describe("anyapiDue", () => {
   const at = (y: number, m: number, d: number, h: number) =>
     new Date(Date.UTC(y, m, d, h, 17));
 
-  it("comes due on two of the week's 84 cron cycles when all of them run", async () => {
-    const { anyapiDue } = await loadScript();
+  it("comes due on two of the week's 84 cron cycles when all of them run", () => {
     const fired: string[] = [];
     let last: string | undefined = at(2026, 7, 13, 6).toISOString();
     // 2026-08-16 is a Sunday; walk a full week of the `17 */2 * * *` cron.
@@ -619,8 +621,7 @@ describe("anyapiDue", () => {
     expect(fired).toEqual(["1@6", "4@6"]); // Monday and Thursday, 06:17 UTC
   });
 
-  it("ANYAPI_ALWAYS=1 forces a fetch for a manual run", async () => {
-    const { anyapiDue } = await loadScript();
+  it("ANYAPI_ALWAYS=1 forces a fetch for a manual run", () => {
     const now = at(2026, 7, 16, 3);
     const last = at(2026, 7, 16, 1).toISOString();
     expect(anyapiDue({ ANYAPI_ALWAYS: "1" }, last, now)).toBe(true);
@@ -640,8 +641,7 @@ describe("snapshotUnchanged", () => {
     image: { src: "/media/thumbs/abc.jpg", alt: "Poster for Past Lives" },
   };
 
-  it("treats identical item lists as unchanged whatever generatedAt says", async () => {
-    const { snapshotUnchanged } = await loadScript();
+  it("treats identical item lists as unchanged whatever generatedAt says", () => {
     const previous = JSON.parse(
       JSON.stringify({ items: [film], generatedAt: "2026-08-01T00:00:00.000Z" }),
     ) as { items: unknown[] };
@@ -649,8 +649,7 @@ describe("snapshotUnchanged", () => {
     expect(snapshotUnchanged([], [])).toBe(true);
   });
 
-  it("ignores key order and undefined fields, which a normalizer leaves behind", async () => {
-    const { snapshotUnchanged } = await loadScript();
+  it("ignores key order and undefined fields, which a normalizer leaves behind", () => {
     // A freshly normalized item carries `excerpt: undefined`; the one read
     // back from disk never had the key at all. JSON.stringify agrees they
     // are the same item, and so must the guard.
@@ -661,8 +660,7 @@ describe("snapshotUnchanged", () => {
     expect(snapshotUnchanged([film], [reordered])).toBe(true);
   });
 
-  it("notices any real difference: a field, an item, or the order", async () => {
-    const { snapshotUnchanged } = await loadScript();
+  it("notices any real difference: a field, an item, or the order", () => {
     const rewatch = { ...film, isRewatch: true };
     const second = { ...film, id: "letterboxd:2", title: "Perfect Days" };
     expect(snapshotUnchanged([film], [rewatch])).toBe(false);
@@ -758,13 +756,11 @@ describe("carriedUnconfigured", () => {
   const post = { id: "x:1", source: "x", kind: "post", title: "A post" };
   const film = { id: "letterboxd:1", source: "letterboxd", kind: "film", title: "Past Lives" };
 
-  it("keeps every previous item whose source has no feed this run", async () => {
-    const { carriedUnconfigured } = await loadScript();
+  it("keeps every previous item whose source has no feed this run", () => {
     expect(carriedUnconfigured([post, film], ["letterboxd", "goodreads"])).toEqual([post]);
   });
 
-  it("carries nothing when every source is configured, and skips malformed items", async () => {
-    const { carriedUnconfigured } = await loadScript();
+  it("carries nothing when every source is configured, and skips malformed items", () => {
     expect(carriedUnconfigured([post, film], ["letterboxd", "x"])).toEqual([]);
     expect(carriedUnconfigured([null, { id: "?" }, post], ["x"])).toEqual([]);
   });
