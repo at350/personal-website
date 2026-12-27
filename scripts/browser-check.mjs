@@ -98,6 +98,11 @@ const everyJob = [
   { name: "touch", device: PHONE, route: "/writing", visit: tapAfterSwipeOpensTheNote },
   { name: "return", device: PHONE, route: "/projects", visit: returnsToThePage },
   { name: "return", device: DESKTOP, route: "/reader", visit: returnsToThePlace },
+  // The app's script is lost on the way, or is one the browser cannot read.
+  ...[DESKTOP, PHONE].flatMap((device) => [
+    { name: "no app", device, route: "/projects", appless: { how: "lost", spread: "features" } },
+    { name: "no app", device, route: "/library", appless: { how: "unreadable", spread: "library" } },
+  ]),
   // Every page of the issue on a sheet of its own; the open spread elsewhere.
   { name: "print", device: READER, route: "/reader", visit: printsOneToASheet },
   { name: "print", device: PHONE, route: "/projects", visit: printsOneToASheet },
@@ -426,11 +431,32 @@ async function returnsToThePlace(page) {
   return problems;
 }
 
-async function check(browser, base, { device, route, missing, visit }) {
+/** Loads a page whose app never starts. The printed issue has to stand in. */
+async function openWithoutApp(page, address, { how, spread }) {
+  await page.route(/\/assets\/index-[^/]*\.js$/, (request) =>
+    how === "lost"
+      ? request.abort()
+      : request.fulfill({ contentType: "text/javascript", body: "let = = 1;" }),
+  );
+  await page.goto(address, { waitUntil: "load" });
+  await page.locator(".prerender .reader__spread").first().waitFor();
+  const left = await page.locator(".entry-press, #first-page").filter({ visible: true }).count();
+  const problems = left ? ["the loader or the phone's first page is still up"] : [];
+  // A spread stops a little short of the top, clear of the masthead.
+  const off = await page
+    .locator(`.prerender #spread-${spread}`)
+    .evaluate((node) => Math.round(node.getBoundingClientRect().top));
+  if (Math.abs(off) > 120) problems.push(`the page that was asked for is ${off}px away`);
+  return problems;
+}
+
+async function check(browser, base, { device, route, missing, visit, appless }) {
   const context = await browser.newContext(device);
   const page = await context.newPage();
   const problems = [];
-  page.on("pageerror", (error) => problems.push(`script error: ${error.message}`));
+  page.on("pageerror", (error) => {
+    if (appless?.how !== "unreadable") problems.push(`script error: ${error.message}`);
+  });
   page.on("response", (response) => {
     if (response.status() >= 400 && !(missing && response.url() === base + route)) {
       problems.push(`${response.status()} ${response.url()}`);
@@ -440,8 +466,12 @@ async function check(browser, base, { device, route, missing, visit }) {
     if (/content security policy/i.test(message.text())) problems.push(message.text());
   });
   try {
-    await page.goto(base + route, { waitUntil: "load" });
-    await page.locator("#root > :not(.prerender):not(.entry-press)").first().waitFor({ state: "attached" });
+    if (appless) {
+      problems.push(...(await openWithoutApp(page, base + route, appless)));
+    } else {
+      await page.goto(base + route, { waitUntil: "load" });
+      await page.locator("#root > :not(.prerender):not(.entry-press)").first().waitFor({ state: "attached" });
+    }
     await page.evaluate(() => document.fonts.ready);
     if (visit) problems.push(...(await visit(page)));
 
