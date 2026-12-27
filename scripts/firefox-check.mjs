@@ -33,7 +33,7 @@ const SHOTS = process.env.SHOTS;
 
 const { staticRoutes } = await import(pathToFileURL(resolve("dist-ssr/entry.js")).href);
 const routes = staticRoutes();
-const isBook = (route) => route !== "/reader" && !route.startsWith("/writing/");
+const isBook = (route) => route !== "/reader" && !/^\/(writing|projects)\//.test(route);
 
 const jobs = [
   ...routes.map((route) => ({ name: "wide", device: WIDE, route })),

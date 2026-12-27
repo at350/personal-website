@@ -71,9 +71,9 @@ export const projects: readonly Project[] = [
     year: "2026",
     featureOrder: 1,
     summary:
-      "A HackMIT-winning prototype combining a phone-connected pill tester with an AI evidence engine.",
+      "A pill tester that plugs into a phone and checks what it finds against drug recalls.",
     detail:
-      "I built the evidence engine using FastAPI and Elasticsearch to search regulatory and drug records and produce cited reports. Teammates built the hardware, mobile experience, and chemistry analysis.",
+      "I built the search through recall and drug records, and the report that cites them. My teammates built the hardware, the phone app and the chemistry analysis.",
     stack: ["Python", "FastAPI", "Elasticsearch", "Firecrawl", "Three.js"],
     recognition:
       "HackMIT 2026: 1st Place Grand Prize and Elastic's Find the Signal sponsor award.",
@@ -92,9 +92,9 @@ export const projects: readonly Project[] = [
     year: "2026",
     featureOrder: 2,
     summary:
-      "A field-operations app used by three Evanston-area golf courses to record soil moisture and plan maintenance.",
+      "An app that three Evanston-area golf courses use to record soil moisture and plan maintenance.",
     detail:
-      "As lead developer, I turned greenkeepers' field workflows into image-based soil-meter capture, shared readings, and weather-based forecasts that help crews plan their rounds.",
+      "I was the lead developer. Greenkeepers photograph their soil meter, and the crew gets a shared map with a forecast for each green.",
     stack: ["React", "TypeScript", "Supabase", "OpenAI Vision", "Mapbox"],
     links: [
       { kind: "prototype", label: "Live app", href: "https://dtc-2.vercel.app/" },
@@ -111,9 +111,9 @@ export const projects: readonly Project[] = [
       alt: "Lucid artwork with a contoured white dome, a black sensor wand, and a translucent red disc.",
     },
     summary:
-      "A handheld brain-bleed screener prototype that reads tissue conductivity as it sweeps across a patient's head.",
+      "A handheld prototype that looks for a brain bleed before the ambulance reaches a hospital.",
     detail:
-      "I built the software. A lead agent proposes possible bleeds, subagents test each one on a physics model of the head, and a skeptic agent challenges every finding before a person approves it. I also built the live bleed-map dashboard. A teammate led the idea and the science.",
+      "I built the software, from the agents that weigh the readings to the dashboard that maps the bleed. A teammate led the idea and the science.",
     stack: ["Python", "LangChain", "LangGraph", "Claude", "pyEIT"],
     recognition:
       "HackPrinceton Fall 2026: Best Overall Hack, Best Use of Deep Agents, Best Physical AI Hack, and 2nd in Best Practical AI Innovation.",

@@ -16,6 +16,7 @@ import { refuseBook, useViewportMode } from "./magazine/useViewportMode";
 import { ReaderView } from "./routes/ReaderView";
 import { PrintSheet } from "./routes/PrintSheet";
 import { WritingPage } from "./routes/WritingPage";
+import { CaseStudyPage } from "./routes/CaseStudyPage";
 import { NotFound } from "./routes/NotFound";
 import { applyMeta } from "./lib/meta";
 import { routerBasename } from "./lib/basePath";
@@ -179,6 +180,7 @@ export default function App() {
       <Meta />
       <Routes>
         <Route path="/writing/:slug" element={<WritingPage />} />
+        <Route path="/projects/:id" element={<CaseStudyPage />} />
         <Route path="/reader" element={<ReaderRoute />} />
         <Route path="*" element={<IssueView />} />
       </Routes>

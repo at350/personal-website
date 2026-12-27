@@ -30,13 +30,17 @@ const isRedOnBlack = (rule, node) =>
 
 /* The library's columns are longer than the window they drift behind. axe does
    not see the window cut them off, so whichever cover has drifted level with
-   the buttons above seems to lie on top of them. */
+   the buttons above seems to lie on top of them. It names the next button too
+   when the cover seems to reach both. */
 const isBehindTheWall = (rule, node) => {
-  const near = node.any.flatMap((check) => check.relatedNodes ?? []);
+  const near = node.any
+    .flatMap((check) => check.relatedNodes ?? [])
+    .map(({ target }) => target.join(" "));
+  const isCover = (target) => target.includes(".media-col__track");
   return (
     rule === "target-size" &&
-    near.length > 0 &&
-    near.every(({ target }) => target.join(" ").includes(".media-col__track"))
+    near.some(isCover) &&
+    near.every((target) => isCover(target) || target.includes(".library__chip"))
   );
 };
 const isKnown = (rule, node) => isRedOnBlack(rule, node) || isBehindTheWall(rule, node);
@@ -60,7 +64,7 @@ const READER = { ...DESKTOP, reducedMotion: "reduce" };
 
 const { staticRoutes } = await import(pathToFileURL(resolve("dist-ssr/entry.js")).href);
 const routes = staticRoutes();
-const standalone = (route) => route === "/reader" || route.startsWith("/writing/");
+const standalone = (route) => route === "/reader" || /^\/(writing|projects)\//.test(route);
 
 const WEBKIT = process.env.BROWSER === "webkit";
 const CHROME_ONLY = ["print", "touch", "book", "lost"];
@@ -318,7 +322,8 @@ async function tapAfterSwipeOpensTheNote(page) {
 
 /** The second page of a spread has no address, but it is still the page left. */
 async function returnsToThePage(page) {
-  await page.getByRole("button", { name: "Next page" }).click();
+  // The printed page has the same button until the app takes its place.
+  await page.locator("#root > :not(.prerender)").getByRole("button", { name: "Next page" }).click();
   const problems = await restsOn(page, "09", "Next page from 08");
   await page.reload();
   problems.push(...(await restsOn(page, "09", "a reload on 09")));

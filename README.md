@@ -59,6 +59,12 @@ npm run lint
   Brand marks resolve in
   `src/lib/technology-icons.ts`; uncatalogued tools and methods receive a
   monochrome typographic mark automatically.
+- **Case studies** — the long version of a project, on its own page at
+  `/projects/<id>`. Add an entry to `src/lib/case-studies.ts` with the
+  project's `id`; the route, the printed page, the sitemap line, and the link
+  in the project file follow from it. Screenshots go in
+  `public/images/projects/case/`, and a test holds their declared sizes to the
+  files. Keep it to two or three plain paragraphs and let the pictures lead.
 - **Media library** — `src/lib/media/`: a verified seed merged with
   `live.json`, refreshed by `npm run refresh-media` (see below). Film plates
   print the date the film was watched rather than the date the diary entry was

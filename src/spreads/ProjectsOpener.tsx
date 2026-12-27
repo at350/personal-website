@@ -1,10 +1,14 @@
 import { useId, useRef, useState } from "react";
+import { Link } from "react-router";
 import type { SpreadFaceProps, SpreadMode } from "@/magazine/spread-types";
 import {
   togglePersistentInteractionOpenKey,
   usePersistentInteraction,
 } from "@/magazine/persistent-interactions";
+import { CaseStudyLink } from "@/components/CaseStudyLink";
 import { ProjectTechnologyList } from "@/components/ProjectTechnologyList";
+import { caseStudyFor, caseStudyPath } from "@/lib/case-studies";
+import type { Project } from "@/lib/content-types";
 import { projects } from "@/lib/content";
 import { withBasePath } from "@/lib/basePath";
 import "@/styles/spreads/projects.css";
@@ -28,27 +32,47 @@ function Count() {
       <ol className="proj-count__plates" aria-label="Selected project index">
         {projects.map((project, index) => (
           <li className="proj-count__plate" key={project.id}>
-            {project.image ? (
-              <img
-                src={withBasePath(project.image.src)}
-                alt=""
-                decoding="async"
-              />
-            ) : (
-              <span className="proj-count__placeholder" aria-hidden>
-                {project.name.slice(0, 1)}
-              </span>
-            )}
-            <span className="proj-count__plate-caption">
-              <span className="proj-count__plate-no" aria-hidden>
-                {String(index + 1).padStart(2, "0")}
-              </span>
-              {project.name}
-            </span>
+            <PlateBody project={project} index={index} />
           </li>
         ))}
       </ol>
     </div>
+  );
+}
+
+/* The picture opens the case study, where there is one. */
+function PlateBody({ project, index }: { project: Project; index: number }) {
+  const body = (
+    <>
+      {project.image ? (
+        <img
+          src={withBasePath(project.image.src)}
+          alt=""
+          decoding="async"
+        />
+      ) : (
+        <span className="proj-count__placeholder" aria-hidden>
+          {project.name.slice(0, 1)}
+        </span>
+      )}
+      <span className="proj-count__plate-caption">
+        <span className="proj-count__plate-no" aria-hidden>
+          {String(index + 1).padStart(2, "0")}
+        </span>
+        {project.name}
+      </span>
+    </>
+  );
+  return caseStudyFor(project.id) ? (
+    <Link
+      className="proj-count__open"
+      to={caseStudyPath(project.id)}
+    >
+      {body}
+      <span className="visually-hidden">, read the case study</span>
+    </Link>
+  ) : (
+    <div className="proj-count__open">{body}</div>
   );
 }
 
@@ -126,6 +150,7 @@ function Index({ mode }: { mode: SpreadMode }) {
               >
                 <div className="proj-index__body">
                   <p className="proj-index__summary">{project.summary}</p>
+                  {open && <CaseStudyLink project={project} />}
                   {open && project.featureOrder === undefined && (
                     <>
                       <p className="proj-index__detail">{project.detail}</p>

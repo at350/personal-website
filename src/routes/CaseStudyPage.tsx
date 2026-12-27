@@ -1,0 +1,92 @@
+import { Link, useParams } from "react-router";
+import { projects } from "@/lib/content";
+import {
+  caseStudies,
+  caseStudyFor,
+  caseStudyPath,
+  type CaseFigure,
+} from "@/lib/case-studies";
+import { withBasePath } from "@/lib/basePath";
+import { NotFound } from "./NotFound";
+import "@/styles/case-study.css";
+
+/** The long version of one project, led by its pictures. */
+export function CaseStudyPage() {
+  const { id } = useParams();
+  const study = caseStudyFor(id);
+  const project = projects.find((entry) => entry.id === id);
+  if (!study || !project) return <NotFound />;
+
+  const next = caseStudies[(caseStudies.indexOf(study) + 1) % caseStudies.length]!;
+  const nextName = projects.find((entry) => entry.id === next.id)?.name;
+  const links = [...(project.links ?? []), ...(study.links ?? [])];
+
+  return (
+    <main className="case">
+      <article className="case__sheet">
+        <header className="case__head">
+          <h1 className="case__title">{project.name}</h1>
+          <p className="case__dek">{study.dek}</p>
+        </header>
+
+        <Figure figure={study.opening} opening />
+
+        {study.passages.map(({ text, figures }) => (
+          <section className="case__passage" key={text}>
+            <p className="case__text">{text}</p>
+            {figures && (
+              <div className="case__figures">
+                {figures.map((figure) => (
+                  <Figure key={figure.src} figure={figure} />
+                ))}
+              </div>
+            )}
+          </section>
+        ))}
+
+        <ul className="case__links">
+          {links.map(({ label, href }) => (
+            <li key={href}>
+              <a
+                href={href}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label={`${label} for ${project.name} (opens in a new tab)`}
+              >
+                {label}
+              </a>
+            </li>
+          ))}
+        </ul>
+
+        <footer className="case__foot">
+          <Link to="/projects">All projects</Link>
+          <Link className="case__next" to={caseStudyPath(next.id)}>
+            <span>Next</span> {nextName}
+          </Link>
+        </footer>
+      </article>
+    </main>
+  );
+}
+
+function Figure({ figure, opening = false }: { figure: CaseFigure; opening?: boolean }) {
+  return (
+    <figure
+      className={opening ? "case__figure case__opening" : "case__figure"}
+      data-upright={figure.upright || undefined}
+    >
+      <img
+        src={withBasePath(figure.src)}
+        alt={figure.alt}
+        width={figure.width}
+        height={figure.height}
+        /* A square picture opens the page cropped, never taller than 3:2. */
+        style={opening ? { aspectRatio: Math.max(figure.width / figure.height, 1.5) } : undefined}
+        loading={opening ? "eager" : "lazy"}
+        decoding="async"
+      />
+      {figure.caption && <figcaption>{figure.caption}</figcaption>}
+    </figure>
+  );
+}
