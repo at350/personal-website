@@ -2,13 +2,11 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
-const source = readFileSync(
-  join(process.cwd(), "src", "book3d", "BookScene.tsx"),
-  "utf8",
-);
-const stackStart = source.indexOf("function Stack(");
-const stackEnd = source.indexOf("/* Rect-area lights", stackStart);
-const stackSource = source.slice(stackStart, stackEnd);
+const read = (file: string) =>
+  readFileSync(join(process.cwd(), "src", "book3d", file), "utf8");
+const stackSource = read("PageStack.tsx");
+const leafSource = read("TurningLeaf.tsx");
+const sceneSource = read("BookScene.tsx");
 
 describe("BookScene stack visibility handoff", () => {
   it("commits stack visibility with its count before the next frame", () => {
@@ -43,12 +41,6 @@ describe("BookScene scene graph derives from committed state", () => {
   // boundary nothing sits beneath — the landed page flashes the gray void for
   // a frame. Leaf mounting and stack counts must come from the `sheet` and
   // `current` props (commit-consistent), never from motion at render time.
-  const leafStart = source.indexOf("function Leaf(");
-  const leafEnd = source.indexOf("const FAST_LEAF_SEGMENTS", leafStart);
-  const leafSource = source.slice(leafStart, leafEnd);
-  const sceneStart = source.indexOf("export function BookScene(");
-  const sceneSource = source.slice(sceneStart);
-
   it("mounts the leaf and its faces from the committed sheet prop", () => {
     expect(leafSource).toContain("if (sheet === null) return null;");
     expect(leafSource).toContain('sheet !== null ? pageKey(sheet, "recto")');
