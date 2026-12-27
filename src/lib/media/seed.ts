@@ -150,6 +150,21 @@ export const CURATED_MEDIA_SEED: MediaItem[] = z.parse(z.array(MediaItemSchema),
     publishedAt: "2011-08-20T00:00:00.000Z",
     tags: ["Software", "Business"],
   },
+  // Goodreads retired its RSS feeds in October 2026, so changes to its shelves
+  // are entered here. An entry wins over live.json for the same id.
+  {
+    id: "goodreads:99561",
+    source: "goodreads",
+    kind: "book",
+    title: "Looking for Alaska",
+    url: "https://www.goodreads.com/review/show/9119268967",
+    author: "John Green",
+    publishedAt: "2026-12-27T00:00:00.000Z",
+    image: {
+      src: "/images/library/looking-for-alaska.jpg",
+      alt: "Cover of Looking for Alaska",
+    },
+  },
 ]);
 
 export const LOCAL_PHOTO_SEED: MediaItem[] = z.parse(z.array(MediaItemSchema), [
