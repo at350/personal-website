@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { ShaderLib } from "three";
 import { describe, expect, it } from "vitest";
 import {
   DEFAULT_ATTACHED_REMNANT_COUNT,
@@ -17,21 +18,30 @@ import {
   updateResidueTextureState,
 } from "@/ignite/IgniteDebris";
 import {
-  IGNITE_LAYER_GAP,
+  IGNITE_PAGE_SEGMENTS_X,
+  IGNITE_PAGE_SEGMENTS_Y,
+} from "@/ignite/IgniteBook";
+import {
   IGNITE_CHAR_ZONE_MAX_TEXELS,
   IGNITE_CURL_INSET_RATIO,
   IGNITE_MAX_CURL_RATIO,
-  IGNITE_PAGE_SEGMENTS_X,
-  IGNITE_PAGE_SEGMENTS_Y,
+  charBurnPaper,
+  curlBurnPaper,
+  cutBurnShadow,
+} from "@/ignite/burnPaperShader";
+import {
+  resolveBurnLayerPhase,
+  resolvePaperCurl,
+  resolvePreviousLayerExposure,
+  resolveUnderlayerDiscoloration,
+} from "@/ignite/burnPhase";
+import { shouldRefreshBurnTexture } from "@/ignite/burnSimulation";
+import {
+  IGNITE_LAYER_GAP,
   IGNITE_TOTAL_LEAVES,
   createBurnPagePlan,
   resolveBurnPageVisibility,
-  resolvePaperCurl,
-  resolvePreviousLayerExposure,
-  resolveBurnLayerPhase,
-  resolveUnderlayerDiscoloration,
-  shouldRefreshBurnTexture,
-} from "@/ignite/IgniteBook";
+} from "@/ignite/burnStack";
 import {
   BURN_FIXED_STEP,
   createBurnField,
@@ -261,17 +271,16 @@ describe("ignite material conservation", () => {
     expect(activeCurl).toBeGreaterThan(0.45);
     expect(activeCurl).toBeLessThanOrEqual(1);
 
-    expect(resolvePaperCurl(0.49, 0.61, 0.54, 0.2, 1.42, 1, 0.7)).toBe(0);
+    expect(resolvePaperCurl(0.49, 0.61, 0.54, 0.15, 1.42, 1, 0.7)).toBe(0);
     expect(resolvePaperCurl(0.62, 0.7, 0.54, 0.9, 1.42, 1, 0.7)).toBe(0);
     expect(resolvePaperCurl(0.49, 0.61, 0.54, 0.9, 2.2, 1, 0.7)).toBe(0);
     expect(resolvePaperCurl(0.1, 0.1, 0.54, 0.9, 1.42, 1, 0.7)).toBe(0);
   });
 
   it("mounts the full progressive stack without underbed or contour bowls", () => {
-    const source = readFileSync(
-      join(process.cwd(), "src", "ignite", "IgniteBook.tsx"),
-      "utf8",
-    );
+    const source = ["IgniteBook.tsx", "useBurnMaterials.ts", "burnPaperShader.ts"]
+      .map((file) => readFileSync(join(process.cwd(), "src", "ignite", file), "utf8"))
+      .join("\n");
     expect(IGNITE_LAYER_GAP).toBeLessThanOrEqual(0.1);
     expect(IGNITE_PAGE_SEGMENTS_X).toBeGreaterThanOrEqual(80);
     expect(IGNITE_PAGE_SEGMENTS_Y).toBeGreaterThanOrEqual(100);
@@ -316,6 +325,25 @@ describe("ignite material conservation", () => {
     expect(IGNITE_CURL_INSET_RATIO).toBeGreaterThanOrEqual(0.2);
     expect(IGNITE_CHAR_ZONE_MAX_TEXELS).toBeLessThanOrEqual(5);
     expect(source).not.toMatch(/fragmentCount=\{(?:420|620)\}/);
+  });
+
+  it("finds every line of three's shaders that it builds on", () => {
+    // A part whose line is gone is left out without an error, so ask for one
+    // name from each part in what comes out.
+    const shadow = cutBurnShadow(ShaderLib.depth.fragmentShader);
+    expect(shadow).toContain("uniform sampler2D igniteMap;");
+    expect(shadow).toContain("if (igniteShadowPhase > .42) discard;");
+
+    // MeshStandardMaterial draws with the physical shader.
+    const vertex = curlBurnPaper(ShaderLib.physical.vertexShader);
+    expect(vertex).toContain("float igniteVertexHole(vec2 burnUv)");
+    expect(vertex).toContain("transformed.z += igniteCurlLift;");
+
+    const paper = charBurnPaper(ShaderLib.physical.fragmentShader);
+    expect(paper).toContain("float igniteHoleForLayer(");
+    expect(paper).toContain("clamp(igniteFoldShade, .55, 1.2)");
+    expect(paper).toContain("diffuseColor.a *= 1.0 - igniteHole;");
+    expect(paper).not.toContain("totalDiffuse + totalSpecular");
   });
 
   it("regenerates and uploads the burn texture only after state changes", () => {
