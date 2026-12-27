@@ -103,6 +103,11 @@ const everyJob = [
     { name: "no app", device, route: "/projects", appless: { how: "lost", spread: "features" } },
     { name: "no app", device, route: "/library", appless: { how: "unreadable", spread: "library" } },
   ]),
+  // The app stops: on its first draw, and later, after an extension moved its page.
+  ...[DESKTOP, PHONE].flatMap((device) => [
+    { name: "crash", device, route: "/library", appless: { how: "crash", spread: "library" } },
+    { name: "crash", device, route: "/writing/why-a-magazine", appless: { how: "moved", spread: "dispatches" } },
+  ]),
   // Every page of the issue on a sheet of its own; the open spread elsewhere.
   { name: "print", device: READER, route: "/reader", visit: printsOneToASheet },
   { name: "print", device: PHONE, route: "/projects", visit: printsOneToASheet },
@@ -431,14 +436,39 @@ async function returnsToThePlace(page) {
   return problems;
 }
 
-/** Loads a page whose app never starts. The printed issue has to stand in. */
+/** Loads a page whose app never starts, or stops. The printed issue has to stand in. */
 async function openWithoutApp(page, address, { how, spread }) {
-  await page.route(/\/assets\/index-[^/]*\.js$/, (request) =>
-    how === "lost"
-      ? request.abort()
-      : request.fulfill({ contentType: "text/javascript", body: "let = = 1;" }),
-  );
+  if (how === "lost" || how === "unreadable") {
+    await page.route(/\/assets\/index-[^/]*\.js$/, (request) =>
+      how === "lost"
+        ? request.abort()
+        : request.fulfill({ contentType: "text/javascript", body: "let = = 1;" }),
+    );
+  }
+  if (how === "crash") {
+    // The app names the page once it has drawn it. That fails, once.
+    await page.addInitScript(() =>
+      Object.defineProperty(document, "title", {
+        get: () => "",
+        set: () => {
+          Reflect.deleteProperty(document, "title");
+          throw new Error("made to fail");
+        },
+        configurable: true,
+      }),
+    );
+  }
   await page.goto(address, { waitUntil: "load" });
+  if (how === "moved") {
+    await page.locator("#root > :not(.prerender) a[href='/writing']").first().waitFor();
+    await page.evaluate(() => {
+      const root = /** @type {HTMLElement} */ (document.getElementById("root"));
+      const box = document.createElement("div");
+      box.append(/** @type {Element} */ (root.firstElementChild));
+      root.prepend(box);
+      /** @type {HTMLElement} */ (box.querySelector("a[href='/writing']")).click();
+    });
+  }
   await page.locator(".prerender .reader__spread").first().waitFor();
   await page.evaluate(() => document.fonts.ready);
   const left = await page.locator(".entry-press, #first-page").filter({ visible: true }).count();
@@ -456,7 +486,7 @@ async function check(browser, base, { device, route, missing, visit, appless }) 
   const page = await context.newPage();
   const problems = [];
   page.on("pageerror", (error) => {
-    if (appless?.how !== "unreadable") problems.push(`script error: ${error.message}`);
+    if (!appless || appless.how === "lost") problems.push(`script error: ${error.message}`);
   });
   page.on("response", (response) => {
     if (response.status() >= 400 && !(missing && response.url() === base + route)) {
