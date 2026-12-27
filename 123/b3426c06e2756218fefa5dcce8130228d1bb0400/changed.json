@@ -1,0 +1,170 @@
+{
+  "pages": 33,
+  "changed": [
+    {
+      "name": "Desktop, /writing/why-a-magazine",
+      "before": "1-before.webp",
+      "after": "1-after.webp"
+    },
+    {
+      "name": "Desktop, /writing/in-defense-of-side-notes",
+      "before": "2-before.webp",
+      "after": "2-after.webp"
+    },
+    {
+      "name": "Desktop, cover",
+      "before": "3-before.webp",
+      "after": "3-after.webp"
+    },
+    {
+      "name": "Desktop, contents",
+      "before": "4-before.webp",
+      "after": "4-after.webp"
+    },
+    {
+      "name": "Desktop, letter",
+      "before": "5-before.webp",
+      "after": "5-after.webp"
+    },
+    {
+      "name": "Desktop, profile",
+      "before": "6-before.webp",
+      "after": "6-after.webp"
+    },
+    {
+      "name": "Desktop, features",
+      "before": "7-before.webp",
+      "after": "7-after.webp"
+    },
+    {
+      "name": "Desktop, well",
+      "before": "8-before.webp",
+      "after": "8-after.webp"
+    },
+    {
+      "name": "Desktop, resume",
+      "before": "9-before.webp",
+      "after": "9-after.webp"
+    },
+    {
+      "name": "Desktop, library",
+      "before": "10-before.webp",
+      "after": "10-after.webp"
+    },
+    {
+      "name": "Desktop, dispatches",
+      "before": "11-before.webp",
+      "after": "11-after.webp"
+    },
+    {
+      "name": "Desktop, letters",
+      "before": "12-before.webp",
+      "after": "12-after.webp"
+    },
+    {
+      "name": "Desktop, back",
+      "before": "13-before.webp",
+      "after": "13-after.webp"
+    },
+    {
+      "name": "Phone, /",
+      "before": "14-before.webp",
+      "after": "14-after.webp"
+    },
+    {
+      "name": "Phone, /contents",
+      "before": "15-before.webp",
+      "after": "15-after.webp"
+    },
+    {
+      "name": "Phone, /contents, page 2",
+      "before": "16-before.webp",
+      "after": "16-after.webp"
+    },
+    {
+      "name": "Phone, /about",
+      "before": "17-before.webp",
+      "after": "17-after.webp"
+    },
+    {
+      "name": "Phone, /about, page 2",
+      "before": "18-before.webp",
+      "after": "18-after.webp"
+    },
+    {
+      "name": "Phone, /profile",
+      "before": "19-before.webp",
+      "after": "19-after.webp"
+    },
+    {
+      "name": "Phone, /profile, page 2",
+      "before": "20-before.webp",
+      "after": "20-after.webp"
+    },
+    {
+      "name": "Phone, /projects",
+      "before": "21-before.webp",
+      "after": "21-after.webp"
+    },
+    {
+      "name": "Phone, /projects, page 2",
+      "before": "22-before.webp",
+      "after": "22-after.webp"
+    },
+    {
+      "name": "Phone, /projects, page 3",
+      "before": "23-before.webp",
+      "after": "23-after.webp"
+    },
+    {
+      "name": "Phone, /projects, page 4",
+      "before": "24-before.webp",
+      "after": "24-after.webp"
+    },
+    {
+      "name": "Phone, /resume",
+      "before": "25-before.webp",
+      "after": "25-after.webp"
+    },
+    {
+      "name": "Phone, /resume, page 2",
+      "before": "26-before.webp",
+      "after": "26-after.webp"
+    },
+    {
+      "name": "Phone, /library",
+      "before": "27-before.webp",
+      "after": "27-after.webp"
+    },
+    {
+      "name": "Phone, /library, page 2",
+      "before": "28-before.webp",
+      "after": "28-after.webp"
+    },
+    {
+      "name": "Phone, /writing",
+      "before": "29-before.webp",
+      "after": "29-after.webp"
+    },
+    {
+      "name": "Phone, /writing, page 2",
+      "before": "30-before.webp",
+      "after": "30-after.webp"
+    },
+    {
+      "name": "Phone, /contact",
+      "before": "31-before.webp",
+      "after": "31-after.webp"
+    },
+    {
+      "name": "Phone, /contact, page 2",
+      "before": "32-before.webp",
+      "after": "32-after.webp"
+    },
+    {
+      "name": "Phone, /contact, page 3",
+      "before": "33-before.webp",
+      "after": "33-after.webp"
+    }
+  ]
+}

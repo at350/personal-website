@@ -1,0 +1,42 @@
+{
+  "pages": 36,
+  "changed": [
+    {
+      "name": "Desktop, /projects/peel",
+      "after": "1-after.webp"
+    },
+    {
+      "name": "Desktop, /projects/turfiq",
+      "after": "2-after.webp"
+    },
+    {
+      "name": "Desktop, /projects/lucid",
+      "after": "3-after.webp"
+    },
+    {
+      "name": "Desktop, features",
+      "before": "4-before.webp",
+      "after": "4-after.webp"
+    },
+    {
+      "name": "Desktop, well",
+      "before": "5-before.webp",
+      "after": "5-after.webp"
+    },
+    {
+      "name": "Phone, /projects",
+      "before": "6-before.webp",
+      "after": "6-after.webp"
+    },
+    {
+      "name": "Phone, /projects, page 3",
+      "before": "7-before.webp",
+      "after": "7-after.webp"
+    },
+    {
+      "name": "Phone, /projects, page 4",
+      "before": "8-before.webp",
+      "after": "8-after.webp"
+    }
+  ]
+}
