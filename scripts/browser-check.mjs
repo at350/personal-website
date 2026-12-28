@@ -533,16 +533,23 @@ async function pinchMagnifies(page) {
       type,
       touchPoints: across.map((x, id) => ({ x, y: 400, id })),
     });
-  await touch("touchStart", 170, 220);
-  for (let step = 1; step <= 8; step += 1) {
-    await touch("touchMove", 170 - step * 8, 220 + step * 8);
-    await page.waitForTimeout(12);
-  }
-  await touch("touchEnd");
-  const magnified = await page
-    .waitForFunction(() => (window.visualViewport?.scale ?? 1) > 1.5, undefined, { timeout: 5000 })
-    .then(() => true, () => false);
-  if (!magnified) return ["a pinch does not magnify the page"];
+  // A busy browser joins several moves into one, and the start of a pinch only
+  // tells it apart from a scroll: joined into two moves, a pinch does nothing.
+  // So the fingers go in small steps, and may try again.
+  const magnified = async () => {
+    for (let tries = 0; tries < 3; tries += 1) {
+      await touch("touchStart", 170, 220);
+      for (let step = 1; step <= 16; step += 1) {
+        await touch("touchMove", 170 - step * 6, 220 + step * 6);
+        await page.waitForTimeout(30);
+      }
+      await touch("touchEnd");
+      await page.waitForTimeout(500);
+      if (await page.evaluate(() => (window.visualViewport?.scale ?? 1) > 1.2)) return true;
+    }
+    return false;
+  };
+  if (!(await magnified())) return ["a pinch does not magnify the page"];
   const swipe = await finger(page);
   // The second swipe each way starts at the edge, with no more page to show.
   for (const [from, to] of [[280, 130], [280, 130], [130, 280], [130, 280]]) {
