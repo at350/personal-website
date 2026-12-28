@@ -1,0 +1,153 @@
+/* A PICTURE LIFTED OFF ITS PAGE (components/LiftablePicture.tsx). */
+
+.liftable {
+  --corner: 26px;
+  position: relative;
+  display: block;
+  width: 100%;
+  padding: 0;
+  cursor: zoom-in;
+}
+
+/* The corner that has come up says the picture can be lifted: the page shows
+   under it, and the back of the print folds over. */
+.liftable::after {
+  content: "";
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: var(--corner);
+  height: var(--corner);
+  background: linear-gradient(
+    135deg,
+    #fff,
+    #dcdad5 44%,
+    #b9b6af 50%,
+    var(--paper) 50%
+  );
+  box-shadow: -2px -2px 5px rgb(14 14 12 / 0.28);
+  transition:
+    width 260ms var(--ease-settle),
+    height 260ms var(--ease-settle);
+}
+
+.liftable:is(:hover, :focus-visible) {
+  --corner: 44px;
+}
+
+/* While it is in the hand, its place on the page is bare. */
+.liftable[data-lifted] > img,
+.liftable[data-lifted]::after {
+  opacity: 0;
+}
+
+html:has(.lift[open]) {
+  overflow: hidden;
+  scrollbar-gutter: stable;
+}
+
+.lift {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  overflow: hidden;
+  cursor: zoom-out;
+}
+
+.lift::backdrop {
+  background: none;
+}
+
+.lift__desk {
+  position: absolute;
+  inset: 0;
+  background: var(--void);
+}
+
+/* As large as the window, so the print is never cut off on its way. */
+.lift__table {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  padding-block: 64px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.lift__print {
+  flex: none;
+  margin: auto;
+}
+
+.lift__tilt {
+  position: relative;
+  height: 100%;
+}
+
+.lift__tilt img {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.lift__shadow {
+  position: absolute;
+  inset: 0;
+  box-shadow:
+    0 2px 6px rgb(28 26 23 / 0.16),
+    0 24px 60px rgb(28 26 23 / 0.3);
+}
+
+.lift__back {
+  position: absolute;
+  z-index: 1;
+  top: max(10px, env(safe-area-inset-top));
+  right: max(8px, env(safe-area-inset-right));
+  min-height: 44px;
+  padding: 0 12px;
+  background: var(--void);
+  font-family: var(--font-ui);
+  font-size: 16px;
+  text-decoration: underline;
+  text-underline-offset: 0.25em;
+}
+
+.lift__back:hover {
+  color: var(--red);
+}
+
+.lift__caption {
+  position: absolute;
+  right: 16px;
+  bottom: max(12px, env(safe-area-inset-bottom));
+  left: 16px;
+  width: fit-content;
+  margin-inline: auto;
+  padding: 8px 12px;
+  background: var(--void);
+  font-family: var(--font-ui);
+  font-size: 14px;
+  line-height: 1.45;
+  text-align: center;
+  color: var(--ink-2);
+}
+
+@media print {
+  .lift,
+  .liftable::after {
+    display: none;
+  }
+
+  .liftable[data-lifted] > img {
+    opacity: 1;
+  }
+}

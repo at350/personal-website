@@ -7,6 +7,7 @@ import {
   type CaseFigure,
   type CaseStudy,
 } from "@/lib/case-studies";
+import { LiftablePicture } from "@/components/LiftablePicture";
 import { withBasePath } from "@/lib/basePath";
 import { usePageTurn } from "@/lib/pageTurn";
 import { useOpenAtTitle } from "@/lib/useOpenAtTitle";
@@ -34,7 +35,7 @@ export function CaseStudyPage() {
           <p className="case__dek">{study.dek}</p>
         </header>
 
-        <Figure figure={study.opening} opening />
+        <Figure key={study.opening.src} figure={study.opening} opening />
 
         {study.passages.map(({ text, figures }) => (
           <section className="case__passage" key={text}>
@@ -97,7 +98,8 @@ function Figure({ figure, opening = false }: { figure: CaseFigure; opening?: boo
       className={opening ? "case__figure case__opening" : "case__figure"}
       data-upright={figure.upright || undefined}
     >
-      <img
+      <LiftablePicture
+        caption={figure.caption}
         src={withBasePath(figure.src)}
         alt={figure.alt}
         width={figure.width}

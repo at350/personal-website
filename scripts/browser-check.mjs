@@ -87,6 +87,9 @@ const everyJob = [
   { name: "keys", device: ZOOMED, route: "/writing", visit: noteTakesTheFocus },
   { name: "next", device: PHONE, route: "/projects/peel", visit: nextStartsAtItsTop },
   { name: "next", device: DESKTOP, route: "/projects/peel", visit: nextStartsAtItsTop },
+  { name: "lift", device: PHONE, route: "/projects/lucid", visit: pictureComesUpAndGoesBack },
+  { name: "lift", device: ON_ITS_SIDE, route: "/projects/lucid", visit: pictureComesUpAndGoesBack },
+  { name: "lift", device: DESKTOP, route: "/projects/turfiq", visit: pictureComesUpAndGoesBack },
   ...routes
     .filter((route) => route.startsWith("/projects/"))
     .map((route) => ({ name: "still", device: TABLET, route, visit: titleLandsInItsPlace })),
@@ -364,6 +367,43 @@ async function nextStartsAtItsTop(page) {
     .catch(() => problems.push("the page never finishes its turn"));
   if (depth !== 0) problems.push(`the next case study opens ${depth}px down`);
   if (on !== "case__title") problems.push("the focus is not on the title of the case study");
+  return problems;
+}
+
+/* Every picture of a case study can be held up larger than the page shows it,
+   and lands where it was. */
+async function pictureComesUpAndGoesBack(page) {
+  const problems = [];
+  const pictures = page.locator("#root > :not(.prerender) .liftable");
+  const count = await pictures.count();
+  // A phone on its side: the picture runs past the window, and scrolls.
+  const short = (page.viewportSize()?.height ?? 0) < 500;
+  if (count === 0) problems.push("no picture can be lifted");
+  for (let at = 0; at < count; at += 1) {
+    const picture = pictures.nth(at);
+    await picture.scrollIntoViewIfNeeded();
+    const { width: small } = /** @type {{ width: number }} */ (await picture.boundingBox());
+    const depth = await page.evaluate(() => window.scrollY);
+    await picture.click();
+    const { width, top, foot } = await page.locator(".lift__print").evaluate(async (node) => {
+      const moves = document.getAnimations().filter(({ effect }) =>
+        effect instanceof KeyframeEffect && effect.target?.closest(".lift"));
+      await Promise.all(moves.map(({ finished }) => finished));
+      const box = node.getBoundingClientRect();
+      return { width: box.width, top: box.top, foot: window.innerHeight - box.bottom };
+    });
+    // The first picture is cut to a wide one, and is held up whole instead.
+    if (at > 0 && width < small * 1.2) problems.push(`picture ${at + 1} is ${Math.round(width / small * 100)}% of its size on the page`);
+    if (!short && (top < 0 || foot < 0)) problems.push(`picture ${at + 1} runs off the window`);
+    await page.keyboard.press("Escape");
+    await page.locator(".lift").waitFor({ state: "detached" });
+    const after = await picture.evaluate((node) => ({
+      depth: window.scrollY,
+      focused: document.activeElement === node,
+    }));
+    if (after.depth !== depth) problems.push(`the page moved under picture ${at + 1}`);
+    if (!after.focused) problems.push(`the focus does not return to picture ${at + 1}`);
+  }
   return problems;
 }
 

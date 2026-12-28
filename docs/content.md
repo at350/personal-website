@@ -20,7 +20,8 @@ Where the words and pictures live, and what follows from each entry.
   project's `id`; the route, the printed page, the sitemap line, and the link
   in the project file follow from it. Screenshots go in
   `public/images/projects/case/`, and a test holds their declared sizes to the
-  files. Keep it to two or three plain paragraphs and let the pictures lead.
+  files. Each one can be lifted off the page, so keep its text sharp at
+  1600px wide. Keep it to two or three plain paragraphs and let the pictures lead.
 - **Media library** — `src/lib/media/`: a verified seed merged with
   `live.json`, refreshed by `npm run refresh-media` (see [Library refresh](library-refresh.md)). Film plates
   print the date the film was watched rather than the date the diary entry was
