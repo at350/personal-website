@@ -15,8 +15,7 @@
     "bench": "node scripts/bench/bench.mjs",
     "bench:ab": "node scripts/bench/ab.mjs",
     "bench:profile": "node scripts/bench/profile.mjs",
-    "refresh-media": "node scripts/refresh-media.mjs",
-    "postinstall": "node scripts/patch-html-to-image.mjs"
+    "refresh-media": "node scripts/refresh-media.mjs"
   },
   "dependencies": {
     "@fontsource-variable/newsreader": "^5.3.1",
