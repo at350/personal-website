@@ -24,13 +24,14 @@ import { caseStudies, caseStudyPath } from "@/lib/case-studies";
 import { dispatches, siteMeta } from "@/lib/content";
 import { routerBasename, withBasePath } from "@/lib/basePath";
 import { FEED, SITE_URL, metaForPath } from "@/lib/route-meta";
+import { shareCuts } from "@/lib/share-image";
 import { renderHead } from "./head";
 import { fontLinks, pictureLinks } from "./openingFiles";
 
-/* The feed writer lives outside the bundle and needs the same dispatch list,
-   site copy and feed address the pages were printed from, so they ship out
-   with it. */
-export { dispatches, siteMeta, SITE_URL, FEED };
+/* The feed writer and the share card cutter live outside the bundle and need
+   the same dispatch list, site copy, feed address and card list the pages were
+   printed from, so they ship out with it. */
+export { dispatches, siteMeta, SITE_URL, FEED, shareCuts };
 
 /** Every URL that gets its own static document: each spread's route and its
     aliases, the linear reader, and one page per dispatch and case study. Derived, never

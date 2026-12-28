@@ -34,13 +34,16 @@ async function problems() {
   );
   if (routes.length === 0) found.push("/sitemap.xml lists no pages");
 
-  const files = new Set(["/rss.xml", "/robots.txt", "/og.png"]);
+  const files = new Set(["/rss.xml", "/robots.txt"]);
   const pages = [...routes, "/reader"];
   await Promise.all(
     pages.map(async (route) => {
       const html = await expect(route, 200);
       if (!html.includes('id="root"')) found.push(`${route} is not a page of the site`);
       for (const [, file] of html.matchAll(/(?:src|href)="(\/assets\/[^"]+)"/g)) files.add(file);
+      const card = /property="og:image" content="([^"]+)"/.exec(html)?.[1];
+      if (card) files.add(new URL(card).pathname);
+      else found.push(`${route} names no picture to share`);
     }),
   );
   await Promise.all([
