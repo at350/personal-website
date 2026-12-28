@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { describe, expect, it } from "vitest";
+import type { Markup } from "@/lib/ownMarkup";
 
 const load = async () =>
   (await import(/* @vite-ignore */ pathToFileURL(resolve(process.cwd(), "scripts/content-policy.mjs")).href)) as {
@@ -57,6 +58,14 @@ describe("the content policy", () => {
       "https://static.cloudflareinsights.com/beacon.min.js",
     );
     expect(directive(counted, "connect-src")).toContain("https://cloudflareinsights.com");
+  });
+
+  it("takes no string as HTML but what the site's own rules let in", async () => {
+    const { policyFor } = await load();
+    const policy = policyFor(page(""));
+    expect(directive(policy, "require-trusted-types-for")).toBe("require-trusted-types-for 'script'");
+    const names: Record<Markup, true> = { "first-page": true, "printed-copy": true };
+    expect(directive(policy, "trusted-types")).toBe(`trusted-types ${Object.keys(names).join(" ")}`);
   });
 
   it("stands ahead of every script, and stops the press if it cannot", async () => {

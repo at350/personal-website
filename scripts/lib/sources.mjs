@@ -10,11 +10,12 @@ import {
   fromSubstackRss,
   fromXApi,
   isUsable,
+  xPostsWithMediaListed,
 } from "./feeds.mjs";
 import { fetchWithTimeout } from "./fetch.mjs";
 import { booksFromWidget, shelfWidgetUrl, withKnownBooks } from "./goodreads.mjs";
 import { anyapiDue } from "./paid-lanes.mjs";
-import { attachXMedia } from "./x-pictures.mjs";
+import { keepXPictures } from "./x-pictures.mjs";
 
 // AnyAPI proxies a live scrape rather than serving a cached file: its
 // published p99 for this SKU is ~9.8s, which the shared 10s budget would clip
@@ -114,14 +115,17 @@ export function configuredFeeds(env, attempts = {}, now = new Date()) {
           },
           ANYAPI_TIMEOUT_MS,
         );
-        const posts = fromAnyApiX(await response.json(), xHandle);
-        const { found, kept, gaveUp } = await attachXMedia(posts, previous);
+        const timeline = await response.json();
+        const posts = fromAnyApiX(timeline, xHandle);
+        const listed = xPostsWithMediaListed(timeline);
+        const kept = keepXPictures(posts, listed, previous);
+        const pictured = posts.filter((post) => post.image).length;
         console.log(
-          `refresh-media: x: ${found + kept} of ${posts.length} post(s) ` +
+          `refresh-media: x: ${pictured} of ${posts.length} post(s) ` +
             `carry an image (${kept} from the previous snapshot)`,
         );
         // The posts still arrive without them, so only this says they stopped.
-        outcomes.push({ feed: "x pictures", ok: !gaveUp, paid: true });
+        outcomes.push({ feed: "x pictures", ok: listed.size > 0, paid: true });
         return posts;
       },
     });

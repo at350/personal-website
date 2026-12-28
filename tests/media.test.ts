@@ -438,6 +438,27 @@ describe("entities in a post", () => {
     };
     expect(fromAnyApiX(body, "alan_tai1")[0]?.title).toBe("use &lt;main&gt; & <nav>");
   });
+
+  const titleOf = (text: string) =>
+    fromAnyApiX(
+      { output: { data: { tweets: [{ id: "1", text, createdUtc: 1787071196 }] } } },
+      "alan_tai1",
+    )[0]?.title;
+
+  it("decodes every kind, by name or by number", () => {
+    expect(titleOf("caf&eacute;&nbsp;&hellip; it&#8217;s &#x1F4DA; &ldquo;ok&rdquo;")).toBe(
+      "café … it’s 📚 “ok”",
+    );
+  });
+
+  it("leaves an address and a bare ampersand as they were typed", () => {
+    const text = "AT&T https://example.com/?a=1&copy=2&lt=3";
+    expect(titleOf(text)).toBe(text);
+  });
+
+  it("prints no broken letter for a number that is not one", () => {
+    expect(titleOf("a &#xD83D; b &#0; c")).toBe("a \ufffd b \ufffd c");
+  });
 });
 
 describe("fromAnyApiLinkedIn", () => {
@@ -703,6 +724,43 @@ describe("media store", () => {
     expect(merged).toHaveLength(3);
   });
 
+  it("mergeMedia shows a hand-entered book as its shelf has it now", () => {
+    const entered = makeItem({
+      id: "goodreads:1",
+      title: "a book",
+      source: "goodreads",
+      kind: "book",
+      isReading: true,
+    });
+    const shelved = makeItem({
+      id: "goodreads:1",
+      title: "a book",
+      source: "goodreads",
+      kind: "book",
+      rating: 4,
+      excerpt: "finished it on the train",
+    });
+    expect(mergeMedia([entered], [shelved])).toEqual([shelved]);
+    expect(mergeMedia([entered], [])).toEqual([entered]);
+  });
+
+  it("mergeMedia shows this site's copy of a hand-entered picture", () => {
+    const picture = (src: string) => ({ src, alt: "Thumbnail", width: 480, height: 360 });
+    const entered = makeItem({ id: "v", title: "as entered", image: picture("https://i.test/v.jpg") });
+    const mirrored = makeItem({
+      id: "v",
+      title: "as published",
+      image: { src: "/media/thumbs/0123456789ab.jpg", alt: "an older text" },
+    });
+    expect(mergeMedia([entered], [mirrored])).toEqual([
+      { ...entered, image: picture("/media/thumbs/0123456789ab.jpg") },
+    ]);
+    // Not copied yet, or the entry already has a file of its own.
+    expect(mergeMedia([entered], [entered])).toEqual([entered]);
+    const own = { ...entered, image: picture("/images/v.jpg") };
+    expect(mergeMedia([own], [mirrored])).toEqual([own]);
+  });
+
   it("mergeMedia sorts publishedAt desc with undefined dates sinking", () => {
     const seed = [
       makeItem({
@@ -763,6 +821,52 @@ describe("carriedUnconfigured", () => {
   it("carries nothing when every source is configured, and skips malformed items", () => {
     expect(carriedUnconfigured([post, film], ["letterboxd", "x"])).toEqual([]);
     expect(carriedUnconfigured([null, { id: "?" }, post], ["x"])).toEqual([]);
+  });
+});
+
+describe("the title of a post", () => {
+  const read = (text: string) => {
+    const body = { data: { tweets: [{ id: "1", text, url: "https://x.com/alan_tai1/status/1" }] } };
+    const [post] = feeds.fromAnyApiX(body) as { title: string; excerpt?: string }[];
+    return post;
+  };
+  const bold = (text: string) =>
+    text.replace(/[a-z]/g, (letter) => String.fromCodePoint(0x1d5ee + letter.charCodeAt(0) - 97));
+
+  it("is cut at the same word in pasted bold letters as in plain ones", () => {
+    const plain = "we built a tiny printer that writes a letter to the person who opens it";
+    const cut = "we built a tiny printer that writes a letter to the person…";
+    expect(read(plain)).toMatchObject({ title: cut, excerpt: "who opens it" });
+    expect(read(bold(plain))).toMatchObject({ title: bold(cut), excerpt: bold("who opens it") });
+  });
+
+  it("stays whole at sixty letters, whatever they are", () => {
+    for (const letter of ["a", bold("a"), "🏆"]) {
+      expect(read(letter.repeat(60))).toEqual(expect.objectContaining({ title: letter.repeat(60) }));
+      expect(read(letter.repeat(61))?.title).toBe(`${letter.repeat(59)}…`);
+    }
+  });
+
+  it("never ends inside a letter, nor grows past what the site takes", () => {
+    const family = "👨‍👩‍👧‍👦";
+    for (const letter of ["🏆", family, "e\u0301", "🇨🇦"]) {
+      for (const lead of ["", "a", "ab"]) {
+        const post = read(lead + letter.repeat(400));
+        const title = post?.title ?? "";
+        expect(title.length).toBeLessThanOrEqual(200);
+        const shown = title.slice(lead.length, -1);
+        expect(shown).toBe(letter.repeat(shown.length / letter.length));
+        expect(MediaItemSchema.safeParse(post).success).toBe(true);
+      }
+    }
+  });
+
+  it("leaves no half letter at the end of the excerpt", () => {
+    for (const lead of ["", "a"]) {
+      const { excerpt = "" } = read(`${"word ".repeat(12)}${lead}${"🏆".repeat(600)}`) ?? {};
+      expect(excerpt.length).toBeGreaterThan(490);
+      expect(excerpt).not.toMatch(/[\ud800-\udbff](?![\udc00-\udfff])/);
+    }
   });
 });
 

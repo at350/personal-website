@@ -2,6 +2,11 @@
    Paper is white. Ink is near-black. There is exactly one red. */
 
 :root {
+  /* The paper is white. A browser set to darken every site turns the pages
+     black but not the pictures drawn for white paper, so the cover's shapes
+     became a block over the name. "only" asks such a browser to leave them. */
+  color-scheme: only light;
+
   /* Paper & ink */
   --paper: #ffffff;
   --paper-shade: #f6f6f4; /* page-edge striation only - never a background */
@@ -28,7 +33,7 @@
   /* Type families */
   --font-display: "Zodiak", georgia, "Times New Roman", serif;
   --font-condensed: "Tanker", "Arial Narrow", sans-serif;
-  --font-body: "Newsreader Variable", charter, georgia, serif;
+  --font-body: "Newsreader", charter, georgia, serif;
   --font-ui: "Apfel Grotezk", "Helvetica Neue", arial, system-ui, sans-serif;
   --font-ui-brukt: "Apfel Grotezk Brukt", "Apfel Grotezk", sans-serif;
   --font-mono: "Server Mono", ui-monospace, "SF Mono", menlo, monospace;

@@ -9,6 +9,7 @@
 
 import { playCoverEntrance } from "@/lib/coverEntrance";
 import { motionOK } from "@/lib/motion";
+import { ownMarkup } from "@/lib/ownMarkup";
 import { seasonDateline } from "@/lib/season";
 import { watchOverflow } from "./overflow";
 
@@ -43,7 +44,7 @@ export function layOutFirstPage(): void {
 
   const page = document.createElement("div");
   page.id = ID;
-  page.innerHTML = printed.text;
+  page.innerHTML = ownMarkup("first-page", printed.text);
   const dateline = page.querySelector(".cover2__issue > :last-child");
   if (dateline) dateline.textContent = seasonDateline();
   paintPicturesAtOnce(page, true);

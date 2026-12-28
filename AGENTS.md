@@ -17,11 +17,14 @@ Use those as the source of truth:
 
 Non-obvious notes:
 
-- The `postinstall` hook (`scripts/patch-html-to-image.mjs`) patches the pinned
-  `html-to-image@1.11.13` to preserve exact font metrics. It runs automatically
-  on `npm install` and is idempotent; a plain `npm install` is all that's needed
-  to refresh dependencies. If `html-to-image` is ever bumped, that script throws
-  on purpose until the patch is reviewed.
+- Installing runs no scripts (`ignore-scripts` in `.npmrc`), so a hijacked
+  package cannot run code just by being installed. A package that needs its
+  install script would arrive broken; `tests/packages.test.ts` fails on one.
+- `vite.config.ts` runs `scripts/patch-html-to-image.mjs`, which patches the
+  pinned `html-to-image@1.11.13` to preserve exact font metrics. It runs with
+  dev, build and tests and is idempotent; a plain `npm install` is all that's
+  needed to refresh dependencies. If `html-to-image` is ever bumped, that script
+  throws on purpose until the patch is reviewed.
 - `npm install` prints an `EBADENGINE` warning because `react-router` requests
   Node `>=22.22.0` while the image ships Node `v22.14.0`. This is only a warning;
   install, lint, test, build, and the dev server all work fine.

@@ -10,10 +10,22 @@ export const ENGAGE_RATIO = 1.2;
     width so a thumb can finish the gesture without crossing the screen. */
 export const DRAG_SPAN = 0.9;
 
+/** Magnified past this, a finger moves the view across the page. Not 1: a
+    pinch let go of can leave a hair of zoom behind. */
+export const MAGNIFIED = 1.05;
+
+/** How far the reader has pinched the page open. */
+const pinchScale = () => window.visualViewport?.scale ?? 1;
+
 /** The book uses the same test (12px, 1.2×) for the same reason: a diagonal
-    swipe belongs to the browser's scroll, not to the paper. */
-export function shouldEngage(dx: number, dy: number): boolean {
-  return Math.abs(dx) > ENGAGE_PX && Math.abs(dx) > Math.abs(dy) * ENGAGE_RATIO;
+    swipe belongs to the browser's scroll, not to the paper. On a magnified page
+    every swipe does, or reading to the end of a line would turn the page. */
+export function shouldEngage(dx: number, dy: number, scale = pinchScale()): boolean {
+  return (
+    scale < MAGNIFIED &&
+    Math.abs(dx) > ENGAGE_PX &&
+    Math.abs(dx) > Math.abs(dy) * ENGAGE_RATIO
+  );
 }
 
 /** Pulling leftward turns toward the back of the issue. */

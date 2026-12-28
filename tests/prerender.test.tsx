@@ -151,14 +151,14 @@ describe("the press run", { timeout: 30_000 }, () => {
         const all = [...everyone, ...book];
         expect(new Set(all).size, route).toBe(all.length);
         expect(all, route).toContain("ServerMono-Regular.woff2");
-        expect(all, route).toContain("newsreader-latin-wght-normal.woff2");
+        expect(all, route).toContain("newsreader-latin-400-normal.woff2");
         /* The loader is set in Tanker, wherever the book opens. */
         if (render(route).gate) expect(all, route).toContain("Tanker-Regular.woff2");
       }
       expect(asks("/about", "font")).toEqual({
         everyone: [
           "ServerMono-Regular.woff2",
-          "newsreader-latin-wght-normal.woff2",
+          "newsreader-latin-400-normal.woff2",
           "Zodiak-Variable.woff2",
           "Zodiak-VariableItalic.woff2",
         ],

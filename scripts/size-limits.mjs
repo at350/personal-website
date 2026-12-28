@@ -31,7 +31,7 @@ const page = largest(pages, zipped);
 const picture = largest(pictures, (file) => raw(file).length);
 const limits = [
   { what: "scripts and styles that every page loads", size: sum(first.map(zipped)), limit: 155 },
-  { what: "all scripts", size: sum(files.filter((f) => f.endsWith(".js")).map(zipped)), limit: 550 },
+  { what: "all scripts", size: sum(files.filter((f) => f.endsWith(".js")).map(zipped)), limit: 480 },
   { what: "all styles", size: sum(files.filter((f) => f.endsWith(".css")).map(zipped)), limit: 18 },
   { what: `largest page (${page.file})`, size: page.size, limit: 36 },
   { what: `largest picture (${picture.file})`, size: picture.size, limit: 280 },

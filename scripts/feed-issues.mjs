@@ -34,7 +34,13 @@ export function plan(outcomes, open, before) {
 
 async function main() {
   const { GH_TOKEN, GITHUB_REPOSITORY, GITHUB_RUN_ID, GITHUB_SERVER_URL, MEDIA_REPORT } = process.env;
-  if (!MEDIA_REPORT || !existsSync(MEDIA_REPORT)) return console.log("no feed was asked");
+  // The refresh always writes one. Without it nobody hears of a feed that has
+  // stopped, so say so instead of passing.
+  if (!MEDIA_REPORT || !existsSync(MEDIA_REPORT)) {
+    console.log("::error title=The feeds were not checked::The refresh left no report where MEDIA_REPORT points.");
+    process.exitCode = 1;
+    return;
+  }
   const outcomes = JSON.parse(readFileSync(MEDIA_REPORT, "utf8"));
   for (const { feed, ok } of outcomes) {
     if (!ok) console.log(`::warning title=${warningFor(feed)}::Its items stay as they were.`);

@@ -2,7 +2,9 @@
    Zodiak — Indian Type Foundry, via Fontshare (ITF Free Font License).
    Apfel Grotezk — Luigi Gorlero, Collletttivo (SIL OFL 1.1).
    Server Mono — Internet Development Studio Co. + Blaze Type (SIL OFL 1.1).
-   Newsreader (Production Type) + Shippori Mincho B1 (FONTDASU) arrive via @fontsource. */
+   Newsreader (Production Type, SIL OFL 1.1) arrives via @fontsource (main.tsx),
+   in the one weight the site sets it in. A second weight needs its own import
+   there, or the browser thickens the regular one itself. */
 
 @font-face {
   font-family: "Zodiak";

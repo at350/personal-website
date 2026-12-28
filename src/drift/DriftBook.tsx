@@ -26,6 +26,7 @@ import {
 } from "./driftState";
 import { DRIFT_SHEET_MAX_DEVIATION } from "./driftTuning";
 import type { DriftPointerState } from "./types";
+import { useDriftTap } from "./useDriftTap";
 
 export const DRIFT_TOTAL_LEAVES = SPREADS.length - 1;
 /** Whisper of a tether from the flexing sheet to its rigid carrier. The
@@ -173,6 +174,7 @@ export function DriftBook({
   onLanded,
 }: DriftBookProps) {
   const camera = useThree((state) => state.camera);
+  const takeTap = useDriftTap(pointer);
 
   const field = useMemo(
     () =>
@@ -230,6 +232,7 @@ export function DriftBook({
     screenY: 0,
     inside: false,
     pressed: false,
+    tapped: false,
     shift: 0,
     cameraDistance: 1,
     viewportWidth: 1,
@@ -272,6 +275,7 @@ export function DriftBook({
     frame.screenY = pointer.y;
     frame.inside = pointer.inside;
     frame.pressed = pointer.pressed;
+    frame.tapped = takeTap();
     frame.shift = shift;
     frame.cameraDistance = camera.position.z;
     frame.viewportWidth = window.innerWidth;

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useReducer, useRef } from "react";
+import { useEffect, useMemo, useReducer, useRef, type RefObject } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import { onTexturesChanged } from "@/book3d/pageTextures";
@@ -30,6 +30,9 @@ import { useBurnDepthMaterial, useBurnPageMaterial } from "./useBurnMaterials";
 const TABLE_Z = -IGNITE_TOTAL_LEAVES * IGNITE_LAYER_GAP - 2;
 export const IGNITE_PAGE_SEGMENTS_X = 96;
 export const IGNITE_PAGE_SEGMENTS_Y = 128;
+/** Seconds the last smoke needs to clear. IgniteAtmosphere stops its gas after
+    seven, and by then none of it is thick enough to show. */
+const SMOKE_CLEARS = 8;
 
 interface IgniteBookProps {
   currentSpread: number;
@@ -37,6 +40,8 @@ interface IgniteBookProps {
   pw: number;
   ph: number;
   reducedMotion: boolean;
+  /** Set each frame: whether anything here moves, and must be drawn again. */
+  alive: RefObject<boolean>;
   onIgnition?: () => void;
   onProgress?: (progress: number) => void;
   onComplete?: () => void;
@@ -108,6 +113,7 @@ export function IgniteBook({
   pw,
   ph,
   reducedMotion,
+  alive,
   onIgnition,
   onProgress,
   onComplete,
@@ -137,6 +143,7 @@ export function IgniteBook({
   const reportedComplete = useRef(false);
   const reportedProgress = useRef(0);
   const finalTextureRefreshDone = useRef(false);
+  const smokeLeft = useRef(SMOKE_CLEARS);
   const pageMeshes = useRef(new Map<string, THREE.Mesh>());
   const registerMesh = useMemo(
     () =>
@@ -233,6 +240,10 @@ export function IgniteBook({
         mesh.visible = resolveBurnPageVisibility(layer, maxDepth, minDepth);
       }
     }
+
+    if (field.complete) smokeLeft.current -= rawDt;
+    // eslint-disable-next-line react-hooks/immutability -- the draw reads it this frame.
+    alive.current = field.ignited && smokeLeft.current > 0;
 
     const progress = burnProgress(field);
     if (

@@ -214,7 +214,7 @@ async function check(browser, base, { device, route, visit }) {
     if (response.status() >= 400) problems.push(`${response.status()} ${response.url()}`);
   });
   page.on("console", (message) => {
-    if (/content.security.policy/i.test(message.text())) problems.push(message.text());
+    if (/content.security.policy|trusted ?(html|script)/i.test(message.text())) problems.push(message.text());
   });
   try {
     await page.goto(base + route, { waitUntil: "load" });
@@ -239,9 +239,28 @@ async function check(browser, base, { device, route, visit }) {
   return problems;
 }
 
+/** What draws the 3D here, or why nothing does: without WebGL every visit to
+    the book ends in the reader, and the machine is at fault, not the site. */
+async function graphics(browser) {
+  const page = await browser.newPage();
+  const answer = await page.evaluate(() => {
+    const canvas = document.createElement("canvas");
+    let reason = "no reason given";
+    canvas.addEventListener("webglcontextcreationerror", (event) => {
+      reason = /** @type {WebGLContextEvent} */ (event).statusMessage || reason;
+    });
+    const gl = canvas.getContext("webgl2");
+    return gl ? `WebGL by ${gl.getParameter(gl.RENDERER)}` : `no WebGL: ${reason}`;
+  });
+  await page.close();
+  return answer;
+}
+
 const { chromium, firefox, webkit } = await loadPlaywright();
 const launch = {
-  firefox: () => firefox.launch(),
+  // On some of GitHub's machines Firefox distrusts the graphics and turns WebGL 2
+  // off. Told not to judge, it draws there as it does on the others.
+  firefox: () => firefox.launch({ firefoxUserPrefs: { "webgl.force-enabled": true } }),
   webkit: () => webkit.launch(),
   chromium: () =>
     chromium.launch({
@@ -252,6 +271,7 @@ const launch = {
 if (!launch) throw new Error(`BROWSER is firefox, webkit or chromium, not ${BROWSER}`);
 const { url, close } = await serve("dist");
 const browser = await launch();
+console.log(`${BROWSER} ${browser.version()}, ${await graphics(browser)}`);
 
 let failed = 0;
 const queue = [...jobs];

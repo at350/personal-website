@@ -6,12 +6,16 @@ updates:
     schedule:
       interval: weekly
     ignore:
-      # Pinned: the postinstall script patches that exact version.
+      # Pinned: scripts/patch-html-to-image.mjs patches that exact version.
       - dependency-name: html-to-image
       # three breaks things in its minor versions and draws every page of the
       # book, so it is updated by hand, with the pictures compared.
       - dependency-name: three
       - dependency-name: "@types/three"
+      # The next major version draws the letters narrower, so every line of text
+      # would break in a new place.
+      - dependency-name: "@fontsource/newsreader"
+        update-types: ["version-update:semver-major"]
       # These cannot be installed yet: eslint-plugin-jsx-a11y stops at ESLint 9
       # and typescript-eslint at TypeScript 6. Drop them when that changes.
       - dependency-name: eslint
