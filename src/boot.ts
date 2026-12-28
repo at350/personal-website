@@ -3,9 +3,11 @@
    the stylesheet and the printed first page, and starts that view's code at
    once; without it the browser must download and run the whole entry to learn
    that a second chunk exists. It decides nothing: a wrong guess costs an
-   unused download, never a different page.
+   unused download, never a different page. It also stays to see that the app
+   arrives, and shows the printed issue when it does not.
    scripts/boot-plugin.mjs compiles this file into index.html. */
 
+import { standInForApp } from "./lib/standInForApp";
 import { currentViewMode, type ViewMode } from "./magazine/viewMode";
 
 type Preload = readonly [href: string, as: "script" | "style", low?: 1];
@@ -26,3 +28,4 @@ for (const [href, as, low] of __PRELOADS__[view] ?? []) {
   link.href = href;
   document.head.append(link);
 }
+standInForApp();

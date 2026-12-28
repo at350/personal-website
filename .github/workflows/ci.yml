@@ -21,7 +21,7 @@ jobs:
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 22
+          node-version-file: .nvmrc
           cache: npm
 
       - run: npm ci
@@ -55,7 +55,7 @@ jobs:
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 22
+          node-version-file: .nvmrc
           cache: npm
 
       - run: npm ci
@@ -80,7 +80,7 @@ jobs:
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 22
+          node-version-file: .nvmrc
           cache: npm
 
       - run: npm ci
@@ -93,8 +93,9 @@ jobs:
       - run: npx playwright-core install --with-deps firefox
 
       # Without a display, Firefox has no WebGL, and the book cannot open.
-      - run: xvfb-run -a node scripts/firefox-check.mjs
+      - run: xvfb-run -a node scripts/book-check.mjs
         env:
+          BROWSER: firefox
           SHOTS: /tmp/firefox-shots
 
       # What the book looked like, for a check that failed.
@@ -103,6 +104,40 @@ jobs:
         with:
           name: firefox-book
           path: /tmp/firefox-shots
+          retention-days: 7
+
+  # Safari's engine as it is on a Mac, with the graphics a Mac has.
+  safari-book:
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - run: npm ci
+
+      - run: npm run build
+        env:
+          VITE_BASE: /
+          SITE_URL: https://alantai.me
+
+      - run: npx playwright-core install webkit
+
+      - run: node scripts/book-check.mjs
+        env:
+          BROWSER: webkit
+          SHOTS: /tmp/safari-shots
+
+      # What the book looked like, for a check that failed.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: safari-book
+          path: /tmp/safari-shots
           retention-days: 7
 
   # Main and the pull request, each opened on a slow line, one after the other
@@ -122,7 +157,7 @@ jobs:
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 22
+          node-version-file: after/.nvmrc
           cache: npm
           cache-dependency-path: after/package-lock.json
 

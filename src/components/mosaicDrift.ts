@@ -17,7 +17,16 @@
    walls simply drift.
 
    The reader can also stop the wall (WCAG 2.2.2). That pause is theirs, not
-   the book's: it outlasts every hold and release until they lift it. */
+   the book's: it outlasts every hold and release until they lift it.
+
+   The phone view keeps the pages near the open one mounted, out of sight. A
+   wall on one of those waits where it is until its page is turned to: left
+   running, it kept the phone awake behind the resume and the letters.
+
+   A column also waits while the keyboard is on one of its plates, moved along
+   its loop until that plate is in the window (WCAG 2.4.7). The browser cannot
+   do that: it scrolls the column to where the plate is, the drift carries the
+   plate off again, and the scroll stays behind for good. */
 
 import { useSyncExternalStore } from "react";
 
@@ -27,7 +36,15 @@ interface TrackEntry {
   key: string;
   /** The middle column runs its loop backwards. */
   reverse: boolean;
+  /** The phone's sheet this column is printed on, if it is on one. */
+  sheet: HTMLElement | null;
+  /** The keyboard is on one of its plates. */
+  visited: boolean;
 }
+
+/** Room left above and below a plate the keyboard is on, in px: a phone's
+    window fades its first and last 26. */
+const PLATE_MARGIN = 28;
 
 let held = false;
 /** The reader's own pause, shared by every wall. */
@@ -61,6 +78,111 @@ function loopPhase(animation: Animation): number | null {
   return (((time % duration) + duration) % duration) / duration;
 }
 
+const outOfSight = (entry: TrackEntry) => entry.sheet?.dataset.role === "idle";
+
+/** Runs a live column, unless something wants it still. */
+function runLiveTrack(entry: TrackEntry, animation: Animation) {
+  if (held || paused || entry.visited || outOfSight(entry)) {
+    animation.pause();
+    return;
+  }
+  animation.play();
+  advanced = true;
+}
+
+/** Follows a phone's sheet in and out of sight. Returns the way to stop. */
+function followSheet(entry: TrackEntry): () => void {
+  if (!entry.sheet || typeof MutationObserver === "undefined") return () => {};
+  const observer = new MutationObserver(() => {
+    const animation = driftAnimation(entry.track);
+    if (animation) runLiveTrack(entry, animation);
+  });
+  observer.observe(entry.sheet, { attributeFilter: ["data-role"] });
+  return () => observer.disconnect();
+}
+
+/** How far a column must have travelled, 0 up to `loop`, to show a whole plate:
+    as near as possible to where it is now. One taller than the window shows
+    its top. All in px down the column's first copy. */
+export function travelToShow(
+  travelled: number,
+  plate: { top: number; height: number },
+  frame: number,
+  loop: number,
+): number {
+  const room = Math.max(0, Math.min(PLATE_MARGIN, (frame - plate.height) / 2));
+  const latest = Math.max(0, plate.top - room);
+  const earliest = Math.min(latest, plate.top + plate.height + room - frame);
+  return Math.min(Math.max(travelled, earliest, 0), latest, loop - 1);
+}
+
+/** Brings the plate the keyboard is on into its column's window. */
+function showPlate(entry: TrackEntry, plate: Element) {
+  const { track } = entry;
+  const frame = track.parentElement;
+  const twin = track.querySelector<HTMLElement>('[data-copy="1"]');
+  const animation = driftAnimation(track);
+  const duration = animation && loopDuration(animation);
+  const phase = animation && loopPhase(animation);
+  if (!frame || !twin || !animation || !duration || phase === null) return;
+  frame.scrollTop = 0;
+  const loop = twin.offsetTop;
+  if (loop <= 0) return;
+  // The book sets its pages at one size and scales them to the window.
+  const run = track.getBoundingClientRect();
+  const scale = run.height / track.offsetHeight || 1;
+  const { top, height } = plate.getBoundingClientRect();
+  const travelled = (entry.reverse ? 1 - phase : phase) * loop;
+  const next = travelToShow(
+    travelled,
+    { top: (top - run.top) / scale, height: height / scale },
+    frame.clientHeight,
+    loop,
+  );
+  if (next !== travelled) {
+    const time = (next / loop) * duration;
+    // A reversed loop is at its top only at its very end, where the next begins.
+    animation.currentTime = entry.reverse ? Math.min(duration - time, duration - 1) : time;
+    advanced = true;
+  }
+  // The page around the wall was scrolled to where the plate used to be.
+  plate.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
+}
+
+/** Waits for the keyboard while it is in the column. Returns the way to stop. */
+function followFocus(entry: TrackEntry): () => void {
+  const { track } = entry;
+  const frame = track.parentElement;
+  const run = () => {
+    const animation = driftAnimation(track);
+    if (animation) runLiveTrack(entry, animation);
+  };
+  const onFocus = ({ target }: FocusEvent) => {
+    // A press is not the keyboard: the reader sees the plate they pressed.
+    if (!(target instanceof Element) || !target.matches(":focus-visible")) return;
+    entry.visited = true;
+    run();
+    showPlate(entry, target);
+  };
+  const onBlur = () => {
+    if (!entry.visited) return;
+    entry.visited = false;
+    run();
+  };
+  // Some browsers scroll to a plate only after they have said it has the focus.
+  const onScroll = () => {
+    if (frame && frame.scrollTop !== 0 && driftAnimation(track)) frame.scrollTop = 0;
+  };
+  track.addEventListener("focusin", onFocus);
+  track.addEventListener("focusout", onBlur);
+  frame?.addEventListener("scroll", onScroll);
+  return () => {
+    track.removeEventListener("focusin", onFocus);
+    track.removeEventListener("focusout", onBlur);
+    frame?.removeEventListener("scroll", onScroll);
+  };
+}
+
 /** The farm's copy, set to the frame the keyframes would show at `phase`. */
 export function mosaicOffset(phase: number, reverse: boolean): string {
   const travelled = reverse ? (1 - phase) % 1 : phase;
@@ -82,11 +204,7 @@ function placeLiveTrack(entry: TrackEntry) {
   if (duration !== null) {
     animation.currentTime = (phases.get(entry.key) ?? 0) * duration;
   }
-  if (held || paused) animation.pause();
-  else {
-    animation.play();
-    advanced = true;
-  }
+  runLiveTrack(entry, animation);
 }
 
 /** A column joins the clock while it loops; the returned call leaves it. */
@@ -96,7 +214,8 @@ export function registerMosaicTrack(
   reverse: boolean,
   farm: boolean,
 ): () => void {
-  const entry: TrackEntry = { track, key, reverse };
+  const sheet = track.closest<HTMLElement>(".single__sheet");
+  const entry: TrackEntry = { track, key, reverse, sheet, visited: false };
   if (farm) {
     farmTracks.add(entry);
     placeFarmTrack(entry);
@@ -107,7 +226,11 @@ export function registerMosaicTrack(
   }
   liveTracks.add(entry);
   placeLiveTrack(entry);
+  const unfollowSheet = followSheet(entry);
+  const unfollowFocus = followFocus(entry);
   return () => {
+    unfollowSheet();
+    unfollowFocus();
     liveTracks.delete(entry);
   };
 }
@@ -141,12 +264,7 @@ export function setMosaicPaused(next: boolean): void {
   if (!held) {
     for (const entry of liveTracks) {
       const animation = driftAnimation(entry.track);
-      if (!animation) continue;
-      if (paused) animation.pause();
-      else {
-        animation.play();
-        advanced = true;
-      }
+      if (animation) runLiveTrack(entry, animation);
     }
   }
   for (const notify of [...pauseListeners]) notify();

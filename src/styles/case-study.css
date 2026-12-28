@@ -1,6 +1,16 @@
 /* CASE STUDIES (/projects/<id>) — one sheet over the void, led by its
    pictures. They run to both edges of the sheet; the text keeps one column. */
 
+/* Holds the title's place until Tanker arrives: a system face cut to Tanker's
+   width. At its own width it is half as wide again, which on a tablet or a
+   desktop sends the sentence beside it to a row of its own, and the picture
+   then jumps up when the real title lands. */
+@font-face {
+  font-family: "Tanker Stand-in";
+  src: local("Arial"), local("ArialMT"), local("Liberation Sans"), local("Roboto");
+  size-adjust: 64%;
+}
+
 .case {
   --case-inset: clamp(22px, 5vw, 56px);
   min-height: 100vh;
@@ -27,7 +37,7 @@
 }
 
 .case__title {
-  font-family: var(--font-condensed);
+  font-family: "Tanker", "Tanker Stand-in", sans-serif;
   font-weight: 400;
   font-size: clamp(80px, 22vw, 128px);
   line-height: 0.82;
@@ -167,4 +177,30 @@
   font-size: 16px;
   line-height: 1.4;
   text-transform: none;
+}
+
+/* On paper the sheet is the sheet: no void round it, no shadow, no links to
+   the next page. */
+@media print {
+  .case {
+    display: block;
+    min-height: 0;
+    padding: 0;
+    background: none;
+  }
+
+  .case__sheet {
+    max-width: none;
+    padding-block: 0;
+    box-shadow: none;
+  }
+
+  .case__figure,
+  .case__text {
+    break-inside: avoid;
+  }
+
+  .case__foot {
+    display: none;
+  }
 }

@@ -27,7 +27,7 @@
    The imperative frame logic (springs, physics, handoff reporting) still
    runs every frame; only the redundant draws are skipped. */
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import * as THREE from "three";
 import { useFrame, useThree } from "@react-three/fiber";
 
@@ -185,6 +185,11 @@ function writeValue(out: SceneSignature, value: unknown, depth = 0) {
   }
 }
 
+/** Shaders that move by the clock name it so. The clock runs on whether or not
+    anything on the canvas follows it, so by itself it is no reason to draw: a
+    scene that does follow it says so through `always` or `alive`. */
+const CLOCK_UNIFORM = "uTime";
+
 function writeUniforms(
   out: SceneSignature,
   uniforms: unknown,
@@ -193,6 +198,7 @@ function writeUniforms(
   if (!uniforms || typeof uniforms !== "object") return;
   const record = uniforms as Record<string, { value?: unknown } | undefined>;
   for (const key of Object.keys(record)) {
+    if (key === CLOCK_UNIFORM) continue;
     if (injectedOnly && isBuiltInUniform(key)) continue;
     writeValue(out, record[key]?.value);
   }
@@ -627,13 +633,16 @@ export class RenderGate {
 /** Owns the canvas draw and renders only when the scene's inputs changed. A
     positive useFrame priority tells R3F to leave rendering to this callback;
     every other frame callback (priority ≤ 0) still runs first, every frame.
-    `always` restores an unconditional draw for continuously animated modes.
+    `always` restores an unconditional draw for continuously animated modes, and
+    `alive` does the same for as long as it holds true, asked each frame.
     `onFirstDraw` hears, once, that the scene has reached the canvas. */
 export function RenderOnChange({
   always = false,
+  alive,
   onFirstDraw,
 }: {
   always?: boolean;
+  alive?: RefObject<boolean>;
   onFirstDraw?: () => void;
 }) {
   const gl = useThree((state) => state.gl);
@@ -655,7 +664,7 @@ export function RenderOnChange({
       // Drawing starts one, waits for it, and only then comes to the next.
       state.gl.compile(state.scene, state.camera);
     }
-    const drew = gate.frame(state, always);
+    const drew = gate.frame(state, always || alive?.current);
     if (!drew || announced.current) return;
     announced.current = true;
     onFirstDraw?.();

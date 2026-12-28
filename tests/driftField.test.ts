@@ -1,19 +1,20 @@
 import { describe, expect, it } from "vitest";
+import { stepDriftField } from "../src/drift/driftField";
+import { beginDriftLanding } from "../src/drift/driftLanding";
+import { driftPairClearance } from "../src/drift/driftPairs";
+import { pickDriftLeaf, pointerPointAtDepth } from "../src/drift/driftPointer";
+import {
+  createDriftField,
+  type DriftField,
+  type DriftPointerInput,
+} from "../src/drift/driftState";
 import {
   DRIFT_DEV_CELLS,
   DRIFT_LAYER_GAP,
-  driftPairClearance,
-  beginDriftLanding,
   CONTAIN_Z_MAX_RATIO,
   CONTAIN_Z_MIN_RATIO,
   DRIFT_PAGE_SCALE,
-  createDriftField,
-  pickDriftLeaf,
-  pointerPointAtDepth,
-  stepDriftField,
-  type DriftField,
-  type DriftPointerInput,
-} from "../src/drift/driftField";
+} from "../src/drift/driftTuning";
 
 const PW = 500;
 const PH = 667;
@@ -35,6 +36,7 @@ const makeInput = (over: Partial<DriftPointerInput> = {}): DriftPointerInput => 
   screenY: 0,
   inside: false,
   pressed: false,
+  tapped: false,
   shift: 0,
   cameraDistance: 2300,
   viewportWidth: 1440,
@@ -415,6 +417,7 @@ describe("drift leaf field", { timeout: 30_000 }, () => {
         ...idle,
         inside: true,
         pressed: frame % 60 === 0,
+        tapped: frame % 60 === 1,
         screenX: Math.sin(frame / 30) * 420,
         screenY: Math.cos(frame / 23) * 260,
       });
@@ -539,8 +542,7 @@ describe("drift leaf field", { timeout: 30_000 }, () => {
     expect(field.grabIndex).toBe(front);
     const before = energy(field);
 
-    // Release without travelling: a tap.
-    stepDriftField(field, DT, { ...aim, pressed: false });
+    stepDriftField(field, DT, { ...aim, tapped: true });
     expect(field.puffed).toBe(true);
     expect(field.grabIndex).toBe(-1);
 
@@ -551,6 +553,15 @@ describe("drift leaf field", { timeout: 30_000 }, () => {
     const leaf = field.leaves[front]!;
     expect(Math.hypot(leaf.vx, leaf.vy, leaf.vz)).toBeGreaterThan(20);
     expect(Math.hypot(leaf.wx, leaf.wy, leaf.wz)).toBeGreaterThan(0.1);
+  });
+
+  it("gusts for a tap no frame saw pressed, and for a finger already lifted", () => {
+    const field = makeField();
+    run(field, 150, makeInput());
+    const before = energy(field);
+    stepDriftField(field, DT, makeInput({ tapped: true, inside: false }));
+    expect(field.puffed).toBe(true);
+    expect(energy(field).linear).toBeGreaterThan(before.linear + 40);
   });
 
   it("carries a leaf on a drag without blasting it", () => {
@@ -565,7 +576,7 @@ describe("drift leaf field", { timeout: 30_000 }, () => {
 
     stepDriftField(field, DT, { ...aim, pressed: true });
     expect(field.grabIndex).toBe(front);
-    // Travel well past the tap slop, then let go.
+    // Travel well past a tap, then let go.
     for (let frame = 1; frame <= 8; frame += 1) {
       stepDriftField(field, DT, {
         ...aim,
@@ -593,7 +604,7 @@ describe("drift leaf field", { timeout: 30_000 }, () => {
     // Bottom-left viewport corner: far from where the pile loosens.
     const corner = makeInput({ inside: true, screenX: -700, screenY: -430 });
     stepDriftField(gusted, DT, { ...corner, pressed: true });
-    stepDriftField(gusted, DT, { ...corner, pressed: false });
+    stepDriftField(gusted, DT, { ...corner, tapped: true });
     expect(gusted.puffed).toBe(true);
     stepDriftField(calm, DT, corner);
     stepDriftField(calm, DT, corner);

@@ -52,15 +52,28 @@ function firstImgSrc(html) {
   return match?.[1];
 }
 
+/** The most letters a post's title has, and the most a title may be long. */
+const TITLE_LETTERS = 60;
+const TITLE_MAX = 200;
+
+/** One entry for each letter a reader sees. A pasted bold letter is two units
+    of a string's length and a family emoji eleven, so a cut made by length
+    comes too early, or falls inside one and prints as "\ufffd". */
+const lettersOf = (text) =>
+  Array.from(new Intl.Segmenter("en").segment(text), ({ segment }) => segment);
+
 function splitPostCopy(text) {
-  if (text.length <= 60) return { title: text };
-  const window = text.slice(0, 59);
-  const wordBreak = window.lastIndexOf(" ");
-  const cut = wordBreak >= 30 ? wordBreak : window.length;
-  const title = `${text.slice(0, cut).trimEnd()}…`;
-  const remainder = text.slice(cut).trimStart();
+  // As far as a title can reach, and one letter more.
+  const letters = lettersOf(text.slice(0, TITLE_READ)).slice(0, TITLE_LETTERS + 1);
+  if (letters.length <= TITLE_LETTERS && text.length <= TITLE_MAX) return { title: text };
+  // Room for the "…".
+  letters.length = Math.min(letters.length, TITLE_LETTERS - 1);
+  while (letters.join("").length >= TITLE_MAX) letters.pop();
+  const wordBreak = letters.lastIndexOf(" ");
+  const start = letters.slice(0, wordBreak >= 30 ? wordBreak : undefined).join("");
+  const remainder = text.slice(start.length).trimStart();
   return {
-    title,
+    title: `${start.trimEnd()}…`,
     excerpt: remainder ? truncate(remainder, 500) : undefined,
   };
 }
@@ -104,45 +117,20 @@ function isPositiveInt(value) {
   return value !== undefined && Number.isInteger(value) && value > 0;
 }
 
-// One plate image, with only the dimensions the schema will accept.
-function plateImage(src, width, height, title) {
+// First usable still from a post: an attached image, else a video poster. It
+// carries only the dimensions the schema will accept.
+function postImage(images, videoThumbnail, title) {
+  const first = asRecord(toArray(images)[0]);
+  const src = textOf(first?.url) ?? textOf(videoThumbnail);
   if (!src) return undefined;
+  const width = numOf(first?.width);
+  const height = numOf(first?.height);
   return {
     src,
     alt: truncate(`Image from the post “${title}”`, 240),
     width: isPositiveInt(width) ? width : undefined,
     height: isPositiveInt(height) ? height : undefined,
   };
-}
-
-// First usable still from a post: an attached image, else a video poster.
-function postImage(images, videoThumbnail, title) {
-  const first = asRecord(toArray(images)[0]);
-  return plateImage(
-    textOf(first?.url) ?? textOf(videoThumbnail),
-    numOf(first?.width),
-    numOf(first?.height),
-    title,
-  );
-}
-
-/**
- * Pull a post's attached media out of X's public syndication payload, the same
- * one embedded tweets read. No AnyAPI X SKU returns media URLs at all:
- * `twitter.user_posts`, `twitter.user_tweets` and `twitter.tweet` were each
- * checked against a post that has a photo. This endpoint needs no key (the
- * token is derived from the post id), so it is the one way to give an X post
- * its picture.
- */
-export function xMediaFromSyndication(json, title) {
-  const first = asRecord(toArray(asRecord(json)?.mediaDetails)[0]);
-  const info = asRecord(first?.original_info);
-  return plateImage(
-    textOf(first?.media_url_https),
-    numOf(info?.width),
-    numOf(info?.height),
-    title,
-  );
 }
 
 // htmlEntities: letterboxd writes apostrophes as numeric character
@@ -312,15 +300,19 @@ export function fromXApi(json) {
     .filter(isUsable);
 }
 
+function anyApiTweets(json) {
+  const envelope = asRecord(json);
+  const output = asRecord(envelope?.output) ?? envelope;
+  return toArray(asRecord(output?.data)?.tweets);
+}
+
 /**
  * AnyAPI's `twitter.user_posts` body, whose timeline sits at
  * `output.data.tweets`; a bare `output` is read too. The byline comes from each
  * post's own URL, and `fallbackHandle` covers a post that arrives without one.
  */
 export function fromAnyApiX(json, fallbackHandle) {
-  const envelope = asRecord(json);
-  const output = asRecord(envelope?.output) ?? envelope;
-  return toArray(asRecord(output?.data)?.tweets)
+  return anyApiTweets(json)
     .flatMap((entry) => {
       const record = asRecord(entry);
       const id = textOf(record?.id);
@@ -332,20 +324,34 @@ export function fromAnyApiX(json, fallbackHandle) {
       if (!text || RETWEET_PREFIX.test(text)) return [];
       const url = textOf(record.url);
       const handle = handleFromStatusUrl(url) ?? fallbackHandle;
+      const copy = splitPostCopy(text);
       return [
         {
           id: `x:${id}`,
           source: "x",
           kind: "post",
-          ...splitPostCopy(text),
+          ...copy,
           url:
             url ?? (handle ? `https://x.com/${handle}/status/${id}` : undefined),
           author: handle ? `@${handle}` : undefined,
           publishedAt: epochSecondsToIso(record.createdUtc),
+          image: postImage(record.media, undefined, copy.title),
         },
       ];
     })
     .filter(isUsable);
+}
+
+/** The item ids in that same body whose media it lists, if only to say that
+    there is none. */
+export function xPostsWithMediaListed(json) {
+  return new Set(
+    anyApiTweets(json).flatMap((entry) => {
+      const record = asRecord(entry);
+      const id = textOf(record?.id);
+      return id && Array.isArray(record.media) ? [`x:${id}`] : [];
+    }),
+  );
 }
 
 /** AnyAPI's `linkedin.profile_posts_full` body: posts at `output.data.items`. */

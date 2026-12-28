@@ -88,6 +88,46 @@ describe("persistent page interactions", () => {
     ).toHaveLength(1);
   });
 
+  it("puts a resume note away on a second press or Escape, until the reader comes back", () => {
+    const entry = resume.entries.find((item) => item.kind === "current")!;
+    render(<Resume face="verso" mode="book" />);
+    const mark = screen.getByRole("button", {
+      name: `01. ${entry.marginalia.ariaLabel}`,
+    });
+    const note = mark.closest(".marginalia")!;
+    // The pointer and the focus stay on the mark throughout, as after a real
+    // press, and the stylesheet shows the note for either of them.
+    const open = () => !note.hasAttribute("data-dismissed");
+    const pinned = () => note.hasAttribute("data-open");
+
+    fireEvent.pointerEnter(note);
+    fireEvent.focus(mark);
+    fireEvent.click(mark);
+    expect(pinned()).toBe(true);
+    fireEvent.click(mark);
+    expect(pinned()).toBe(false);
+    expect(open()).toBe(false);
+
+    // A third press brings it back, and Escape puts it away again.
+    fireEvent.click(mark);
+    expect(pinned()).toBe(true);
+    expect(open()).toBe(true);
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(pinned()).toBe(false);
+    expect(open()).toBe(false);
+
+    // Escape also works on a note that was only pointed at.
+    fireEvent.pointerLeave(note);
+    fireEvent.pointerEnter(note);
+    expect(open()).toBe(true);
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(open()).toBe(false);
+
+    fireEvent.blur(mark);
+    fireEvent.focus(mark);
+    expect(open()).toBe(true);
+  });
+
   it("does not increment a spread revision for an unchanged key", () => {
     const first = setPersistentInteractionOpenKey("features", "greenchain");
     const unchanged = setPersistentInteractionOpenKey("features", "greenchain");

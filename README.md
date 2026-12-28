@@ -8,7 +8,7 @@ itself, the colophon tells the truth.
 ## Run
 
 ```bash
-npm install
+npm install        # Node 26, the version in .nvmrc
 npm run dev        # http://localhost:5173
 ```
 
@@ -69,7 +69,9 @@ npm run lint
   `live.json`, refreshed by `npm run refresh-media` (see below). Film plates
   print the date the film was watched rather than the date the diary entry was
   posted, star the member rating, mark a rewatch, and carry the review copy
-  when the entry has any.
+  when the entry has any. Videos are entered by hand in `videos.json`, with
+  the address of their picture; the refresh copies the picture here, so a
+  visitor's browser asks YouTube for nothing.
 - **Editorial art** — generated concept still lifes live in
   `public/images/editorial/` and `public/images/projects/editorial/`. Their
   reproducible prompt set is in `docs/assets/editorial-image-prompts.md`.
@@ -114,9 +116,10 @@ short.
   book uses, so the rest of the library drops out (a new element in the scene's
   JSX must be added there; a test says so). The media library is validated and
   merged once, at build time (`scripts/media-library-plugin.mjs`).
-  The area light's lookup tables, another 100 KB compressed, arrive after the
-  book has opened; paper that moves sooner waits for them, three seconds at
-  most.
+  The area light's lookup tables are repacked from three's at build time
+  (`scripts/light-tables-plugin.mjs`): 21 KB compressed, where three's own text
+  is 100 KB. They arrive after the book has opened; paper that moves sooner
+  waits for them, three seconds at most.
 
 ## Library refresh
 
@@ -127,7 +130,7 @@ when the items actually changed (the `generatedAt` stamp alone never counts;
 the one other thing worth publishing is that a paid lane was tried, below).
 A film logged on [letterboxd.com/alantai](https://letterboxd.com/alantai/)
 is on the site within one cycle, and it needs no configuring at all — the
-username lives in `scripts/refresh-media.mjs` as `DEFAULT_LETTERBOXD_USER`.
+username lives in `scripts/lib/sources.mjs` as `DEFAULT_LETTERBOXD_USER`.
 Books work the same way: the Goodreads lane reads both the **read** and
 **currently-reading** shelves of
 [goodreads.com/user/show/169946288-alan-tai](https://www.goodreads.com/user/show/169946288-alan-tai)
@@ -151,6 +154,8 @@ changes. No item is ever published pointing at a file that is not there: a
 sibling that has gone missing falls back to its original, and a picture with
 nothing left behind it is dropped from its item, with a warning, until the
 feed hands it over again (never, for a film older than its feed).
+A picture whose host does not answer leaves its item on the one already
+published.
 `npm run refresh-media -- --right-size-only` does
 just these steps for the snapshot on disk, asking no feed — that is how
 `main`'s baseline gets its siblings. The rules live in
@@ -169,7 +174,7 @@ actually serving:
 git fetch origin media-snapshot && git show FETCH_HEAD:src/lib/media/live.json
 ```
 
-Four details in that workflow are load-bearing:
+Five details in that workflow are load-bearing:
 
 - **Both workflows overlay the branch before anything else.**
   `.github/actions/overlay-media-snapshot` fetches `media-snapshot` (falling
@@ -178,10 +183,14 @@ Four details in that workflow are load-bearing:
   carry-forward and change detection start from the live snapshot rather
   than the stale baseline; `deploy.yml` does it so the build ships what the
   last refresh found. One shared action means the two cannot drift.
+- **The job that installs packages cannot write.** `refresh` runs `npm ci`
+  and the script with a read-only token and hands its files over; `publish`
+  holds the write access and installs nothing. Keep new steps on their side
+  of that line.
 - **It dispatches the deploy itself.** A push authenticated with
   `GITHUB_TOKEN` deliberately does not start another workflow run — and
   `deploy.yml` only watches `main`, which the snapshot never touches.
-  `workflow_dispatch` is the documented exception, so the refresh job calls
+  `workflow_dispatch` is the documented exception, so the publish job calls
   it explicitly after a changed publish. Remove that step and the snapshots
   keep landing while the published site quietly stops changing.
 - **A feed that fails keeps its last-known items.** `refresh-media.mjs`
@@ -279,9 +288,10 @@ dropped outright, and a LinkedIn quote post keeps only the author's own
 `text` — never the `repostText` of whoever was quoted. The t.co shortlink X
 appends for attached media is stripped, since left in it becomes the
 headline; that rule is applied to X alone, because a trailing shortlink in a
-LinkedIn post is something the author actually typed. X exposes no media URLs
-at all, so those posts land without a thumbnail; LinkedIn images (and a
-video's poster frame) are mirrored into `public/media/thumbs/` like any other.
+LinkedIn post is something the author actually typed. A post's first image (or
+a video's poster frame) arrives in the same answer as its text, on both lanes,
+and is mirrored into `public/media/thumbs/` like any other. An X answer that
+leaves the media out keeps the pictures already published.
 
 Only ever one feed is registered under the name `x`: AnyAPI when the key is
 present, X's own API otherwise. The name doubles as the `source` its items
@@ -395,7 +405,8 @@ GitHub Pages cannot send headers, so each page carries its
 Content-Security-Policy in a `<meta>` that `scripts/content-policy.mjs` prints
 at build time. Scripts run from this site only, and the few inline ones are
 allowed by hash, worked out from the finished page. The dev server has no
-policy. A new outside host (an image, an API) has to be added in that file;
+policy. The browser also refuses to turn a string into HTML, except the site's
+own printed pages, which go through `src/lib/ownMarkup.ts`. A new outside host (an image, an API) has to be added in that file;
 `npm run test:browser` fails when the policy stops something.
 
 ## Analytics

@@ -23,10 +23,11 @@
    - Selectors may reach above the face (`html.js`, `[data-capture-farm]`), so
      its ancestors come along as empty shells that generate no box.
 
-   A font or a picture that cannot be fetched is left out, as the page itself
-   leaves it out, and the caller hears of it. Anything else that goes wrong
-   throws, and the caller falls back to html-to-image (pageTextures.tsx). So
-   does a page that something else has restyled (`isRestyled`). */
+   A font or a picture that cannot be fetched, or takes too long, is left out,
+   as the page itself leaves it out, and the caller hears of it. Anything else
+   that goes wrong throws, and the caller falls back to html-to-image
+   (pageTextures.tsx). So does a page that something else has restyled
+   (`isRestyled`). */
 
 export interface FaceRasterOptions {
   width: number;
@@ -35,8 +36,9 @@ export interface FaceRasterOptions {
   backgroundColor: string;
   /** Stands in for a picture whose bytes cannot be fetched. */
   imagePlaceholder: string;
-  /** Hears of every font and picture the face had to be drawn without. */
-  onMissing?: () => void;
+  /** Hears of every font and picture the face had to be drawn without, with the
+      file itself where that may still come. */
+  onMissing?: (file?: Promise<string>) => void;
 }
 
 const XHTML_NAMESPACE = "http://www.w3.org/1999/xhtml";
@@ -162,8 +164,7 @@ export function resolveStylesheet(
     );
 }
 
-/** A request that stalls this long has failed: one lost picture must not hold
-    the book shut. */
+/** A request that stalls this long has failed, and the next try asks afresh. */
 const STALLED = 15_000;
 
 /** The page has fetched nearly everything a face needs already. */
@@ -340,6 +341,27 @@ function readText(face: HTMLElement): { uses: FontUse[]; characters: Set<number>
 /* ————— Data URLs ————— */
 
 const dataUrls = new Map<string, Promise<string>>();
+/** When each of them was asked for. */
+const askedAt = new Map<string, number>();
+
+/** How long a face waits for one of its files. Past this it is drawn without,
+    and the reader gets a book that opens and turns. The file is still on its
+    way, and the page is drawn again when it lands (pageTextures.tsx). */
+const PATIENCE = 5_000;
+
+/** `loading`, given up on once `url` was asked for PATIENCE ago. Counted from
+    then, and not from now, so the faces that share a font that is stuck do not
+    each wait for it in turn. */
+function inGoodTime(url: string, loading: Promise<string>): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const asked = askedAt.get(url) ?? performance.now();
+    const timer = setTimeout(
+      () => reject(new Error(`Still waiting for ${url}`)),
+      Math.max(0, asked + PATIENCE - performance.now()),
+    );
+    loading.then(resolve, reject).finally(() => clearTimeout(timer));
+  });
+}
 
 /** A resource as a base64 data URL. Failures are forgotten, so a later
     capture tries again. */
@@ -357,6 +379,7 @@ function fetchDataUrl(url: string): Promise<string> {
     });
   })();
   dataUrls.set(url, loading);
+  askedAt.set(url, performance.now());
   loading.catch(() => dataUrls.delete(url));
   return loading;
 }
@@ -572,19 +595,21 @@ export async function faceImageUrl(
   const css = encodedStylesheet(sheet);
   const markup = encodeURIComponent(new XMLSerializer().serializeToString(root));
 
-  const orGoWithout = (loading: Promise<string>, instead: string) =>
-    loading.catch(() => {
-      onMissing?.();
+  const orGoWithout = (url: string, loading: Promise<string>, instead: string) =>
+    inGoodTime(url, loading).catch(() => {
+      onMissing?.(loading);
       return instead;
     });
   const wanted = fontsInUse(sheet.fonts, uses, characters);
   const [fonts, images] = await Promise.all([
-    Promise.all(wanted.map((font) => orGoWithout(encodeFont(font), ""))).then(async (rules) => {
+    Promise.all(
+      wanted.map((font) => orGoWithout(font.url, encodeFont(font), "")),
+    ).then(async (rules) => {
       const fetched = wanted.filter((_, index) => rules[index] !== "");
       if (!(await fontsAtHand(fetched, characters))) onMissing?.();
       return rules;
     }),
-    Promise.all(pictures.map((url) => orGoWithout(fetchDataUrl(url), imagePlaceholder))),
+    Promise.all(pictures.map((url) => orGoWithout(url, fetchDataUrl(url), imagePlaceholder))),
   ]);
   const body = markup.replace(/face-picture-(\d+)-/g, (_, index: string) => images[Number(index)]!);
   return (

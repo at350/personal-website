@@ -1,18 +1,22 @@
 import { describe, expect, it } from "vitest";
 import { LEAF_ROWS, LEAF_SEGMENTS, type LeafVertex } from "@/book3d/bend";
 import { PaperSheet } from "@/book3d/paperPhysics";
+import { stepDriftField } from "@/drift/driftField";
+import { pairTilt } from "@/drift/driftPairs";
 import {
-  DRIFT_SHEET_MAX_DEVIATION,
-  createDriftField,
-  DRIFT_PAGE_SCALE,
   driftLeafFlex,
-  pairTilt,
   recordDriftDeviation,
-  stepDriftField,
   writeDriftLeafGuide,
+} from "@/drift/driftSheet";
+import {
+  createDriftField,
   type DriftField,
   type DriftPointerInput,
-} from "@/drift/driftField";
+} from "@/drift/driftState";
+import {
+  DRIFT_SHEET_MAX_DEVIATION,
+  DRIFT_PAGE_SCALE,
+} from "@/drift/driftTuning";
 
 /* The field and the sheet solver are separately unit-tested, but "pages must
    not clip" is a property of the two RUNNING TOGETHER: the clearance is
@@ -31,6 +35,7 @@ const input = (over: Partial<DriftPointerInput> = {}): DriftPointerInput => ({
   screenY: 0,
   inside: false,
   pressed: false,
+  tapped: false,
   shift: 0,
   cameraDistance: 2300,
   viewportWidth: 1440,
@@ -183,6 +188,7 @@ describe("drift page collision", { timeout: 240_000 }, () => {
       rig.step(input({
         inside: true,
         pressed: frame % 90 === 0,
+        tapped: frame % 90 === 1,
         screenX: Math.sin(frame / 26) * 420,
         screenY: Math.cos(frame / 19) * 240,
       }));

@@ -30,6 +30,35 @@ const STYLED = new RegExp(
 export const plainLetters = (text: string): string =>
   text.replace(STYLED, (run) => run.normalize("NFKC"));
 
+/* A post can be nothing but a link. As one unbroken word it ran off its plate
+   and was cut in the middle of a letter. It is set the way a magazine prints
+   an address: without the scheme, and free to turn a line after a slash or
+   before a dot (\u200b is a break nobody sees). The plate's own link keeps the
+   address whole. */
+const ADDRESS = /https?:\/\/(?:www\.)?([^\s/]\S*)/giu;
+
+export const plainAddresses = (text: string): string =>
+  text.replace(ADDRESS, (_, address: string) =>
+    address
+      .replace(/\/$/u, "")
+      .replace(/\/+(?=[^/])/gu, "$&\u200b")
+      .replace(/(?<=[^.\u200b])[.?&#=_-](?=[^.])/gu, "\u200b$&"),
+  );
+
+/** The days printed on the site are Alan's, not UTC's: a post sent on a Sunday
+    evening in Vancouver is already Monday's in UTC. The bookshelf keeps the same
+    days (scripts/lib/goodreads.mjs). */
+const HOME_TIME_ZONE = "America/Vancouver";
+
+/** The day something was posted, as "2026-12-27". A time of exactly midnight UTC
+    stands for a date that came without an hour, and is that day everywhere. */
+export function dayPosted(iso: string): string {
+  const posted = new Date(iso);
+  if (posted.getTime() % 86_400_000 === 0) return posted.toISOString().slice(0, 10);
+  // Canada writes its dates the way ISO does.
+  return new Intl.DateTimeFormat("en-CA", { timeZone: HOME_TIME_ZONE }).format(posted);
+}
+
 /** The items some filter can seat, without the fields no plate prints. The
     excerpt is one of them: the drifting wall hides it (library.css), and with
     it every page and the first script were some 4 KB heavier, zipped. */
@@ -50,8 +79,9 @@ export function printedMedia(items: readonly MediaItem[]): PrintedMedia[] {
       const { id, source, kind, url, author, rating, year } = item;
       const { publishedAt, watchedAt, readAt, image, isRewatch, isReading } = item;
       return {
-        id, source, kind, title: plainLetters(item.title), url, author, rating, year,
-        publishedAt, watchedAt, readAt,
+        id, source, kind, title: plainAddresses(plainLetters(item.title)), url, author, rating, year,
+        ...(publishedAt && { publishedAt: dayPosted(publishedAt) }),
+        watchedAt, readAt,
         ...(image && {
           image: {
             src: image.src,

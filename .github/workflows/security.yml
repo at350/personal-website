@@ -7,7 +7,9 @@ on:
   push:
     branches: [main]
   schedule:
-    - cron: "23 9 * * 1"
+    # Asked for twelve times, to run at least once: GitHub drops most of this
+    # repository's scheduled runs, on some days all but one in twelve.
+    - cron: "23 */2 * * 1"
 
 permissions:
   contents: read

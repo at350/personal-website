@@ -392,6 +392,30 @@ describe("npm run refresh-media", { timeout: 60_000 }, () => {
     expect(titles(filmsOf((await refresh()).items))).toEqual(names(13, 10, 9, 8));
   });
 
+  it("copies the pictures of the videos entered by hand", async () => {
+    const list = join(root, "src", "lib", "media", "videos.json");
+    const video = (n: number) => ({
+      id: `library:youtube:${n}`,
+      source: "youtube",
+      title: `Video ${n}`,
+      image: { src: `https://posters.test/video-${n}.png`, alt: `Video ${n}` },
+    });
+    const videosOf = (items: Film[]) => items.filter((item) => item.source === "youtube");
+    await setFeed(rss([10, 9]));
+    await writeFile(list, JSON.stringify([video(1), video(2)]));
+    const first = videosOf((await refresh()).items);
+    expect(titles(first)).toEqual(["Video 1", "Video 2"]);
+    await expectPicturesOnDisk(first);
+    expect((await refresh()).output).toContain("refresh-media: unchanged");
+
+    // An unreadable list costs nothing; a video taken off it goes.
+    await writeFile(list, "{ not json");
+    expect(videosOf((await refresh()).items)).toEqual(first);
+    await writeFile(list, JSON.stringify([video(2)]));
+    expect(videosOf((await refresh()).items)).toEqual([first[1]]);
+    expect(await exists(join(root, "public", first[0].image!.src))).toBe(false);
+  });
+
   it("changes nothing when the feed fails or is not a feed", async () => {
     const before = await readFile(live(), "utf8");
     for (const body of [null, "<html><body>Just a moment</body></html>"]) {

@@ -11,19 +11,22 @@ import {
 } from "@/book3d/usePageMaterial";
 import { paperDriftActivity } from "@/book3d/paperMaterial";
 import { SHEET_REST_ENERGY } from "@/book3d/settle";
+import { stepDriftField } from "./driftField";
+import { beginDriftLanding } from "./driftLanding";
+import { pointerPointAtDepth } from "./driftPointer";
 import {
-  DRIFT_SHEET_MAX_DEVIATION,
-  beginDriftLanding,
-  createDriftField,
   driftLeafFlex,
-  pointerPointAtDepth,
   recordDriftDeviation,
-  stepDriftField,
   writeDriftLeafGuide,
+} from "./driftSheet";
+import {
+  createDriftField,
   type DriftPointerInput,
   type DriftVec,
-} from "./driftField";
+} from "./driftState";
+import { DRIFT_SHEET_MAX_DEVIATION } from "./driftTuning";
 import type { DriftPointerState } from "./types";
+import { useDriftTap } from "./useDriftTap";
 
 export const DRIFT_TOTAL_LEAVES = SPREADS.length - 1;
 /** Whisper of a tether from the flexing sheet to its rigid carrier. The
@@ -171,6 +174,7 @@ export function DriftBook({
   onLanded,
 }: DriftBookProps) {
   const camera = useThree((state) => state.camera);
+  const takeTap = useDriftTap(pointer);
 
   const field = useMemo(
     () =>
@@ -228,6 +232,7 @@ export function DriftBook({
     screenY: 0,
     inside: false,
     pressed: false,
+    tapped: false,
     shift: 0,
     cameraDistance: 1,
     viewportWidth: 1,
@@ -270,6 +275,7 @@ export function DriftBook({
     frame.screenY = pointer.y;
     frame.inside = pointer.inside;
     frame.pressed = pointer.pressed;
+    frame.tapped = takeTap();
     frame.shift = shift;
     frame.cameraDistance = camera.position.z;
     frame.viewportWidth = window.innerWidth;
