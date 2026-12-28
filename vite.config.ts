@@ -7,6 +7,9 @@ import { bootScript } from "./scripts/boot-plugin.mjs";
 import { mediaLibrary } from "./scripts/media-library-plugin.mjs";
 import { pageUnits } from "./scripts/page-units-plugin.mjs";
 import { r3fCatalogue } from "./scripts/r3f-catalogue-plugin.mjs";
+/* Edits html-to-image in node_modules before anything reads it. Installing runs
+   no scripts (.npmrc), so every way in, dev, build and tests, does it here. */
+import "./scripts/patch-html-to-image.mjs";
 
 export default defineConfig({
   base: process.env.VITE_BASE?.trim() || "/",
