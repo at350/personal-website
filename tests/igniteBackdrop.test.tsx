@@ -19,7 +19,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
-  vi.doUnmock("@/components/canvasui/Blaze");
+  vi.doUnmock("@/ignite/IgniteFire");
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
@@ -37,23 +37,23 @@ async function openIgnite() {
 }
 
 it("lights the fire behind the book", async () => {
-  vi.doMock("@/components/canvasui/Blaze", () => ({ Blaze: () => <i data-fire /> }));
+  vi.doMock("@/ignite/IgniteFire", () => ({ IgniteFire: () => <i data-fire /> }));
   const { container } = await openIgnite();
   await vi.waitFor(() =>
-    expect(container.querySelector(".ignite-blaze [data-fire]")).not.toBeNull(),
+    expect(container.querySelector(".ignite-backdrop [data-fire]")).not.toBeNull(),
   );
 });
 
 it("keeps the book open when the fire cannot be fetched", async () => {
   const errors = vi.spyOn(console, "error").mockImplementation(() => {});
-  vi.doMock("@/components/canvasui/Blaze", () => {
+  vi.doMock("@/ignite/IgniteFire", () => {
     throw new Error("Failed to fetch dynamically imported module");
   });
   const { container, ignite, read } = await openIgnite();
   // React reports the error once a boundary has it.
   await vi.waitFor(() => expect(errors).toHaveBeenCalled());
   expect(screen.getByText("the book")).toBeTruthy();
-  expect(container.querySelector(".ignite-blaze")?.childElementCount).toBe(0);
+  expect(container.querySelector(".ignite-backdrop")?.childElementCount).toBe(0);
   expect(ignite().getAttribute("aria-pressed")).toBe("true");
 
   // And the dock still leads out of Ignite.
@@ -61,6 +61,6 @@ it("keeps the book open when the fire cannot be fetched", async () => {
   await act(async () => {
     fireEvent.click(read());
   });
-  expect(container.querySelector(".ignite-blaze")).toBeNull();
+  expect(container.querySelector(".ignite-backdrop")).toBeNull();
   expect(screen.getByText("the book")).toBeTruthy();
 });

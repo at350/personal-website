@@ -5,15 +5,15 @@ import { useStageScene } from "@/book3d/stageScene";
 import { ExperienceDock, type ExperienceMode } from "@/components/ExperienceDock";
 import { bookLocationForSpread, spreadForBookLocation } from "@/magazine/folio";
 
-/* The Blaze fire background (WebGL) loads only once Ignite is chosen. */
-const Blaze = lazy(() =>
-  import("@/components/canvasui/Blaze").then((m) => ({ default: m.Blaze })),
+/* The fire behind the book (WebGL) loads only once Ignite is chosen. */
+const IgniteFire = lazy(() =>
+  import("@/ignite/IgniteFire").then((m) => ({ default: m.IgniteFire })),
 );
 
 /** The fire is only a backdrop. Each deploy renames its file, so a tab that was
     open through one can no longer fetch it. Ignite then burns without the fire
     behind it, where the error would otherwise close the whole book. */
-class BlazeBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
+class FireBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
   state = { failed: false };
   static getDerivedStateFromError() {
     return { failed: true };
@@ -60,28 +60,12 @@ export function BookView({ onUnavailable }: { onUnavailable?: () => void }) {
       {experienceMode === "ignite" ? (
         /* Outside the fallback: the stage is see-through in Ignite, and this is
            the desk behind it, with or without the fire. */
-        <div className="ignite-blaze" aria-hidden>
-          <BlazeBoundary>
+        <div className="ignite-backdrop" aria-hidden>
+          <FireBoundary>
             <Suspense fallback={null}>
-              <Blaze
-                height={0.97}
-                distortion={0.6}
-                distortionScale={0.5}
-                speed={1}
-                sparks={0.5}
-                sparkDensity={1.5}
-                sparkSize={1}
-                layers={4}
-                smoke={0.5}
-                glow={1.5}
-                sparkColor={[1, 0.4, 0.051]}
-                smokeColor={[1, 0.4314, 0.102]}
-                style={{ width: "100%", height: "100%" }}
-              >
-                {null}
-              </Blaze>
+              <IgniteFire />
             </Suspense>
-          </BlazeBoundary>
+          </FireBoundary>
         </div>
       ) : null}
       {experienceMode === "ignite" && scene ? <scene.IgniteCursor /> : null}
