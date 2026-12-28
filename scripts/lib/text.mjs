@@ -1,16 +1,10 @@
 // Plain text out of the light HTML that feeds carry.
 
-export function decodeEntities(text) {
-  return text
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">")
-    .replace(/&quot;/g, '"')
-    .replace(/&#0?39;|&apos;/g, "'")
-    .replace(/&(?:nbsp|#160);/g, " ")
-    .replace(/&(?:mdash|#8212);/g, "—")
-    // Last, or "&amp;lt;" would be decoded twice and lose what was written.
-    .replace(/&amp;/g, "&");
-}
+import { decodeHTMLStrict } from "entities";
+
+/** Strict: only what ends in a semicolon. "?a=1&copy=2" in a post is an address,
+    not a copyright sign. */
+export const decodeEntities = (text) => decodeHTMLStrict(text);
 
 export function stripHtml(html) {
   return decodeEntities(html.replace(/<[^<>]*>/g, " "))

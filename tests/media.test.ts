@@ -438,6 +438,27 @@ describe("entities in a post", () => {
     };
     expect(fromAnyApiX(body, "alan_tai1")[0]?.title).toBe("use &lt;main&gt; & <nav>");
   });
+
+  const titleOf = (text: string) =>
+    fromAnyApiX(
+      { output: { data: { tweets: [{ id: "1", text, createdUtc: 1787071196 }] } } },
+      "alan_tai1",
+    )[0]?.title;
+
+  it("decodes every kind, by name or by number", () => {
+    expect(titleOf("caf&eacute;&nbsp;&hellip; it&#8217;s &#x1F4DA; &ldquo;ok&rdquo;")).toBe(
+      "café … it’s 📚 “ok”",
+    );
+  });
+
+  it("leaves an address and a bare ampersand as they were typed", () => {
+    const text = "AT&T https://example.com/?a=1&copy=2&lt=3";
+    expect(titleOf(text)).toBe(text);
+  });
+
+  it("prints no broken letter for a number that is not one", () => {
+    expect(titleOf("a &#xD83D; b &#0; c")).toBe("a \ufffd b \ufffd c");
+  });
 });
 
 describe("fromAnyApiLinkedIn", () => {
