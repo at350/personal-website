@@ -26,6 +26,11 @@ const NOW = new Date("2026-12-26T18:00:00.000Z");
 const emptied = (script: string) =>
   script.replace(/ {6}<div class=\\"gr_custom_each_container_[^]*?(?= {2}<br style)/, "");
 
+/** The shelf as Goodreads sends it while it has no cover of the book. */
+const NO_COVER = "https://s.gr-assets.com/assets/nophoto/book/111x148-bcc0.png";
+const coverless = (script: string) =>
+  script.replace(/https:\/\/i\.gr-assets\.com[^"\\]+/, NO_COVER);
+
 describe("booksFromWidget", () => {
   it("reads each book with its author, stars, review and a large cover", () => {
     const books = shelf.booksFromWidget(READ, "read");
@@ -71,10 +76,8 @@ describe("booksFromWidget", () => {
   });
 
   it("keeps the stock picture of a book with no cover, and knows the book by its review", () => {
-    const nophoto = "https://s.gr-assets.com/assets/nophoto/book/111x148-bcc0.png";
-    const script = READING.replace(/https:\/\/i\.gr-assets\.com[^"\\]+/, nophoto);
-    const [book] = shelf.booksFromWidget(script, "currently-reading");
-    expect(book?.image?.src).toBe(nophoto);
+    const [book] = shelf.booksFromWidget(coverless(READING), "currently-reading");
+    expect(book?.image?.src).toBe(NO_COVER);
     expect(book?.id).toBe("goodreads:review-7869036763");
   });
 
@@ -124,6 +127,16 @@ describe("withKnownBooks", () => {
     publishedAt: "2025-11-09T07:14:16.000Z",
     year: 2001,
     image: { src: "/media/thumbs/a.jpg", alt: "Cover of Atonement" },
+  });
+
+  it("gives a book its cover when Goodreads gets one, under the id it began with", () => {
+    const [stock] = shelf.booksFromWidget(coverless(READING), "currently-reading");
+    // As the job publishes it: the stock picture is by then a file of ours.
+    const published = { ...stock, image: { src: "/media/thumbs/b.png", alt: "Cover of Atonement" } };
+    const fresh = shelf.booksFromWidget(READING, "currently-reading");
+    const [next] = shelf.withKnownBooks(fresh, [published], NOW);
+    expect(next?.id).toBe("goodreads:review-7869036763");
+    expect(next?.image).toEqual(fresh[0]?.image);
   });
 
   it("keeps the dates, year and cover the widget leaves out", () => {

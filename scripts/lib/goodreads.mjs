@@ -47,6 +47,8 @@ function part(html, name) {
   return html.slice(open, end === -1 ? undefined : end);
 }
 
+/** The id of a book the widget has no cover of: the cover is what names the book. */
+const COVERLESS_ID = "goodreads:review-";
 const COVER_ID = /\/books\/\d+[a-z]\/(\d+)\./;
 
 /** The widget sends a 50 to 75 pixel cover; the CDN has a larger one under the
@@ -70,11 +72,12 @@ export function booksFromWidget(script, shelf) {
     .map((book) => {
       const title = stripHtml(part(book, "title"));
       const cover = /<img[^<>]*\ssrc="([^"]+)"/.exec(part(book, "book_container"))?.[1];
+      const bookId = COVER_ID.exec(cover ?? "")?.[1];
       const review = /\/review\/show\/(\d+)/.exec(book)?.[1];
       const excerpt = stripHtml(part(book, "review"));
       const stars = part(book, "rating").split("red_star_active").length - 1;
       return {
-        id: `goodreads:${COVER_ID.exec(cover ?? "")?.[1] ?? `review-${review}`}`,
+        id: bookId ? `goodreads:${bookId}` : `${COVERLESS_ID}${review}`,
         source: "goodreads",
         kind: "book",
         title,
@@ -101,9 +104,11 @@ const dayAt = (now) =>
 
 /**
  * The shelves with what the widget leaves out. A book known from before keeps
- * its dates, year and cover. A book that is new, or that moved to the read
- * shelf, did so since the last run, so it takes this run's time. With no books
- * known at all, nothing says when, and the dates stay out.
+ * its dates, year and cover. One that began with the stock picture, which its id
+ * still says, takes the shelf's picture each time, since a real cover can come
+ * later. A book that is new, or that moved to the read shelf, did so since the
+ * last run, so it takes this run's time. With no books known at all, nothing
+ * says when, and the dates stay out.
  */
 export function withKnownBooks(books, previous, now = new Date()) {
   const known = previous.filter((item) => item?.source === "goodreads");
@@ -111,6 +116,7 @@ export function withKnownBooks(books, previous, now = new Date()) {
   const byId = new Map(known.map((book) => [book.id, book]));
   return books.map((book) => {
     const old = byReview.get(reviewOf(book)) ?? byId.get(book.id);
+    const startedCoverless = old?.id.startsWith(COVERLESS_ID);
     const finished = Boolean(old?.isReading) && !book.isReading;
     const isNews = finished || (!old && known.length > 0);
     return {
@@ -126,7 +132,7 @@ export function withKnownBooks(books, previous, now = new Date()) {
       rating: book.rating,
       year: old?.year,
       isReading: book.isReading,
-      image: old?.image ?? book.image,
+      image: (startedCoverless ? book.image : old?.image) ?? book.image,
     };
   });
 }
