@@ -90,6 +90,11 @@ const everyJob = [
   // An address with a slash on the end opens the same page, not a 404.
   { name: "phone", device: PHONE, route: "/projects/" },
   { name: "wide", device: READER, route: `${routes.find((r) => r.startsWith("/writing/"))}/` },
+  // So does one with a capital letter, a full stop or a file name's ending. The
+  // first two are a 404 to the server, and the app puts them right.
+  { name: "nearly", device: PHONE, route: "/Resume.", missing: true, visit: opensThePageMeant("/resume") },
+  { name: "nearly", device: DESKTOP, route: "/projects.html", visit: opensThePageMeant("/projects") },
+  { name: "nearly", device: DESKTOP, route: "/Projects/Peel", missing: true, visit: opensThePageMeant("/projects/peel") },
   { name: "book", device: DESKTOP, route: "/", visit: turnThePage },
   { name: "keys", device: SMALL_DESKTOP, route: "/library", visit: keysReachThePage },
   { name: "lost", device: DESKTOP, route: "/projects", visit: readsOnWithoutGraphics },
@@ -132,6 +137,16 @@ const everyJob = [
 const jobs = everyJob.filter(
   ({ name, visit }) => !WEBKIT || !(CHROME_ONLY.includes(name) || visit === keysReachThePage),
 );
+
+function opensThePageMeant(address) {
+  return async (page) => {
+    const problems = [];
+    const at = new URL(page.url()).pathname;
+    if (at !== address) problems.push(`the address is ${at}, not ${address}`);
+    if (await page.locator(".lost").count()) problems.push("the visitor is told there is no page");
+    return problems;
+  };
+}
 
 async function printsOneToASheet(page) {
   const reader = await page.locator(".reader > .reader__spread .reader__page").count();
