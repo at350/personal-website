@@ -11,8 +11,8 @@ import { BOOK_MIN_WIDTH } from "@/magazine/viewMode";
 import { routerBasename, withBasePath } from "@/lib/basePath";
 /* The client build and this one hash these to the same name; the press checks
    that every file it asks for is there. */
-import newsreader from "@fontsource-variable/newsreader/files/newsreader-latin-wght-normal.woff2?url";
-import newsreaderItalic from "@fontsource-variable/newsreader/files/newsreader-latin-wght-italic.woff2?url";
+import newsreader from "@fontsource/newsreader/files/newsreader-latin-400-normal.woff2?url";
+import newsreaderItalic from "@fontsource/newsreader/files/newsreader-latin-400-italic.woff2?url";
 
 /** Who gets the book, as autoMode answers it without a stored preference. A
     wrong guess costs a late or an unused file, never a different page. */

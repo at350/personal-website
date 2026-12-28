@@ -18,8 +18,7 @@
     "refresh-media": "node scripts/refresh-media.mjs"
   },
   "dependencies": {
-    "@fontsource-variable/newsreader": "^5.3.1",
-    "@fontsource/shippori-mincho-b1": "^5.3.1",
+    "@fontsource/newsreader": "^5.3.1",
     "@react-three/fiber": "^9.8.2",
     "html-to-image": "1.11.13",
     "motion": "^15.0.3",
