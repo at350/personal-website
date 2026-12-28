@@ -472,6 +472,52 @@ describe("a page that does not come out whole", () => {
     expect(store.getPageCanvas("0:recto")).not.toBe(flawed);
   });
 
+  it("is finished ahead of the rest as soon as what it lacked arrives", async () => {
+    const file = deferred<string>();
+    raster.rasterizeFace.mockImplementationOnce(
+      async (_face: HTMLElement, options: { onMissing?: (file: Promise<string>) => void }) => {
+        options.onMissing?.(file.promise);
+        return canvas();
+      },
+    );
+    store.prefetchAround(0);
+    const { onReady } = openFarm(["0:recto"]);
+    await until(() => onReady.mock.calls.length > 0);
+    const flawed = store.getPageCanvas("0:recto");
+    act(() => store.allowTextureWarming(true));
+    await until(() => drawn().length === 3);
+    expect(timesDrawn("0:recto")).toBe(1);
+
+    file.resolve("data:,");
+    await until(() => timesDrawn("0:recto") === 2);
+    await settle();
+    expect(store.getPageCanvas("0:recto")).not.toBe(flawed);
+    expect(store.pageTexturesReady(ALL_PAGE_KEYS)).toBe(false);
+  });
+
+  it("is left alone when what it lacked never arrives", async () => {
+    let giveUp = () => {};
+    const file = new Promise<string>((_, reject) => {
+      giveUp = () => reject(new Error("stalled"));
+    });
+    raster.rasterizeFace.mockImplementation(
+      async (face: HTMLElement, options: { onMissing?: (file: Promise<string>) => void }) => {
+        if (keyOf(face) === "2:recto") options.onMissing?.(file);
+        return canvas();
+      },
+    );
+    store.prefetchAround(0);
+    openFarm(["0:recto"]);
+    act(() => store.allowTextureWarming(true));
+    for (let round = 0; round < 6; round += 1) {
+      await settle(40);
+      await online();
+    }
+    giveUp();
+    await settle(40);
+    expect(timesDrawn("2:recto")).toBe(3);
+  });
+
   it("opens the book although a recapture it came back in the middle of fails", async () => {
     const { onReady, unmount } = openFarm(["7:verso", "7:recto"]);
     await until(() => onReady.mock.calls.length > 0);

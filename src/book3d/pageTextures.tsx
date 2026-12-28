@@ -65,7 +65,8 @@ const cache = new Map<string, HTMLCanvasElement>();
 let releaseTexture: (canvas: HTMLCanvasElement) => void = () => {};
 /** Faces that have not come out whole, and how often each has been tried: a
     line that drops for a moment takes fonts and pictures with it, or the whole
-    page. The background draws them again (`facesToWarm`). */
+    page. The background draws them again (`facesToWarm`). Back at 0, what one of
+    them lacked has come since. */
 const unfinished = new Map<string, number>();
 /** What became of a capture: a picture in the store, none worth keeping, or a
     book that left the page before there was one. */
@@ -255,6 +256,8 @@ interface Drawing {
   /** What is wrong with it: a font or a picture is missing, or there is
       nothing on it at all. */
   flaw: "gaps" | "blank" | null;
+  /** Whether anything it lacks came after all, once that is known. */
+  completed?: Promise<boolean>;
 }
 
 async function rasterize(face: HTMLElement): Promise<Drawing> {
@@ -266,14 +269,19 @@ async function rasterize(face: HTMLElement): Promise<Drawing> {
     imagePlaceholder: IMAGE_PLACEHOLDER,
   };
   try {
-    let missing = 0;
+    const missing: (Promise<string> | undefined)[] = [];
     const canvas = await rasterizeFace(face, {
       ...options,
-      onMissing: () => {
-        missing += 1;
+      onMissing: (file) => {
+        missing.push(file);
       },
     });
-    if (!canvasLooksBlank(canvas)) return { canvas, flaw: missing > 0 ? "gaps" : null };
+    if (!canvasLooksBlank(canvas)) {
+      if (missing.length === 0) return { canvas, flaw: null };
+      const files = Promise.allSettled(missing.filter((file) => file !== undefined));
+      const completed = files.then((all) => all.some(({ status }) => status === "fulfilled"));
+      return { canvas, flaw: "gaps", completed };
+    }
   } catch (error) {
     if (import.meta.env.DEV && !import.meta.env.TEST) {
       console.warn("The page rasterizer failed; trying html-to-image.", error);
@@ -362,6 +370,9 @@ function capture(key: string): Promise<Outcome> {
       if (epoch !== textureEpoch) return "gone";
       if (drawing && !drawing.flaw) unfinished.delete(key);
       else unfinished.set(key, (unfinished.get(key) ?? 0) + 1);
+      void drawing?.completed?.then((came) => {
+        if (came && epoch === textureEpoch) drawAgainFirst(key);
+      });
       // A page with a hole in it is still what the live one looks like. A
       // blank one is not, so whatever is on the mesh is better.
       if (!drawing || (drawing.flaw === "blank" && cache.has(key))) return "failed";
@@ -495,6 +506,17 @@ async function restfulMoment(): Promise<void> {
   } while (!warmingAllowed || easing() > 0);
 }
 
+let lineIsBack = () => {};
+
+/** A face was drawn with a hole in it, and what belongs there is here now. It
+    may well be the page being read. */
+function drawAgainFirst(key: string) {
+  if (!unfinished.has(key)) return;
+  unfinished.set(key, 0);
+  lineIsBack();
+  if (warmingAllowed) void warmFaces();
+}
+
 /** Resolves when it is worth asking the network again. */
 function lineBack(): Promise<void> {
   const patience = pause;
@@ -507,20 +529,23 @@ function lineBack(): Promise<void> {
     };
     const timer = window.setTimeout(done, patience);
     window.addEventListener("online", done);
+    lineIsBack = done;
   });
 }
 
-/** What is left to capture, nearest to the reader first; faces that have been
-    tried already come after those that have not. For a reader who saves data,
+/** What is left to capture, nearest to the reader first. Faces that have been
+    tried already come after those that have not, but one that can be finished
+    now comes before them all. For a reader who saves data,
     only what the next turn can show. */
 function facesToWarm(): string[] {
   const tries = (key: string) => unfinished.get(key) ?? 0;
+  const turn = (key: string) => (unfinished.get(key) === 0 ? -1 : tries(key));
   const sparing = savesData();
   const isNext = (key: string) => Math.abs(parseInt(key, 10) - restingSpread) <= 1;
   return facesByDistance(restingSpread)
     .filter((key) => !sparing || isNext(key))
     .filter((key) => tries(key) < TRIES && (unfinished.has(key) || !cache.has(key)))
-    .sort((a, b) => tries(a) - tries(b));
+    .sort((a, b) => turn(a) - turn(b));
 }
 
 async function warmFaces(): Promise<void> {

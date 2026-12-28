@@ -290,6 +290,43 @@ describe("the image a face becomes", () => {
     }
   });
 
+  it("waits a little for a slow picture, once for all the pages it is on, and hands it over", async () => {
+    vi.useFakeTimers();
+    let land = () => {};
+    vi.stubGlobal("fetch", () =>
+      new Promise((resolve) => {
+        land = () => resolve({ ok: true, blob: async () => new Blob(["late"], { type: "image/webp" }) });
+      }),
+    );
+    document.body.innerHTML = `<div class="page"><img src="/slow.webp" alt=""></div>`;
+    const face = document.querySelector<HTMLElement>(".page")!;
+    const picture = async (page: Promise<string>) =>
+      decode(await page).querySelector("img")!.getAttribute("src");
+    const files: (Promise<string> | undefined)[] = [];
+    const draw = () => faceImageUrl(face, { ...size, onMissing: (file) => files.push(file) });
+
+    let drawn = false;
+    const first = draw();
+    void first.then(() => (drawn = true));
+    await vi.advanceTimersByTimeAsync(4_000);
+    expect(drawn).toBe(false);
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(drawn).toBe(true);
+    expect(await picture(first)).toBe(PLACEHOLDER);
+
+    // The next page that shows it has nothing to wait for.
+    const second = draw();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(await picture(second)).toBe(PLACEHOLDER);
+    expect(files).toHaveLength(2);
+
+    land();
+    vi.useRealTimers();
+    expect(await files[0]).toMatch(/^data:image\/webp;base64,/);
+    expect(await picture(draw())).toBe(await files[0]);
+    expect(files).toHaveLength(2);
+  });
+
   describe("in WebKit", () => {
     /** Every image the browser was given: its SVG, and how often it was drawn. */
     interface Given {
