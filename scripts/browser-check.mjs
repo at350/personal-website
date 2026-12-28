@@ -90,6 +90,11 @@ const everyJob = [
   // An address with a slash on the end opens the same page, not a 404.
   { name: "phone", device: PHONE, route: "/projects/" },
   { name: "wide", device: READER, route: `${routes.find((r) => r.startsWith("/writing/"))}/` },
+  // So does one with a capital letter, a full stop or a file name's ending. The
+  // first two are a 404 to the server, and the app puts them right.
+  { name: "nearly", device: PHONE, route: "/Resume.", missing: true, visit: opensThePageMeant("/resume") },
+  { name: "nearly", device: DESKTOP, route: "/projects.html", visit: opensThePageMeant("/projects") },
+  { name: "nearly", device: DESKTOP, route: "/Projects/Peel", missing: true, visit: opensThePageMeant("/projects/peel") },
   { name: "book", device: DESKTOP, route: "/", visit: turnThePage },
   { name: "keys", device: SMALL_DESKTOP, route: "/library", visit: keysReachThePage },
   { name: "lost", device: DESKTOP, route: "/projects", visit: readsOnWithoutGraphics },
@@ -132,6 +137,16 @@ const everyJob = [
 const jobs = everyJob.filter(
   ({ name, visit }) => !WEBKIT || !(CHROME_ONLY.includes(name) || visit === keysReachThePage),
 );
+
+function opensThePageMeant(address) {
+  return async (page) => {
+    const problems = [];
+    const at = new URL(page.url()).pathname;
+    if (at !== address) problems.push(`the address is ${at}, not ${address}`);
+    if (await page.locator(".lost").count()) problems.push("the visitor is told there is no page");
+    return problems;
+  };
+}
 
 async function printsOneToASheet(page) {
   const reader = await page.locator(".reader > .reader__spread .reader__page").count();
@@ -503,7 +518,9 @@ async function restsOn(page, number, after) {
     )
     .catch(() => {});
   const shown = await folio.textContent();
-  return shown === number ? [] : [`page ${shown} is open after ${after}, not ${number}`];
+  if (shown === number) return [];
+  const turning = await page.locator("#root .single[data-busy]").count();
+  return [`page ${shown} is ${turning ? "still turning" : "open"} after ${after}, not ${number}`];
 }
 
 /** Swipes made while a page is still turning are pages too. */
@@ -699,9 +716,12 @@ const browser = WEBKIT
     });
 
 let failed = 0;
-const queue = [...jobs];
-await Promise.all(
-  Array.from({ length: 3 }, async () => {
+/* Without a graphics card a magnified page can take the browser most of a
+   minute to draw, and a page open beside it then turns too slowly to pass. So
+   the pinch goes last, with the browser to itself. */
+const goesAlone = (/** @type {typeof jobs[number]} */ { visit }) => visit === pinchMagnifies;
+const run = (queue, atOnce) => Promise.all(
+  Array.from({ length: atOnce }, async () => {
     for (let job = queue.shift(); job; job = queue.shift()) {
       const problems = await check(browser, url, job);
       failed += problems.length > 0 ? 1 : 0;
@@ -710,6 +730,8 @@ await Promise.all(
     }
   }),
 );
+await run(jobs.filter((job) => !goesAlone(job)), 3);
+await run(jobs.filter(goesAlone), 1);
 await browser.close();
 await close();
 console.log(failed ? `${failed} of ${jobs.length} checks failed` : `${jobs.length} checks passed`);
