@@ -1,10 +1,12 @@
-# Follows the links that leave the live site once a week. A dead one fails the
+# Follows the links that leave the live site each Monday. A dead one fails the
 # run and opens an issue, which closes when every link works again.
 name: Links
 
 on:
   schedule:
-    - cron: "41 15 * * 1"
+    # Asked for twelve times, to run at least once: GitHub drops most of this
+    # repository's scheduled runs, on some days all but one in twelve.
+    - cron: "41 */2 * * 1"
   workflow_dispatch:
   pull_request:
     paths:
@@ -14,6 +16,10 @@ on:
 permissions:
   contents: read
   issues: write
+
+# Late runs can arrive together, and two at once would open the issue twice.
+concurrency:
+  group: links-${{ github.ref }}
 
 jobs:
   follow:
