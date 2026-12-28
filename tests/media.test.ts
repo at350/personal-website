@@ -723,6 +723,23 @@ describe("media store", () => {
     expect(mergeMedia([entered], [])).toEqual([entered]);
   });
 
+  it("mergeMedia shows this site's copy of a hand-entered picture", () => {
+    const picture = (src: string) => ({ src, alt: "Thumbnail", width: 480, height: 360 });
+    const entered = makeItem({ id: "v", title: "as entered", image: picture("https://i.test/v.jpg") });
+    const mirrored = makeItem({
+      id: "v",
+      title: "as published",
+      image: { src: "/media/thumbs/0123456789ab.jpg", alt: "an older text" },
+    });
+    expect(mergeMedia([entered], [mirrored])).toEqual([
+      { ...entered, image: picture("/media/thumbs/0123456789ab.jpg") },
+    ]);
+    // Not copied yet, or the entry already has a file of its own.
+    expect(mergeMedia([entered], [entered])).toEqual([entered]);
+    const own = { ...entered, image: picture("/images/v.jpg") };
+    expect(mergeMedia([own], [mirrored])).toEqual([own]);
+  });
+
   it("mergeMedia sorts publishedAt desc with undefined dates sinking", () => {
     const seed = [
       makeItem({

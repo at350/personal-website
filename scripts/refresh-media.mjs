@@ -13,6 +13,9 @@
 // load time (the seed wins on id collisions, except for books: see
 // src/lib/media/store.ts). Always exits 0 (cron-safe).
 //
+// The videos entered by hand (src/lib/media/videos.json) ride along, only so
+// that their pictures are mirrored too.
+//
 // Thumbnails are mirrored into public/media/thumbs/, and any wider than its
 // plate can show gets a right-sized WebP sibling the item points at instead
 // (scripts/lib/right-size.mjs). `--right-size-only` does just that last step
@@ -54,6 +57,7 @@ import { withFilmHistory } from "./lib/film-history.mjs";
 import {
   LIVE_JSON_URL,
   carriedUnconfigured,
+  handEnteredVideos,
   previousSnapshot,
   recordAttempt,
   settleItems,
@@ -147,10 +151,11 @@ async function main() {
     await writeFile(process.env.MEDIA_REPORT, JSON.stringify(outcomes));
   }
 
-  const unconfigured = carriedUnconfigured(
-    previous,
-    feeds.map((feed) => feed.name),
-  );
+  const videos = await handEnteredVideos();
+  const unconfigured = carriedUnconfigured(previous, [
+    ...feeds.map((feed) => feed.name),
+    ...(videos ? ["youtube"] : []),
+  ]);
   if (unconfigured.length > 0) {
     items.push(...unconfigured);
     const sources = [...new Set(unconfigured.map((item) => item.source))];
@@ -159,6 +164,8 @@ async function main() {
         `keeping ${unconfigured.length} item(s) from the previous snapshot`,
     );
   }
+
+  items.push(...(videos ?? []));
 
   if (succeeded === 0) {
     console.warn(

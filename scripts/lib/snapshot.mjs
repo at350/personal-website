@@ -18,6 +18,7 @@ import {
 } from "./thumbnails.mjs";
 
 export const LIVE_JSON_URL = new URL("../../src/lib/media/live.json", import.meta.url);
+const VIDEOS_JSON_URL = new URL("../../src/lib/media/videos.json", import.meta.url);
 
 /**
  * One canonical text for a JSON value: keys sorted, undefined dropped, so
@@ -98,6 +99,23 @@ export function carriedUnconfigured(previousItems, feedNames) {
   return previousItems.filter(
     (item) => typeof item?.source === "string" && !configured.has(item.source),
   );
+}
+
+/**
+ * The videos entered by hand. No feed lists them, but their pictures sit on
+ * YouTube's servers: in the snapshot they are mirrored, kept and pruned like
+ * any other, and the site takes the copy (mergeMedia in store.ts). A list that
+ * cannot be read gives undefined, so what was published before is carried on.
+ */
+export async function handEnteredVideos() {
+  try {
+    const videos = JSON.parse(await readFile(VIDEOS_JSON_URL, "utf8"));
+    if (!Array.isArray(videos)) throw new Error("not a list");
+    return videos;
+  } catch (error) {
+    console.warn(`refresh-media: no list of videos (${error?.message ?? error})`);
+    return undefined;
+  }
 }
 
 /** The previous snapshot, with no items when there is nothing readable yet. */
