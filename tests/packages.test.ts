@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 interface Package {
@@ -34,5 +34,18 @@ describe("the packages npm installs", () => {
       )
       .map(([path]) => path);
     expect(strays).toEqual([]);
+  });
+});
+
+describe("the Node version", () => {
+  it("is written down once, and every workflow reads it there", () => {
+    expect(readFileSync(".nvmrc", "utf8")).toMatch(/^\d+\n$/);
+    const versions = readdirSync(".github/workflows").flatMap((file) =>
+      [...readFileSync(`.github/workflows/${file}`, "utf8").matchAll(/node-version.*/g)].map(
+        ([line]) => `${file} ${line}`,
+      ),
+    );
+    expect(versions.length).toBeGreaterThan(0);
+    expect(versions.filter((line) => !/node-version-file: (after\/)?\.nvmrc$/.test(line))).toEqual([]);
   });
 });

@@ -8,7 +8,7 @@ itself, the colophon tells the truth.
 ## Run
 
 ```bash
-npm install
+npm install        # Node 26, the version in .nvmrc
 npm run dev        # http://localhost:5173
 ```
 
