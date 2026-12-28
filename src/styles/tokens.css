@@ -2,6 +2,11 @@
    Paper is white. Ink is near-black. There is exactly one red. */
 
 :root {
+  /* The paper is white. A browser set to darken every site turns the pages
+     black but not the pictures drawn for white paper, so the cover's shapes
+     became a block over the name. "only" asks such a browser to leave them. */
+  color-scheme: only light;
+
   /* Paper & ink */
   --paper: #ffffff;
   --paper-shade: #f6f6f4; /* page-edge striation only - never a background */

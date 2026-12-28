@@ -15,6 +15,7 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import sharp from "sharp";
 import { chromeExecutable, loadPlaywright } from "./bench/browser.mjs";
 import { serve } from "./bench/serve.mjs";
 
@@ -68,7 +69,7 @@ const routes = staticRoutes();
 const standalone = (route) => route === "/reader" || /^\/(writing|projects)\//.test(route);
 
 const WEBKIT = process.env.BROWSER === "webkit";
-const CHROME_ONLY = ["print", "touch", "book", "lost"];
+const CHROME_ONLY = ["dark", "print", "touch", "book", "lost"];
 
 const everyJob = [
   ...routes.map((route) => ({ name: "phone", device: PHONE, route })),
@@ -95,6 +96,8 @@ const everyJob = [
   { name: "nearly", device: PHONE, route: "/Resume.", missing: true, visit: opensThePageMeant("/resume") },
   { name: "nearly", device: DESKTOP, route: "/projects.html", visit: opensThePageMeant("/projects") },
   { name: "nearly", device: DESKTOP, route: "/Projects/Peel", missing: true, visit: opensThePageMeant("/projects/peel") },
+  { name: "dark", device: PHONE, route: "/", visit: paperStaysWhite },
+  { name: "dark", device: DESKTOP, route: "/writing/why-a-magazine", visit: paperStaysWhite },
   { name: "guard", device: PHONE, route: "/projects", visit: stringsStayText },
   { name: "book", device: DESKTOP, route: "/", visit: turnThePage },
   { name: "keys", device: SMALL_DESKTOP, route: "/library", visit: keysReachThePage },
@@ -683,6 +686,18 @@ async function stringsStayText(page) {
     }
     return found;
   });
+}
+
+/** Chrome on a phone can darken every site it opens. This one stays white. */
+async function paperStaysWhite(page) {
+  const session = await page.context().newCDPSession(page);
+  await session.send("Emulation.setAutoDarkModeOverride", { enabled: true });
+  // Two frames, for the page to be drawn again under the new setting.
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+  const { channels } = await sharp(await page.screenshot()).removeAlpha().stats();
+  const light = Math.round(channels.reduce((sum, { mean }) => sum + mean, 0) / channels.length);
+  // White paper with its type and pictures is near 230 of 255; darkened, 35 to 106.
+  return light > 180 ? [] : [`a browser that darkens sites turns the paper dark (${light} of 255)`];
 }
 
 async function check(browser, base, { device, route, missing, visit, appless }) {
