@@ -35,6 +35,7 @@ const input = (over: Partial<DriftPointerInput> = {}): DriftPointerInput => ({
   screenY: 0,
   inside: false,
   pressed: false,
+  tapped: false,
   shift: 0,
   cameraDistance: 2300,
   viewportWidth: 1440,
@@ -187,6 +188,7 @@ describe("drift page collision", { timeout: 240_000 }, () => {
       rig.step(input({
         inside: true,
         pressed: frame % 90 === 0,
+        tapped: frame % 90 === 1,
         screenX: Math.sin(frame / 26) * 420,
         screenY: Math.cos(frame / 19) * 240,
       }));

@@ -3,7 +3,6 @@
 import {
   DRIFT_PUFF_RADIUS_RATIO,
   DRIFT_PUFF_SPEED,
-  DRIFT_TAP_SLOP,
   GRAB_PICK_PAD,
   GUST_WAKE_SPEED_CAP,
   PUFF_TUMBLE,
@@ -170,38 +169,21 @@ export function trackWake(
   field.pointerTracked = input.inside;
 }
 
-/** Presses and releases: a press takes hold of the page under it, and a
-    release that never strayed was a tap, which gusts. */
+/** A press takes hold of the page under it, and a tap gusts. */
 export function followHand(field: DriftField, input: DriftPointerInput) {
-  const pressedEdge = input.pressed && !field.wasPressed;
-  const releasedEdge = !input.pressed && field.wasPressed;
-  if (pressedEdge) {
-    field.pressX = input.screenX;
-    field.pressY = input.screenY;
-    field.pressTravel = 0;
-    // The grab still engages on the press itself, so dragging a leaf stays
-    // immediate; only the gust waits to see whether this was a tap.
-    if (input.inside) {
-      const hit = pickDriftLeaf(field, input);
-      if (hit >= 0) {
-        field.grabIndex = hit;
-        field.grabLocalX = field.pickLocalX;
-        field.grabLocalY = field.pickLocalY;
-      }
+  // The grab engages on the press itself, so dragging a leaf stays immediate;
+  // only the gust waits to see whether this was a tap.
+  if (input.pressed && !field.wasPressed && input.inside) {
+    const hit = pickDriftLeaf(field, input);
+    if (hit >= 0) {
+      field.grabIndex = hit;
+      field.grabLocalX = field.pickLocalX;
+      field.grabLocalY = field.pickLocalY;
     }
-  } else if (input.pressed) {
-    field.pressTravel = Math.max(
-      field.pressTravel,
-      Math.hypot(input.screenX - field.pressX, input.screenY - field.pressY),
-    );
   }
-  if (releasedEdge) {
-    const tapped = field.pressTravel <= DRIFT_TAP_SLOP;
-    // Let the held leaf go BEFORE the gust, so a tap on a page shoves that
-    // page too rather than gusting everything except the one clicked.
-    field.grabIndex = -1;
-    if (tapped && input.inside) applyPuff(field, input);
-  }
+  // Let the held leaf go BEFORE the gust, so a tap on a page shoves that
+  // page too rather than gusting everything except the one clicked.
   if (!input.pressed) field.grabIndex = -1;
+  if (input.tapped) applyPuff(field, input);
   field.wasPressed = input.pressed;
 }

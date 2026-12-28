@@ -104,6 +104,8 @@ export interface DriftPointerInput {
   screenY: number;
   inside: boolean;
   pressed: boolean;
+  /** A tap ended since the last step: a gust from here. */
+  tapped: boolean;
   /** Horizontal book-group shift in scene space (bookRestingShift). */
   shift: number;
   /** Camera distance to the z = 0 page plane. */
@@ -131,11 +133,6 @@ export interface DriftField {
   grabLocalX: number;
   grabLocalY: number;
   wasPressed: boolean;
-  /** Where the press began, and how far it has strayed since — a tap gusts,
-      a drag carries a leaf. */
-  pressX: number;
-  pressY: number;
-  pressTravel: number;
   /** Set for one step when a tap releases its gust. */
   puffed: boolean;
   /** Last pointer position on the page plane, for the gust wake. */
@@ -249,9 +246,6 @@ export function createDriftField(params: DriftFieldParams): DriftField {
     grabLocalX: 0,
     grabLocalY: 0,
     wasPressed: false,
-    pressX: 0,
-    pressY: 0,
-    pressTravel: 0,
     puffed: false,
     pointerWX: 0,
     pointerWY: 0,
