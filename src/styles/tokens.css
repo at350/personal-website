@@ -28,7 +28,7 @@
   /* Type families */
   --font-display: "Zodiak", georgia, "Times New Roman", serif;
   --font-condensed: "Tanker", "Arial Narrow", sans-serif;
-  --font-body: "Newsreader Variable", charter, georgia, serif;
+  --font-body: "Newsreader", charter, georgia, serif;
   --font-ui: "Apfel Grotezk", "Helvetica Neue", arial, system-ui, sans-serif;
   --font-ui-brukt: "Apfel Grotezk Brukt", "Apfel Grotezk", sans-serif;
   --font-mono: "Server Mono", ui-monospace, "SF Mono", menlo, monospace;
