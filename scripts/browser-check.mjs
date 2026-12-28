@@ -360,7 +360,7 @@ async function nextStartsAtItsTop(page) {
     on: document.activeElement?.className,
   }));
   await page
-    .waitForFunction(() => !document.documentElement.dataset.pageMove, null, { timeout: 15_000 })
+    .waitForFunction(() => !document.querySelector(".leaf"), null, { timeout: 15_000 })
     .catch(() => problems.push("the page never finishes its turn"));
   if (depth !== 0) problems.push(`the next case study opens ${depth}px down`);
   if (on !== "case__title") problems.push("the focus is not on the title of the case study");
