@@ -1,8 +1,8 @@
-/* A rect-area light shines through two lookup tables that three ships as
-   247 KB of decimal text. Only paper in motion shows the gloss light: at
-   paperActivity 0 the page shader multiplies its every term by zero
-   (paperMaterial.ts). So the book opens on stand-ins and the real numbers
-   follow in a chunk of their own, written into the same textures.
+/* A rect-area light shines through two lookup tables, too heavy to hold the
+   book up for even once packed (lightTables.ts). Only paper in motion shows
+   the gloss light: at paperActivity 0 the page shader multiplies its every
+   term by zero (paperMaterial.ts). So the book opens on stand-ins and the real
+   numbers follow in a chunk of their own, written into the same textures.
 
    The stand-ins are the identity transform with no reflectance: the light adds
    nothing, and everything stays finite. All-zero tables would not do. They
@@ -11,6 +11,7 @@
 import {
   ClampToEdgeWrapping,
   DataTexture,
+  DataUtils,
   FloatType,
   HalfFloatType,
   LinearFilter,
@@ -26,7 +27,7 @@ const HALF_FLOAT_ONE = 0x3c00;
 export const LIGHT_TABLES = ["LTC_FLOAT_1", "LTC_FLOAT_2", "LTC_HALF_1", "LTC_HALF_2"] as const;
 type LightTable = (typeof LIGHT_TABLES)[number];
 
-/** Same shape and sampling as RectAreaLightTexturesLib's own. */
+/** Same shape and sampling as three's own (RectAreaLightTexturesLib). */
 function standIn(name: LightTable): DataTexture {
   const half = name.startsWith("LTC_HALF");
   const texels = SIZE * SIZE * 4;
@@ -69,7 +70,7 @@ export const lightTablesReady = () => ready;
     tables are here, and the book works. */
 export function loadLightTables(): Promise<void> {
   arriving ??= Promise.race([
-    import("three/examples/jsm/lights/RectAreaLightTexturesLib.js")
+    import("./lightTables")
       .then(install)
       .catch(() => undefined),
     new Promise<void>((resolve) => setTimeout(resolve, PATIENCE)),
@@ -79,14 +80,15 @@ export function loadLightTables(): Promise<void> {
   return arriving;
 }
 
-function install({
-  RectAreaLightTexturesLib,
-}: typeof import("three/examples/jsm/lights/RectAreaLightTexturesLib.js")): void {
-  const real = RectAreaLightTexturesLib.init() as unknown as Record<LightTable, DataTexture>;
+/** The float tables get the same numbers as the half ones. That is within a
+    thousandth of three's own, a quarter of the smallest step a screen shows. */
+function install({ lightTables }: typeof import("./lightTables")): void {
+  const [first, second] = lightTables();
   for (const name of LIGHT_TABLES) {
+    const halves = (name.endsWith("_1") ? first : second)!;
     const { data } = uniforms[name].image as { data: Float32Array | Uint16Array };
-    data.set((real[name].image as { data: Float32Array | Uint16Array }).data);
+    if (data instanceof Uint16Array) data.set(halves);
+    else halves.forEach((half, i) => (data[i] = DataUtils.fromHalfFloat(half)));
     uniforms[name].needsUpdate = true;
-    real[name].dispose();
   }
 }

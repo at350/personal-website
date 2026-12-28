@@ -114,9 +114,10 @@ short.
   book uses, so the rest of the library drops out (a new element in the scene's
   JSX must be added there; a test says so). The media library is validated and
   merged once, at build time (`scripts/media-library-plugin.mjs`).
-  The area light's lookup tables, another 100 KB compressed, arrive after the
-  book has opened; paper that moves sooner waits for them, three seconds at
-  most.
+  The area light's lookup tables are repacked from three's at build time
+  (`scripts/light-tables-plugin.mjs`): 21 KB compressed, where three's own text
+  is 100 KB. They arrive after the book has opened; paper that moves sooner
+  waits for them, three seconds at most.
 
 ## Library refresh
 
