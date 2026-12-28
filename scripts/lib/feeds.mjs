@@ -104,45 +104,20 @@ function isPositiveInt(value) {
   return value !== undefined && Number.isInteger(value) && value > 0;
 }
 
-// One plate image, with only the dimensions the schema will accept.
-function plateImage(src, width, height, title) {
+// First usable still from a post: an attached image, else a video poster. It
+// carries only the dimensions the schema will accept.
+function postImage(images, videoThumbnail, title) {
+  const first = asRecord(toArray(images)[0]);
+  const src = textOf(first?.url) ?? textOf(videoThumbnail);
   if (!src) return undefined;
+  const width = numOf(first?.width);
+  const height = numOf(first?.height);
   return {
     src,
     alt: truncate(`Image from the post “${title}”`, 240),
     width: isPositiveInt(width) ? width : undefined,
     height: isPositiveInt(height) ? height : undefined,
   };
-}
-
-// First usable still from a post: an attached image, else a video poster.
-function postImage(images, videoThumbnail, title) {
-  const first = asRecord(toArray(images)[0]);
-  return plateImage(
-    textOf(first?.url) ?? textOf(videoThumbnail),
-    numOf(first?.width),
-    numOf(first?.height),
-    title,
-  );
-}
-
-/**
- * Pull a post's attached media out of X's public syndication payload, the same
- * one embedded tweets read. No AnyAPI X SKU returns media URLs at all:
- * `twitter.user_posts`, `twitter.user_tweets` and `twitter.tweet` were each
- * checked against a post that has a photo. This endpoint needs no key (the
- * token is derived from the post id), so it is the one way to give an X post
- * its picture.
- */
-export function xMediaFromSyndication(json, title) {
-  const first = asRecord(toArray(asRecord(json)?.mediaDetails)[0]);
-  const info = asRecord(first?.original_info);
-  return plateImage(
-    textOf(first?.media_url_https),
-    numOf(info?.width),
-    numOf(info?.height),
-    title,
-  );
 }
 
 // htmlEntities: letterboxd writes apostrophes as numeric character
@@ -312,15 +287,19 @@ export function fromXApi(json) {
     .filter(isUsable);
 }
 
+function anyApiTweets(json) {
+  const envelope = asRecord(json);
+  const output = asRecord(envelope?.output) ?? envelope;
+  return toArray(asRecord(output?.data)?.tweets);
+}
+
 /**
  * AnyAPI's `twitter.user_posts` body, whose timeline sits at
  * `output.data.tweets`; a bare `output` is read too. The byline comes from each
  * post's own URL, and `fallbackHandle` covers a post that arrives without one.
  */
 export function fromAnyApiX(json, fallbackHandle) {
-  const envelope = asRecord(json);
-  const output = asRecord(envelope?.output) ?? envelope;
-  return toArray(asRecord(output?.data)?.tweets)
+  return anyApiTweets(json)
     .flatMap((entry) => {
       const record = asRecord(entry);
       const id = textOf(record?.id);
@@ -332,20 +311,34 @@ export function fromAnyApiX(json, fallbackHandle) {
       if (!text || RETWEET_PREFIX.test(text)) return [];
       const url = textOf(record.url);
       const handle = handleFromStatusUrl(url) ?? fallbackHandle;
+      const copy = splitPostCopy(text);
       return [
         {
           id: `x:${id}`,
           source: "x",
           kind: "post",
-          ...splitPostCopy(text),
+          ...copy,
           url:
             url ?? (handle ? `https://x.com/${handle}/status/${id}` : undefined),
           author: handle ? `@${handle}` : undefined,
           publishedAt: epochSecondsToIso(record.createdUtc),
+          image: postImage(record.media, undefined, copy.title),
         },
       ];
     })
     .filter(isUsable);
+}
+
+/** The item ids in that same body whose media it lists, if only to say that
+    there is none. */
+export function xPostsWithMediaListed(json) {
+  return new Set(
+    anyApiTweets(json).flatMap((entry) => {
+      const record = asRecord(entry);
+      const id = textOf(record?.id);
+      return id && Array.isArray(record.media) ? [`x:${id}`] : [];
+    }),
+  );
 }
 
 /** AnyAPI's `linkedin.profile_posts_full` body: posts at `output.data.items`. */

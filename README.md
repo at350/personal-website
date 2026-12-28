@@ -284,9 +284,10 @@ dropped outright, and a LinkedIn quote post keeps only the author's own
 `text` — never the `repostText` of whoever was quoted. The t.co shortlink X
 appends for attached media is stripped, since left in it becomes the
 headline; that rule is applied to X alone, because a trailing shortlink in a
-LinkedIn post is something the author actually typed. X exposes no media URLs
-at all, so those posts land without a thumbnail; LinkedIn images (and a
-video's poster frame) are mirrored into `public/media/thumbs/` like any other.
+LinkedIn post is something the author actually typed. A post's first image (or
+a video's poster frame) arrives in the same answer as its text, on both lanes,
+and is mirrored into `public/media/thumbs/` like any other. An X answer that
+leaves the media out keeps the pictures already published.
 
 Only ever one feed is registered under the name `x`: AnyAPI when the key is
 present, X's own API otherwise. The name doubles as the `source` its items
