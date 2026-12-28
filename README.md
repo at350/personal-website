@@ -69,7 +69,9 @@ npm run lint
   `live.json`, refreshed by `npm run refresh-media` (see below). Film plates
   print the date the film was watched rather than the date the diary entry was
   posted, star the member rating, mark a rewatch, and carry the review copy
-  when the entry has any.
+  when the entry has any. Videos are entered by hand in `videos.json`, with
+  the address of their picture; the refresh copies the picture here, so a
+  visitor's browser asks YouTube for nothing.
 - **Editorial art** — generated concept still lifes live in
   `public/images/editorial/` and `public/images/projects/editorial/`. Their
   reproducible prompt set is in `docs/assets/editorial-image-prompts.md`.

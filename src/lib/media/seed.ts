@@ -1,5 +1,6 @@
 import { z } from "zod/mini";
 import { MediaItemSchema, type MediaItem } from "./types";
+import videos from "./videos.json";
 
 // These are exact, verified posts from @alan_tai1. They keep the library useful
 // when the X API is not configured or temporarily unavailable.
@@ -95,51 +96,9 @@ export const CURATED_MEDIA_SEED: MediaItem[] = z.parse(z.array(MediaItemSchema),
     publishedAt: "2026-03-05T00:00:00.000Z",
     tags: ["AI", "Startups", "Services"],
   },
-  {
-    id: "library:youtube:LXX_qOA5D8E",
-    source: "youtube",
-    kind: "video",
-    title: "I Studied 500+ Gamified Apps (Here's What Actually Works)",
-    url: "https://www.youtube.com/watch?v=LXX_qOA5D8E",
-    author: "Tim Gabe",
-    image: {
-      src: "https://i.ytimg.com/vi/LXX_qOA5D8E/hqdefault.jpg",
-      alt: "Thumbnail for I Studied 500+ Gamified Apps",
-      width: 480,
-      height: 360,
-    },
-    tags: ["Design", "Games"],
-  },
-  {
-    id: "library:youtube:mRdXyRYX1aM",
-    source: "youtube",
-    kind: "video",
-    title: "The Art of Boring Startups That Raise Millions",
-    url: "https://www.youtube.com/watch?v=mRdXyRYX1aM",
-    author: "Rho",
-    image: {
-      src: "https://i.ytimg.com/vi/mRdXyRYX1aM/hqdefault.jpg",
-      alt: "Thumbnail for The Art of Boring Startups That Raise Millions",
-      width: 480,
-      height: 360,
-    },
-    tags: ["Startups", "Business"],
-  },
-  {
-    id: "library:youtube:0FL_1hS9OeM",
-    source: "youtube",
-    kind: "video",
-    title: "Why Postgres Is Winning",
-    url: "https://www.youtube.com/watch?v=0FL_1hS9OeM",
-    author: "PawelCodeStuff",
-    image: {
-      src: "https://i.ytimg.com/vi/0FL_1hS9OeM/hqdefault.jpg",
-      alt: "Thumbnail for Why Postgres Is Winning",
-      width: 480,
-      height: 360,
-    },
-    tags: ["Databases", "Engineering"],
-  },
+  // Kept as plain data because the refresh job reads them too: it copies their
+  // pictures here, and the store shows the copy (see mergeMedia).
+  ...z.parse(z.array(MediaItemSchema), videos),
   {
     id: "library:a16z:software-eating-world",
     source: "web",

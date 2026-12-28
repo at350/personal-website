@@ -39,17 +39,30 @@ function byPublishedAtDesc(a: MediaItem, b: MediaItem): number {
   return b.publishedAt.localeCompare(a.publishedAt);
 }
 
+/** Whether an address is on this site rather than another. */
+const isOurs = (src: string) => src.startsWith("/");
+
 /**
  * Merge live items into the seed, newest first. The seed wins on id collision,
  * but a book entered by hand only stands in until its shelf is read: the shelf
  * has the rating, the review and the READING mark as they are now.
+ *
+ * A seed item whose picture sits on another site takes the copy the refresh
+ * job made of it, so opening the library asks nobody else for a picture.
  */
 export function mergeMedia(seed: MediaItem[], live: MediaItem[]): MediaItem[] {
   const byId = new Map<string, MediaItem>();
   for (const item of live) byId.set(item.id, item);
   for (const item of seed) {
-    if (item.source === "goodreads" && byId.has(item.id)) continue;
-    byId.set(item.id, item);
+    const twin = byId.get(item.id);
+    if (item.source === "goodreads" && twin) continue;
+    const copy = twin?.image?.src;
+    byId.set(
+      item.id,
+      item.image && !isOurs(item.image.src) && copy && isOurs(copy)
+        ? { ...item, image: { ...item.image, src: copy } }
+        : item,
+    );
   }
   return [...byId.values()].sort(byPublishedAtDesc);
 }
