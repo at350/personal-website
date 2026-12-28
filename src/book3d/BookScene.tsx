@@ -75,6 +75,7 @@ export function BookScene({
 }: BookSceneProps) {
   const group = useRef<THREE.Group>(null);
   const light = useRef<THREE.DirectionalLight>(null);
+  const fireAlive = useRef(false);
   const paperBump = paperBumpTexture();
 
   useBookMovement(group, motion, riffle, pw, ph);
@@ -111,10 +112,12 @@ export function BookScene({
     <>
       <Rig ph={ph} />
       <HiddenTicker />
-      {/* Ignite and Drift simulate every frame; the reading book mostly
-          rests, and its unchanged frames are not redrawn. */}
+      {/* Drift moves every frame, and Ignite while it burns. The reading book
+          mostly rests, as does Ignite before the first flame and after the
+          last, and unchanged frames are not redrawn. */}
       <RenderOnChange
-        always={Boolean(ignite?.active || drift?.active)}
+        always={Boolean(drift?.active)}
+        alive={ignite?.active ? fireAlive : undefined}
         onFirstDraw={onFirstDraw}
       />
       <ambientLight intensity={0.48} />
@@ -144,6 +147,7 @@ export function BookScene({
             pw={pw}
             ph={ph}
             reducedMotion={ignite.reducedMotion}
+            alive={fireAlive}
             onIgnition={ignite.onIgnition}
             onProgress={ignite.onProgress}
             onComplete={ignite.onComplete}
