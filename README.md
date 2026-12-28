@@ -152,6 +152,8 @@ changes. No item is ever published pointing at a file that is not there: a
 sibling that has gone missing falls back to its original, and a picture with
 nothing left behind it is dropped from its item, with a warning, until the
 feed hands it over again (never, for a film older than its feed).
+A picture whose host does not answer leaves its item on the one already
+published.
 `npm run refresh-media -- --right-size-only` does
 just these steps for the snapshot on disk, asking no feed — that is how
 `main`'s baseline gets its siblings. The rules live in
