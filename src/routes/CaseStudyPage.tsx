@@ -5,8 +5,10 @@ import {
   caseStudyFor,
   caseStudyPath,
   type CaseFigure,
+  type CaseStudy,
 } from "@/lib/case-studies";
 import { withBasePath } from "@/lib/basePath";
+import { usePageTurn } from "@/lib/pageTurn";
 import { useOpenAtTitle } from "@/lib/useOpenAtTitle";
 import { NotFound } from "./NotFound";
 import "@/styles/case-study.css";
@@ -20,7 +22,6 @@ export function CaseStudyPage() {
   if (!study || !project) return <NotFound />;
 
   const next = caseStudies[(caseStudies.indexOf(study) + 1) % caseStudies.length]!;
-  const nextName = projects.find((entry) => entry.id === next.id)?.name;
   const links = [...(project.links ?? []), ...(study.links ?? [])];
 
   return (
@@ -65,12 +66,28 @@ export function CaseStudyPage() {
 
         <footer className="case__foot">
           <Link to="/projects">All projects</Link>
-          <Link className="case__next" to={caseStudyPath(next.id)}>
-            <span>Next</span> {nextName}
-          </Link>
+          <NextStudy study={next} />
         </footer>
       </article>
     </main>
+  );
+}
+
+function NextStudy({ study }: { study: CaseStudy }) {
+  const to = caseStudyPath(study.id);
+  const turn = usePageTurn(to, "turn");
+  return (
+    <Link
+      className="case__next"
+      to={to}
+      onClick={turn}
+      /* The page under the one that turns should have its picture already. */
+      onPointerEnter={() => {
+        new Image().src = withBasePath(study.opening.src);
+      }}
+    >
+      <span>Next</span> {projects.find((entry) => entry.id === study.id)?.name}
+    </Link>
   );
 }
 
