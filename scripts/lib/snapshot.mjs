@@ -68,7 +68,7 @@ export async function settleItems(
   // files, and a fresh item only matches it once its src has been rewritten
   // to the same one. Every step is idempotent for identical images.
   const thumbs = mirror
-    ? await mirrorThumbnails(next, dir)
+    ? await mirrorThumbnails(next, dir, previousItems)
     : { mirrored: 0, kept: 0 };
   await repairThumbnails(next, dir);
   const sized = await rightSizeThumbnails(next, dir);

@@ -2,7 +2,8 @@
 // none), and the book's capture farm must fetch image bytes to rasterize
 // pages into turn textures. Mirroring thumbnails into public/ makes every
 // image same-origin: the live wall, the captured textures, and the deployed
-// site all read the same local file. Failures keep the remote URL — a broken
+// site all read the same local file. A picture that cannot be had leaves its
+// item on the one it was published with, or else on the remote URL — a broken
 // mirror must never lose an item.
 //
 // A mirrored file is named for its source, `<hash>.<ext>`. An image wider
@@ -54,12 +55,21 @@ function isPicture(bytes) {
   );
 }
 
-export async function mirrorThumbnails(items, dir = THUMBS_DIR_URL) {
+/** `previous` are the items as last published. A feed names a picture by its
+    remote address every time, so one failed download would otherwise trade a
+    file this site already has for that address, and prune the file. */
+export async function mirrorThumbnails(items, dir = THUMBS_DIR_URL, previous = []) {
   const remote = items.filter((item) => /^https?:\/\//.test(item.image?.src ?? ""));
   if (remote.length === 0) return { mirrored: 0, kept: 0 };
   await mkdir(dir, { recursive: true });
+  const published = new Map(
+    previous
+      .filter((item) => item?.image?.src?.startsWith?.(THUMBS_PUBLIC_PATH))
+      .map((item) => [item.id, item.image]),
+  );
 
   let mirrored = 0;
+  let restored = 0;
   for (const item of remote) {
     const source = item.image.src;
     const fileName = thumbFileName(source);
@@ -79,14 +89,21 @@ export async function mirrorThumbnails(items, dir = THUMBS_DIR_URL) {
       item.image.src = `${THUMBS_PUBLIC_PATH}${fileName}`;
       mirrored += 1;
     } catch (error) {
+      const image = published.get(item.id);
+      if (image) {
+        // A copy: the steps after this one rewrite it in place.
+        item.image = { ...image };
+        restored += 1;
+      }
       console.warn(
         `refresh-media: thumb mirror failed for ${source} ` +
-          `(${error?.message ?? error}); keeping remote URL.`,
+          `(${error?.message ?? error}); ` +
+          `keeping ${image ? "the picture published before" : "remote URL"}.`,
       );
     }
   }
 
-  return { mirrored, kept: remote.length - mirrored };
+  return { mirrored, kept: remote.length - mirrored - restored };
 }
 
 async function dropVariants(fileName, dir) {
