@@ -1,7 +1,7 @@
 /* Benchmark harness for the book. Drives Chrome for Testing (headless, real
    GPU) through scripted scenarios against a production build, the way a
    visitor meets it: served gzip + cacheable like GitHub Pages, from a cold
-   profile each run. See "Performance" in README.md.
+   profile each run. See docs/performance.md.
 
    npm run build
    node scripts/bench/bench.mjs --dist dist --label mine --runs 3 \

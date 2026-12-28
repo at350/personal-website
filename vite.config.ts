@@ -30,7 +30,7 @@ export default defineConfig({
       ],
     }),
     // Cloudflare Web Analytics prints only when the deploy sets a site token;
-    // local builds and forks ship no counter (see README, "Analytics").
+    // local builds and forks ship no counter (see docs/hosting.md).
     cloudflareBeacon(process.env.CF_BEACON_TOKEN?.trim()),
   ],
   css: {

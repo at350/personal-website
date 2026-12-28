@@ -5,7 +5,7 @@ import {
   cloudflareBeacon,
 } from "../scripts/cf-beacon-plugin.mjs";
 
-/* The tag the README tells the owner to grep for, spelled out once so a drift
+/* The tag docs/hosting.md tells the owner to grep for, spelled out once so a drift
    in either direction shows up here first. */
 const EXPECTED_TAG =
   `<script defer src="${BEACON_SRC}" ` +
