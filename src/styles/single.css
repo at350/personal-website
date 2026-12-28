@@ -171,7 +171,8 @@ html.fn-lock-scroll body {
 .single__sheet-front > *:not(.running-head):not(.folio):not([data-paper-overlay]) {
   overflow-y: auto;
   overscroll-behavior: contain;
-  touch-action: pan-y;
+  /* A box that scrolls answers for itself, so it says again what .single does. */
+  touch-action: pan-y pinch-zoom;
 }
 
 /* The ring goes inside the paper, which cuts off all that is drawn past it. */

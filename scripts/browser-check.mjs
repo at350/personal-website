@@ -107,6 +107,7 @@ const everyJob = [
   { name: "book", device: SMALL_DESKTOP, route: "/library", visit: openWallShowsTheFocus },
   { name: "touch", device: PHONE, route: "/projects", visit: everySwipeCounts },
   { name: "touch", device: PHONE, route: "/writing", visit: tapAfterSwipeOpensTheNote },
+  { name: "touch", device: PHONE, route: "/projects", visit: pinchMagnifies },
   { name: "return", device: PHONE, route: "/projects", visit: returnsToThePage },
   { name: "return", device: DESKTOP, route: "/reader", visit: returnsToThePlace },
   // The app's script is lost on the way, or is one the browser cannot read.
@@ -522,6 +523,40 @@ async function tapAfterSwipeOpensTheNote(page) {
   const opened = await page.waitForURL("**/writing/*", { timeout: 3000 }).then(() => true, () => false);
   if (!opened) problems.push("the first tap after a swipe does not open the note");
   return problems;
+}
+
+/** Two fingers magnify a page, and one then moves about it: it turns nothing. */
+async function pinchMagnifies(page) {
+  const session = await page.context().newCDPSession(page);
+  const touch = (type, ...across) =>
+    session.send("Input.dispatchTouchEvent", {
+      type,
+      touchPoints: across.map((x, id) => ({ x, y: 400, id })),
+    });
+  // A busy browser joins several moves into one, and the start of a pinch only
+  // tells it apart from a scroll: joined into two moves, a pinch does nothing.
+  // So the fingers go in small steps, and may try again.
+  const magnified = async () => {
+    for (let tries = 0; tries < 3; tries += 1) {
+      await touch("touchStart", 170, 220);
+      for (let step = 1; step <= 16; step += 1) {
+        await touch("touchMove", 170 - step * 6, 220 + step * 6);
+        await page.waitForTimeout(30);
+      }
+      await touch("touchEnd");
+      await page.waitForTimeout(500);
+      if (await page.evaluate(() => (window.visualViewport?.scale ?? 1) > 1.2)) return true;
+    }
+    return false;
+  };
+  if (!(await magnified())) return ["a pinch does not magnify the page"];
+  const swipe = await finger(page);
+  // The second swipe each way starts at the edge, with no more page to show.
+  for (const [from, to] of [[280, 130], [280, 130], [130, 280], [130, 280]]) {
+    await swipe(from, to);
+    await page.waitForTimeout(300);
+  }
+  return restsOn(page, "08", "swipes across a magnified page");
 }
 
 /** The second page of a spread has no address, but it is still the page left. */

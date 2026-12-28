@@ -24,6 +24,11 @@ describe("turning a swipe into a page turn", () => {
     expect(shouldEngage(50, 30)).toBe(true);
   });
 
+  it("a swipe across a magnified page moves the view, not the paper", () => {
+    expect(shouldEngage(-200, 0, 2.5)).toBe(false);
+    expect(shouldEngage(-200, 0, 1.01)).toBe(true); // what a closed pinch leaves
+  });
+
   it("pulling left turns toward the back of the issue", () => {
     expect(edgeForDelta(-30)).toBe("fore");
     expect(edgeForDelta(30)).toBe("back");
