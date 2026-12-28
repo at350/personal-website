@@ -11,7 +11,7 @@
 //     goes.
 //
 // Nothing limits how many are kept. A film from before the window can only be
-// retired by hand: see "Library refresh" in the README.
+// retired by hand: see docs/library-refresh.md.
 //
 // The films lost before this rule existed come back from main's baseline copy
 // of the snapshot, which the workflow sets aside before it overlays the live
