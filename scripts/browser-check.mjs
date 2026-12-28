@@ -606,6 +606,11 @@ async function returnsToThePage(page) {
   // The printed page has the same button until the app takes its place.
   await page.locator("#root > :not(.prerender)").getByRole("button", { name: "Next page" }).click();
   const problems = await restsOn(page, "09", "Next page from 08");
+  // The page is in view up to a tenth of a second before the browser's history
+  // names it, and no reader reloads in between. If it never does, 08 opens.
+  await page
+    .waitForFunction(() => window.history.state?.usr?.face !== undefined, null, { timeout: 5000 })
+    .catch(() => {});
   await page.reload();
   problems.push(...(await restsOn(page, "09", "a reload on 09")));
   await page.goto("about:blank");

@@ -37,6 +37,30 @@ describe("the packages npm installs", () => {
   });
 });
 
+describe("the packages the scripts use", () => {
+  it("are listed, not borrowed from another package", () => {
+    const manifest = JSON.parse(readFileSync("package.json", "utf8")) as Record<
+      "dependencies" | "devDependencies",
+      Record<string, string>
+    >;
+    const listed = new Set([
+      ...Object.keys(manifest.dependencies),
+      ...Object.keys(manifest.devDependencies),
+    ]);
+    const used = readdirSync("scripts", { recursive: true, encoding: "utf8" })
+      .filter((file) => file.endsWith(".mjs"))
+      .flatMap((file) => [
+        // Also a type in a comment: the build's type check reads those.
+        ...readFileSync(`scripts/${file}`, "utf8").matchAll(
+          /\b(?:from |import |import\()"((?:@[\w.-]+\/)?[\w-][\w.-]*)["/]/g,
+        ),
+      ])
+      .map(([, name = ""]) => name);
+    expect(used).toContain("entities");
+    expect(used.filter((name) => !listed.has(name))).toEqual([]);
+  });
+});
+
 describe("the Node version", () => {
   it("is written down once, and every workflow reads it there", () => {
     expect(readFileSync(".nvmrc", "utf8")).toMatch(/^\d+\n$/);
