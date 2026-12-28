@@ -9,7 +9,7 @@ import type { Sharp } from "sharp";
 import { describe, expect, it } from "vitest";
 import { render, sitemapRoutes, staticRoutes } from "@/prerender/entry";
 import { SPREADS } from "@/magazine/folio";
-import { caseStudies } from "@/lib/case-studies";
+import { caseStudies, caseStudyPath } from "@/lib/case-studies";
 import { about, dispatches, siteMeta } from "@/lib/content";
 import { shareCuts } from "@/lib/share-image";
 import { BASE_TITLE, FEED, OG_IMAGE, SITE_URL, metaForPath } from "@/lib/route-meta";
@@ -64,6 +64,7 @@ const expectedRoutes = new Set([
   ...caseStudies.map((study) => `/projects/${study.id}`),
 ]);
 
+const CASES = caseStudies.map(({ id }) => caseStudyPath(id));
 const isArticle = (route: string) => /^\/(writing|projects)\//.test(route);
 
 describe("the press run", { timeout: 30_000 }, () => {
@@ -115,7 +116,7 @@ describe("the press run", { timeout: 30_000 }, () => {
      but what its page fetches anyway; and that must not be marked lazy, or
      WebKit loads it a second time for the app. */
   it("holds back every picture in the stack but the ones its page already asks for", () => {
-    for (const route of ["/", "/reader", "/about", "/projects", "/library", "/writing/why-a-magazine"]) {
+    for (const route of ["/", "/reader", "/about", "/projects", "/library", "/writing/why-a-magazine", ...CASES]) {
       const { head, body } = render(route);
       const images = [...body.matchAll(/<img [^>]*>/gu)].map(([tag]) => ({
         src: /src="([^"]+)"/u.exec(tag)![1]!,
@@ -161,6 +162,10 @@ describe("the press run", { timeout: 30_000 }, () => {
       for (const route of ["/resume", "/library", "/writing/why-a-magazine"]) {
         expect(asks(route, "image"), route).toEqual({ everyone: [], book: [] });
       }
+      for (const { id, opening } of caseStudies) {
+        const first = opening.src.split("/").at(-1);
+        expect(asks(caseStudyPath(id), "image"), id).toEqual({ everyone: [first], book: [] });
+      }
     });
 
     it("its fonts, and never one twice", () => {
@@ -168,7 +173,8 @@ describe("the press run", { timeout: 30_000 }, () => {
         const { everyone, book } = asks(route, "font");
         const all = [...everyone, ...book];
         expect(new Set(all).size, route).toBe(all.length);
-        expect(all, route).toContain("ServerMono-Regular.woff2");
+        /* A case study has no mono type, so it would wait for nothing. */
+        expect(all.includes("ServerMono-Regular.woff2"), route).toBe(!CASES.includes(route));
         expect(all, route).toContain("newsreader-latin-400-normal.woff2");
         /* The loader is set in Tanker, wherever the book opens. */
         if (render(route).gate) expect(all, route).toContain("Tanker-Regular.woff2");
