@@ -78,6 +78,8 @@ const everyJob = [
   ...routes.map((route) => ({ name: "zoom", device: ZOOMED, route })),
   ...routes.map((route) => ({ name: "side", device: ON_ITS_SIDE, route })),
   { name: "side", device: ON_ITS_SIDE, route: "/about", visit: keysScrollThePage },
+  { name: "side", device: ON_ITS_SIDE, route: "/projects", visit: contentsReachEveryPage },
+  { name: "small", device: SMALL_PHONE, route: "/projects", visit: contentsReachEveryPage },
   { name: "small", device: SMALL_PHONE, route: "/projects", visit: pageFadesIntoItsPaper },
   { name: "small", device: SMALL_PHONE, route: "/resume", visit: pageFadesIntoItsPaper },
   { name: "paper", device: READER, route: "/reader", visit: paperKeepsItsShape },
@@ -266,6 +268,25 @@ async function keysScrollThePage(page) {
     }
   }
   return ["Tab does not reach a page that scrolls"];
+}
+
+/* The contents are longer than a phone on its side. Centred there, they once
+   lost their first and last rows, with no way to scroll to them. */
+async function contentsReachEveryPage(page) {
+  await page.locator("#root .single__toc-open").click();
+  const lost = await page.locator(".single__toc button").evaluateAll((rows) =>
+    rows
+      .filter((row) => {
+        row.scrollIntoView({ block: "center", behavior: "instant" });
+        const { left, top, width, height } = row.getBoundingClientRect();
+        // Its edges too: a row half out of sight is not one a thumb can trust.
+        return [1, height / 2, height - 1].some(
+          (y) => !row.contains(document.elementFromPoint(left + width / 2, top + y)),
+        );
+      })
+      .map((row) => row.textContent),
+  );
+  return lost.map((row) => `the contents cannot be scrolled to "${row}"`);
 }
 
 /* A page too long for the phone fades out behind its number, and the fade has
