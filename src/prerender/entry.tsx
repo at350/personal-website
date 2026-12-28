@@ -26,7 +26,7 @@ import { routerBasename, withBasePath } from "@/lib/basePath";
 import { FEED, SITE_URL, metaForPath } from "@/lib/route-meta";
 import { shareCuts } from "@/lib/share-image";
 import { renderHead } from "./head";
-import { fontLinks, pictureLinks } from "./openingFiles";
+import { fontLinks, hoistedPictures, pictureLinks } from "./openingFiles";
 
 /* The feed writer and the share card cutter live outside the bundle and need
    the same dispatch list, site copy, feed address and card list the pages were
@@ -166,7 +166,9 @@ export function render(pathname: string): PrerenderedRoute {
     : isArticleRoute(pathname)
       ? "article"
       : spread;
-  const pictures = pictureLinks(opening);
+  /* An article's markup is the page everyone reads, so its own eager pictures
+     are the ones to fetch: a case study's first, right under its title. */
+  const pictures = isArticleRoute(pathname) ? hoistedPictures(stack) : pictureLinks(spread);
 
   return {
     standsIn: still === "cover" || still === "reader",
