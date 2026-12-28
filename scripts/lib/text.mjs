@@ -18,5 +18,8 @@ export function stripHtml(html) {
     .trim();
 }
 
+/** Ends before a letter it would cut in two: an emoji is two units long. */
 export const truncate = (text, max) =>
-  text.length <= max ? text : `${text.slice(0, max - 1).trimEnd()}…`;
+  text.length <= max
+    ? text
+    : `${text.slice(0, max - 1).replace(/[\ud800-\udbff]$/, "").trimEnd()}…`;
