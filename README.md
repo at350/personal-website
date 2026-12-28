@@ -405,7 +405,8 @@ GitHub Pages cannot send headers, so each page carries its
 Content-Security-Policy in a `<meta>` that `scripts/content-policy.mjs` prints
 at build time. Scripts run from this site only, and the few inline ones are
 allowed by hash, worked out from the finished page. The dev server has no
-policy. A new outside host (an image, an API) has to be added in that file;
+policy. The browser also refuses to turn a string into HTML, except the site's
+own printed pages, which go through `src/lib/ownMarkup.ts`. A new outside host (an image, an API) has to be added in that file;
 `npm run test:browser` fails when the policy stops something.
 
 ## Analytics
