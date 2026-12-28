@@ -518,7 +518,9 @@ async function restsOn(page, number, after) {
     )
     .catch(() => {});
   const shown = await folio.textContent();
-  return shown === number ? [] : [`page ${shown} is open after ${after}, not ${number}`];
+  if (shown === number) return [];
+  const turning = await page.locator("#root .single[data-busy]").count();
+  return [`page ${shown} is ${turning ? "still turning" : "open"} after ${after}, not ${number}`];
 }
 
 /** Swipes made while a page is still turning are pages too. */
@@ -714,9 +716,12 @@ const browser = WEBKIT
     });
 
 let failed = 0;
-const queue = [...jobs];
-await Promise.all(
-  Array.from({ length: 3 }, async () => {
+/* Without a graphics card a magnified page can take the browser most of a
+   minute to draw, and a page open beside it then turns too slowly to pass. So
+   the pinch goes last, with the browser to itself. */
+const goesAlone = (/** @type {typeof jobs[number]} */ { visit }) => visit === pinchMagnifies;
+const run = (queue, atOnce) => Promise.all(
+  Array.from({ length: atOnce }, async () => {
     for (let job = queue.shift(); job; job = queue.shift()) {
       const problems = await check(browser, url, job);
       failed += problems.length > 0 ? 1 : 0;
@@ -725,6 +730,8 @@ await Promise.all(
     }
   }),
 );
+await run(jobs.filter((job) => !goesAlone(job)), 3);
+await run(jobs.filter(goesAlone), 1);
 await browser.close();
 await close();
 console.log(failed ? `${failed} of ${jobs.length} checks failed` : `${jobs.length} checks passed`);
