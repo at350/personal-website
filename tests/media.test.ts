@@ -803,6 +803,52 @@ describe("carriedUnconfigured", () => {
   });
 });
 
+describe("the title of a post", () => {
+  const read = (text: string) => {
+    const body = { data: { tweets: [{ id: "1", text, url: "https://x.com/alan_tai1/status/1" }] } };
+    const [post] = feeds.fromAnyApiX(body) as { title: string; excerpt?: string }[];
+    return post;
+  };
+  const bold = (text: string) =>
+    text.replace(/[a-z]/g, (letter) => String.fromCodePoint(0x1d5ee + letter.charCodeAt(0) - 97));
+
+  it("is cut at the same word in pasted bold letters as in plain ones", () => {
+    const plain = "we built a tiny printer that writes a letter to the person who opens it";
+    const cut = "we built a tiny printer that writes a letter to the person…";
+    expect(read(plain)).toMatchObject({ title: cut, excerpt: "who opens it" });
+    expect(read(bold(plain))).toMatchObject({ title: bold(cut), excerpt: bold("who opens it") });
+  });
+
+  it("stays whole at sixty letters, whatever they are", () => {
+    for (const letter of ["a", bold("a"), "🏆"]) {
+      expect(read(letter.repeat(60))).toEqual(expect.objectContaining({ title: letter.repeat(60) }));
+      expect(read(letter.repeat(61))?.title).toBe(`${letter.repeat(59)}…`);
+    }
+  });
+
+  it("never ends inside a letter, nor grows past what the site takes", () => {
+    const family = "👨‍👩‍👧‍👦";
+    for (const letter of ["🏆", family, "e\u0301", "🇨🇦"]) {
+      for (const lead of ["", "a", "ab"]) {
+        const post = read(lead + letter.repeat(400));
+        const title = post?.title ?? "";
+        expect(title.length).toBeLessThanOrEqual(200);
+        const shown = title.slice(lead.length, -1);
+        expect(shown).toBe(letter.repeat(shown.length / letter.length));
+        expect(MediaItemSchema.safeParse(post).success).toBe(true);
+      }
+    }
+  });
+
+  it("leaves no half letter at the end of the excerpt", () => {
+    for (const lead of ["", "a"]) {
+      const { excerpt = "" } = read(`${"word ".repeat(12)}${lead}${"🏆".repeat(600)}`) ?? {};
+      expect(excerpt.length).toBeGreaterThan(490);
+      expect(excerpt).not.toMatch(/[\ud800-\udbff](?![\udc00-\udfff])/);
+    }
+  });
+});
+
 describe("numeric character references", () => {
   // Letterboxd spells an apostrophe as &#039; in both <title> and
   // <letterboxd:filmTitle>; the plate must print the apostrophe, not the code.

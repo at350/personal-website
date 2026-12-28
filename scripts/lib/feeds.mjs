@@ -52,15 +52,28 @@ function firstImgSrc(html) {
   return match?.[1];
 }
 
+/** The most letters a post's title has, and the most a title may be long. */
+const TITLE_LETTERS = 60;
+const TITLE_MAX = 200;
+
+/** One entry for each letter a reader sees. A pasted bold letter is two units
+    of a string's length and a family emoji eleven, so a cut made by length
+    comes too early, or falls inside one and prints as "\ufffd". */
+const lettersOf = (text) =>
+  Array.from(new Intl.Segmenter("en").segment(text), ({ segment }) => segment);
+
 function splitPostCopy(text) {
-  if (text.length <= 60) return { title: text };
-  const window = text.slice(0, 59);
-  const wordBreak = window.lastIndexOf(" ");
-  const cut = wordBreak >= 30 ? wordBreak : window.length;
-  const title = `${text.slice(0, cut).trimEnd()}…`;
-  const remainder = text.slice(cut).trimStart();
+  // As far as a title can reach, and one letter more.
+  const letters = lettersOf(text.slice(0, TITLE_READ)).slice(0, TITLE_LETTERS + 1);
+  if (letters.length <= TITLE_LETTERS && text.length <= TITLE_MAX) return { title: text };
+  // Room for the "…".
+  letters.length = Math.min(letters.length, TITLE_LETTERS - 1);
+  while (letters.join("").length >= TITLE_MAX) letters.pop();
+  const wordBreak = letters.lastIndexOf(" ");
+  const start = letters.slice(0, wordBreak >= 30 ? wordBreak : undefined).join("");
+  const remainder = text.slice(start.length).trimStart();
   return {
-    title,
+    title: `${start.trimEnd()}…`,
     excerpt: remainder ? truncate(remainder, 500) : undefined,
   };
 }
