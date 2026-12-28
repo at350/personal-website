@@ -116,7 +116,9 @@ function Lifted({
     );
     play(node.querySelector("img"), { clipPath: onPage.clipPath }, { clipPath: "inset(0% 0%)" });
     play(node.querySelector(".lift__shadow"), { opacity: 0 }, { opacity: 1 });
-    play(dialog.current?.querySelector(".lift__desk"), { opacity: 0 }, { opacity: 1 });
+    for (const part of dialog.current?.querySelectorAll(".lift__desk, .lift__back, .lift__caption") ?? []) {
+      play(part, { opacity: 0 }, { opacity: 1 });
+    }
     return play(node, { transform: onPage.transform }, { transform: "none" });
   };
 
