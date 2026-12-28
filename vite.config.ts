@@ -4,6 +4,7 @@ import react from "@vitejs/plugin-react";
 import { fileURLToPath } from "node:url";
 import { cloudflareBeacon } from "./scripts/cf-beacon-plugin.mjs";
 import { bootScript } from "./scripts/boot-plugin.mjs";
+import { lightTables } from "./scripts/light-tables-plugin.mjs";
 import { mediaLibrary } from "./scripts/media-library-plugin.mjs";
 import { pageUnits } from "./scripts/page-units-plugin.mjs";
 import { r3fCatalogue } from "./scripts/r3f-catalogue-plugin.mjs";
@@ -17,6 +18,7 @@ export default defineConfig({
     react(),
     r3fCatalogue(),
     mediaLibrary(),
+    lightTables(),
     /* Phones and the linear reader run on the entry alone; the book is the one
        view with code of its own. Fonts and pictures depend on the page, not
        the view, so each printed page asks for its own (src/prerender/entry). */
@@ -24,7 +26,7 @@ export default defineConfig({
       book: [
         "src/routes/BookView.tsx",
         "src/book3d/StageCanvas.tsx",
-        { later: "three/examples/jsm/lights/RectAreaLightTexturesLib.js" },
+        { later: "src/book3d/lightTables.ts" },
       ],
     }),
     // Cloudflare Web Analytics prints only when the deploy sets a site token;
