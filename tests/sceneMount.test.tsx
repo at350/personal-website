@@ -62,11 +62,14 @@ const base = {
 
 /** As much of a renderer as the scene touches before anything is drawn. */
 const renderer = () => ({
-  render: () => {},
+  render: vi.fn(),
   compile: () => {},
   setPixelRatio: () => {},
   getPixelRatio: () => 1,
   setSize: () => {},
+  toneMapping: 0,
+  toneMappingExposure: 1,
+  outputColorSpace: "srgb",
   getClearAlpha: () => 1,
   getClearColor: (color: unknown) => color,
   shadowMap: {},
@@ -86,6 +89,7 @@ const context = new Proxy(
 );
 
 let root: ReconcilerRoot<HTMLCanvasElement>;
+let gl: ReturnType<typeof renderer>;
 let errors: ReturnType<typeof vi.spyOn>;
 
 beforeEach(async () => {
@@ -94,11 +98,12 @@ beforeEach(async () => {
   vi.stubGlobal("reportError", (error: unknown) => {
     throw error;
   });
+  gl = renderer();
   root = createRoot(document.createElement("canvas"));
   await root.configure({
     frameloop: "never",
     size: { width: 1440, height: 900, top: 0, left: 0 },
-    gl: renderer() as never,
+    gl: gl as never,
   });
 });
 afterEach(async () => {
@@ -140,6 +145,48 @@ describe("the scene, drawn from the catalogue alone", { timeout: 30_000 }, () =>
       expect.arrayContaining(["DirectionalLight", "Group", "Mesh"]),
     );
     expect(errors.mock.calls.filter(([message]: unknown[]) => MISSING.test(String(message)))).toEqual([]);
+  });
+
+  it.each([
+    ["with motion", false],
+    ["with less motion", true],
+  ])("draws Ignite only while something burns, %s", async (_name, reducedMotion) => {
+    const hand = { ...pointer, inside: false, pressed: false };
+    const onComplete = vi.fn();
+    const ignite = { active: true, revision: 1, pointer: hand, reducedMotion, onComplete };
+    // Lying flat already, as the book does before Ignite begins.
+    const flat = motion({ pose: 1, poseTarget: 1 });
+    const props = { ...base, motion: flat, ignite } as unknown as ComponentProps<typeof BookScene>;
+    let store: ReturnType<typeof root.render> | undefined;
+    await act(async () => {
+      store = root.render(<BookScene {...props} />);
+      await Promise.resolve();
+    });
+    let now = 0;
+    /** How many of the next `count` frames were drawn. */
+    const drawn = (count: number, step = 1 / 60) => {
+      gl.render.mockClear();
+      for (let i = 0; i < count; i += 1) store!.getState().advance((now += step));
+      return gl.render.mock.calls.length;
+    };
+    drawn(10);
+    expect(drawn(30)).toBe(0);
+
+    Object.assign(hand, { inside: true, pressed: true });
+    expect(drawn(30)).toBe(30);
+
+    // The hand sweeps the paper until all of it is gone.
+    for (let i = 0; i < 4000 && onComplete.mock.calls.length === 0; i += 1) {
+      Object.assign(hand, { u: ((i * 37) % 100) / 100, v: ((i * 61) % 100) / 100 });
+      drawn(1, 0.12);
+    }
+    expect(onComplete).toHaveBeenCalledOnce();
+    hand.inside = false;
+
+    // Its smoke goes on for a while.
+    expect(drawn(60)).toBe(60);
+    drawn(100, 0.1);
+    expect(drawn(30)).toBe(0);
   });
 
   it("would notice a missing element", async () => {
