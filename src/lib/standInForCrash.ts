@@ -8,12 +8,14 @@
    afresh. */
 
 import { withBasePath } from "./basePath";
+import { ownMarkup } from "./ownMarkup";
 import { showPrinted } from "./standInForApp";
 
 /** Reads the printed copy of a page, or null if there is none to be had. */
 async function printedAt(address: string) {
   try {
-    const page = new DOMParser().parseFromString(await (await fetch(address)).text(), "text/html");
+    const text = await (await fetch(address)).text();
+    const page = new DOMParser().parseFromString(ownMarkup("printed-copy", text), "text/html");
     const issue = page.querySelector("#root > .prerender");
     return issue && { issue, title: page.title };
   } catch {

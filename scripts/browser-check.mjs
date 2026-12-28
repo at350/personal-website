@@ -95,6 +95,7 @@ const everyJob = [
   { name: "nearly", device: PHONE, route: "/Resume.", missing: true, visit: opensThePageMeant("/resume") },
   { name: "nearly", device: DESKTOP, route: "/projects.html", visit: opensThePageMeant("/projects") },
   { name: "nearly", device: DESKTOP, route: "/Projects/Peel", missing: true, visit: opensThePageMeant("/projects/peel") },
+  { name: "guard", device: PHONE, route: "/projects", visit: stringsStayText },
   { name: "book", device: DESKTOP, route: "/", visit: turnThePage },
   { name: "keys", device: SMALL_DESKTOP, route: "/library", visit: keysReachThePage },
   { name: "lost", device: DESKTOP, route: "/projects", visit: readsOnWithoutGraphics },
@@ -657,6 +658,33 @@ async function openWithoutApp(page, address, { how, spread }) {
   return problems;
 }
 
+/** The page's policy keeps a string from becoming HTML, whoever writes it, and
+    nobody can make a rule of their own to let one in. This page has used up the
+    name for its printed first page, and the browser gives a name out once. */
+async function stringsStayText(page) {
+  return page.evaluate(() => {
+    if (!("trustedTypes" in window)) return [];
+    const allowed = (write) => {
+      try {
+        write();
+        return true;
+      } catch {
+        return false;
+      }
+    };
+    const element = document.createElement("div");
+    const found = [];
+    if (allowed(() => { element.innerHTML = "<b>hi</b>"; })) found.push("the page takes a string as HTML");
+    for (const name of ["default", "first-page"]) {
+      const rules = { createHTML: (/** @type {string} */ html) => html };
+      if (allowed(() => /** @type {any} */ (window).trustedTypes.createPolicy(name, rules))) {
+        found.push(`the page takes a new rule named "${name}"`);
+      }
+    }
+    return found;
+  });
+}
+
 async function check(browser, base, { device, route, missing, visit, appless }) {
   const context = await browser.newContext(device);
   const page = await context.newPage();
@@ -670,7 +698,9 @@ async function check(browser, base, { device, route, missing, visit, appless }) 
     }
   });
   page.on("console", (message) => {
-    if (/content security policy/i.test(message.text())) problems.push(message.text());
+    // Its attempts are meant to be stopped, and the browser reports each one.
+    if (visit === stringsStayText) return;
+    if (/content security policy|trusted ?(html|script)/i.test(message.text())) problems.push(message.text());
   });
   try {
     if (appless) {

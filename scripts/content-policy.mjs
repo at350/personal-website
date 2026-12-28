@@ -13,6 +13,9 @@ import { BEACON_SRC } from "./cf-beacon-plugin.mjs";
 /** Where Cloudflare's beacon reports, when the build has one. */
 const BEACON_REPORTS = "https://cloudflareinsights.com";
 
+/** The names src/lib/ownMarkup.ts gives the site's own markup. */
+const MARKUP = ["first-page", "printed-copy"];
+
 const CHARSET = /<meta charset="[^"]*"\s*\/?>/i;
 const SCRIPT = /<script\b([^>]*)>([\s\S]*?)<\/script[^>]*>/gi;
 
@@ -47,6 +50,10 @@ export function policyFor(html, pictureHosts = []) {
     "object-src": ["'none'"],
     "base-uri": ["'none'"],
     "form-action": ["'none'"],
+    // No string is taken as HTML or as script, but for what src/lib/ownMarkup.ts
+    // lets in under these names. Browsers without Trusted Types skip both lines.
+    "require-trusted-types-for": ["'script'"],
+    "trusted-types": MARKUP,
   };
   return Object.entries(directives)
     .map(([name, sources]) => `${name} ${sources.join(" ")}`)

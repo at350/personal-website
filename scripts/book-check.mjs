@@ -214,7 +214,7 @@ async function check(browser, base, { device, route, visit }) {
     if (response.status() >= 400) problems.push(`${response.status()} ${response.url()}`);
   });
   page.on("console", (message) => {
-    if (/content.security.policy/i.test(message.text())) problems.push(message.text());
+    if (/content.security.policy|trusted ?(html|script)/i.test(message.text())) problems.push(message.text());
   });
   try {
     await page.goto(base + route, { waitUntil: "load" });
