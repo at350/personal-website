@@ -209,11 +209,13 @@ async function check(browser, base, { device, route, visit }) {
   await context.addInitScript(keepPrograms);
   const page = await context.newPage();
   const problems = [];
+  const told = [];
   page.on("pageerror", (error) => problems.push(`script error: ${error.message}`));
   page.on("response", (response) => {
     if (response.status() >= 400) problems.push(`${response.status()} ${response.url()}`);
   });
   page.on("console", (message) => {
+    if (message.type() === "error") told.push(message.text().split("\n")[0].slice(0, 300));
     if (/content.security.policy|trusted ?(html|script)/i.test(message.text())) problems.push(message.text());
   });
   try {
@@ -232,7 +234,8 @@ async function check(browser, base, { device, route, visit }) {
     );
     if (overflow > 0) problems.push(`the page scrolls sideways by ${overflow}px`);
   } catch (error) {
-    problems.push(error.message.split("\n")[0]);
+    // Why the book gave up, or an error that React caught, is only in the console.
+    problems.push(error.message.split("\n")[0], ...told.map((line) => `console: ${line}`));
   } finally {
     await context.close();
   }
