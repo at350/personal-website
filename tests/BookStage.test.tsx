@@ -14,6 +14,7 @@ const scene = vi.hoisted(() => ({
     poseTarget: number;
     onPose: ((pose: number, handoff: number) => void) | null;
     target: number | null;
+    hurried: boolean;
     pointerActive: boolean;
     pointerX: number;
     pointerY: number;
@@ -21,6 +22,7 @@ const scene = vi.hoisted(() => ({
     foilPointerY: number;
     handoff: number;
   },
+  riffle: null as null | { visibleSheets: readonly number[] },
   onRiffleComplete: null as null | (() => void),
   ignite: undefined as
     | undefined
@@ -42,18 +44,21 @@ const scene = vi.hoisted(() => ({
 vi.mock("@/book3d/BookScene", () => ({
   BookScene: ({
     motion,
+    riffle,
     onRiffleComplete,
     ignite,
     drift,
     onFirstDraw,
   }: {
     motion: NonNullable<typeof scene.motion>;
+    riffle: typeof scene.riffle;
     onRiffleComplete: () => void;
     ignite: typeof scene.ignite;
     drift: typeof scene.drift;
     onFirstDraw: () => void;
   }) => {
     scene.motion = motion;
+    scene.riffle = riffle;
     scene.onRiffleComplete = onRiffleComplete;
     scene.ignite = ignite;
     scene.drift = drift;
@@ -501,37 +506,51 @@ describe("BookStage page-turn input", () => {
     link.remove();
   });
 
-  it("queues one forward turn for each deliberate rapid tap", () => {
+  it("lifts a page for each rapid tap without waiting for the last one", () => {
     stubMatchMedia();
-    const { onSpreadSettled, stage } = renderStage(1);
+    const { container, onSpreadSettled, stage } = renderStage(1);
     const next = screen.getByRole("button", { name: "Next spread" });
     const contents = screen.getByRole("button", { name: /^Contents, / });
+    const overlay = container.querySelector<HTMLElement>(".bstage__spread")!;
     onSpreadSettled.mockClear();
 
     pointerTap(next, 1);
+    expect(scene.riffle).toBeNull();
     pointerTap(next, 2);
+    expect(scene.riffle?.visibleSheets).toEqual([2]);
     pointerTap(next, 3);
     pointerTap(next, 4);
+    expect(scene.riffle?.visibleSheets).toEqual([2, 3, 4]);
+    expect(overlay.textContent).toContain("10");
 
     completeTurn();
     expect(contents.textContent).toBe("04-05");
     expect(stage.getAttribute("aria-busy")).toBe("true");
     expect(onSpreadSettled).not.toHaveBeenCalled();
 
-    completeTurn();
-    expect(contents.textContent).toBe("06-07");
-    expect(stage.getAttribute("aria-busy")).toBe("true");
-
-    completeTurn();
-    expect(contents.textContent).toBe("08-09");
-    expect(stage.getAttribute("aria-busy")).toBe("true");
-
-    completeTurn();
+    completeRiffle();
     expect(contents.textContent).toBe("10-11");
     expect(stage.getAttribute("aria-busy")).toBe("false");
     expect(onSpreadSettled).toHaveBeenCalledTimes(1);
     expect(onSpreadSettled).toHaveBeenLastCalledWith(5);
     expect(scene.motion?.onSettled).toBeNull();
+  });
+
+  it("holds a rapid tap back when its page is not captured, and hurries to it", async () => {
+    stubMatchMedia();
+    pages.missing = new Set(["3:verso", "3:recto"]);
+    renderStage(1);
+    const next = screen.getByRole("button", { name: "Next spread" });
+
+    pointerTap(next, 1);
+    expect(scene.motion?.hurried).toBe(false);
+    pointerTap(next, 2);
+    expect(scene.riffle).toBeNull();
+    expect(scene.motion?.hurried).toBe(true);
+    completeTurn();
+    await pagesArrive();
+    completeTurn();
+    expect(screen.getByRole("button", { name: /^Contents, / }).textContent).toBe("06-07");
   });
 
   it("counts a tap spanning a settlement exactly once", () => {
@@ -719,7 +738,7 @@ describe("BookStage page-turn input", () => {
     onSpreadSettled.mockClear();
 
     pointerTap(next, 1);
-    pointerTap(next, 2);
+    pointerTap(screen.getByRole("button", { name: "Previous spread" }), 2);
     rerender(
       <BookStage targetSpread={6} onSpreadSettled={onSpreadSettled} />,
     );
@@ -734,11 +753,11 @@ describe("BookStage page-turn input", () => {
 
     completeTurn();
     expect(screen.getByRole("button", { name: /^Contents, / }).textContent).toBe(
-      "14-15",
+      "10-11",
     );
     expect(stage.getAttribute("aria-busy")).toBe("false");
     expect(onSpreadSettled).toHaveBeenCalledTimes(1);
-    expect(onSpreadSettled).toHaveBeenLastCalledWith(7);
+    expect(onSpreadSettled).toHaveBeenLastCalledWith(5);
   });
 
   it("pre-renders the landing spread in the overlay while paper is in flight", () => {
@@ -1063,11 +1082,13 @@ describe("BookStage page-turn input", () => {
     press("ArrowRight");
     press("ArrowRight");
     press("ArrowLeft");
-    for (const page of ["04-05", "06-07", "08-09", "06-07"]) {
-      expect(stage.getAttribute("aria-busy")).toBe("true");
-      completeTurn();
-      expect(contents()).toBe(page);
-    }
+    completeTurn();
+    expect(contents()).toBe("04-05");
+    completeRiffle();
+    expect(contents()).toBe("08-09");
+    expect(stage.getAttribute("aria-busy")).toBe("true");
+    completeTurn();
+    expect(contents()).toBe("06-07");
     expect(stage.getAttribute("aria-busy")).toBe("false");
   });
 
@@ -1086,16 +1107,17 @@ describe("BookStage page-turn input", () => {
     );
     expect(stage.getAttribute("aria-busy")).toBe("true");
 
-    completeTurn();
+    // The held key's own press went up behind the taps; holding on turns more.
+    completeRiffle();
     expect(screen.getByRole("button", { name: /^Contents, / }).textContent).toBe(
-      "06-07",
+      "08-09",
     );
     expect(stage.getAttribute("aria-busy")).toBe("true");
 
     fireEvent.keyUp(window, { key: "ArrowRight" });
     completeTurn();
     expect(screen.getByRole("button", { name: /^Contents, / }).textContent).toBe(
-      "08-09",
+      "10-11",
     );
     expect(stage.getAttribute("aria-busy")).toBe("false");
   });

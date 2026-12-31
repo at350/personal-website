@@ -8,7 +8,7 @@ import { coverHologramTiltEnvelope } from "@/magazine/coverHologram";
 import { SPREADS } from "@/magazine/folio";
 import type { RiffleTransition } from "@/magazine/riffle";
 import type { BookMotion } from "./bookMotion";
-import { bookPoseAngles, bookRestingShift, bookRiffleShift } from "./bookPose";
+import { bookPoseAngles, bookRestingShift } from "./bookPose";
 import { bookPaperFootprint, solveProjectedPaperShift } from "./bookProjection";
 import { handoffOpacity } from "./handoff";
 import { stepTurn } from "./turnSpring";
@@ -44,18 +44,6 @@ export function useBookMovement(
       pw,
     );
     const turning = motion.leaf !== null || riffle !== null;
-    const riffleShift = riffle
-      ? bookRiffleShift(
-          riffle.from,
-          riffle.to,
-          motion.riffleProgress,
-          SPREADS.length,
-          pw,
-        )
-      : null;
-    const shiftTarget =
-      riffleShift ??
-      (turning ? motion.turnShift : restingShift);
 
     // One continuous pose channel: 0 = display stance, 1 = flat reading.
     // Everything derives from it, so no transition can ever pop.
@@ -104,24 +92,39 @@ export function useBookMovement(
     // A cover changes the visible footprint from one page to two (or back
     // again). Center the actual projected silhouette so curl and perspective
     // cannot postpone a chunk of the chassis motion until after visual landing.
-    const paperFootprint = bookPaperFootprint({
-      currentSpread: motion.current,
-      activeCoverSheet: motion.leaf,
-      activeVertices: motion.coverVertices,
-      totalSpreads: SPREADS.length,
-      pageWidth: pw,
-      pageHeight: ph,
-    });
+    const centred = (spread: number, leaf: number | null) =>
+      solveProjectedPaperShift(
+        g,
+        camera,
+        bookPaperFootprint({
+          currentSpread: spread,
+          activeCoverSheet: leaf,
+          activeVertices: leaf === null ? null : motion.coverVertices,
+          totalSpreads: SPREADS.length,
+          pageWidth: pw,
+          pageHeight: ph,
+        }),
+        g.position.x,
+      );
+    /** A cover among light leaves moves the center by as much as it is over. */
+    const riffleShift = () => {
+      const open = motion.leaf === null ? 1 : motion.current;
+      let shift = centred(open, motion.leaf);
+      if (motion.frontTurn !== null) {
+        shift = THREE.MathUtils.lerp(centred(0, null), shift, motion.frontTurn);
+      }
+      if (motion.backTurn !== null) {
+        shift = THREE.MathUtils.lerp(
+          shift,
+          centred(SPREADS.length - 1, null),
+          motion.backTurn,
+        );
+      }
+      return shift;
+    };
     const flatReading = motion.pose > 1 - 1e-4;
     const projectedShift =
-      riffle === null
-        ? solveProjectedPaperShift(
-            g,
-            camera,
-            paperFootprint,
-            g.position.x,
-          )
-        : shiftTarget;
+      riffle === null ? centred(motion.current, motion.leaf) : riffleShift();
     const projectedRestingShift =
       riffle === null && motion.leaf === null ? projectedShift : restingShift;
     // At rest, retain the exact historical local-space endpoints once the pose

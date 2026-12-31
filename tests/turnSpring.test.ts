@@ -60,6 +60,13 @@ describe("a leaf on its way over", () => {
     expect(released.progress).toBeLessThan(tapped.progress);
   });
 
+  it("gets out of the way of the next page, wherever it was", () => {
+    for (const over of [{}, { released: true }, { sheetEnergy: 1000 }, { progress: 0.6, velocity: 2 }]) {
+      const hurried = land(leafInFlight({ ...over, hurried: true }));
+      expect(hurried).toBeLessThan(land(leafInFlight(over)) * 0.8);
+    }
+  });
+
   it("does not land while the paper itself still moves", () => {
     const still = leafInFlight();
     const waving = leafInFlight({ sheetEnergy: 1000 });

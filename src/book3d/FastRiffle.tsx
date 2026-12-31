@@ -1,17 +1,19 @@
-/* A jump across several spreads: a few light leaves that go over together. */
+/* Several pages at once: light leaves that go over together. A jump sends them
+   in one burst, and each quick press sends one more after the leaf before it. */
 
-import { useEffect, useMemo, useRef } from "react";
+import { useLayoutEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { useFrame } from "@react-three/fiber";
 import { isMovingCoverSheet } from "@/magazine/coverHologram";
+import { SPREADS } from "@/magazine/folio";
 import {
-  RIFFLE_VISIBLE_MAX,
   riffleDuration,
+  riffleLaunches,
   riffleLeafCompletion,
   riffleLeafProgress,
   type RiffleTransition,
 } from "@/magazine/riffle";
-import { leafSurface } from "./bend";
+import { LEAF_DEPTH_GAP, leafSurface } from "./bend";
 import type { BookMotion } from "./bookMotion";
 import { updateCoverHologramMaterial } from "./coverHologramMaterial";
 import { paperGleamActivity } from "./paperMaterial";
@@ -22,18 +24,36 @@ import { setPaperMaterialActivity, usePageMaterial } from "./usePageMaterial";
 
 const FAST_LEAF_SEGMENTS = 16;
 const FAST_LEAF_ROWS = 8;
-const FAST_LEAF_DEPTH_GAP = 0.2;
+const LAST_SHEET = SPREADS.length - 2;
+/** A slot for each leaf of the issue: quick presses can have them all up. */
 const FAST_RIFFLE_SLOTS = Array.from(
-  { length: RIFFLE_VISIBLE_MAX },
+  { length: SPREADS.length - 1 },
   (_, ordinal) => ordinal,
 );
+
+interface PacketTiming {
+  from: number | null;
+  direction: 1 | -1;
+  clock: number;
+  /** When each leaf takes off, on that clock. */
+  launches: number[];
+  landed: boolean;
+}
+
+const newPacket = (from: number | null, direction: 1 | -1 = 1): PacketTiming => ({
+  from,
+  direction,
+  clock: 0,
+  launches: [],
+  landed: false,
+});
 
 interface FastLeafProps {
   sheet: number | null;
   ordinal: number;
   count: number;
   direction: 1 | -1;
-  clock: { current: number };
+  timing: { current: PacketTiming };
   motion: BookMotion;
   paperBump: THREE.Texture;
   pw: number;
@@ -46,7 +66,7 @@ function FastLeaf({
   ordinal,
   count,
   direction,
-  clock,
+  timing,
   motion,
   paperBump,
   pw,
@@ -67,10 +87,19 @@ function FastLeaf({
     [geometry],
   );
 
+  const group = useRef<THREE.Group>(null);
+
   useFrame(() => {
-    if (sheet === null) return;
-    const completion = riffleLeafCompletion(clock.current, ordinal);
-    const progress = riffleLeafProgress(clock.current, ordinal, direction);
+    const { clock, launches } = timing.current;
+    const launch = launches[ordinal];
+    if (sheet === null || launch === undefined) return;
+    // Down, with the next leaf down on top of it, a leaf is out of sight.
+    const next = launches[ordinal + 1];
+    const covered = next !== undefined && riffleLeafCompletion(clock, next) === 1;
+    if (group.current) group.current.visible = !covered;
+    if (covered) return;
+    const completion = riffleLeafCompletion(clock, launch);
+    const progress = riffleLeafProgress(clock, launch, direction);
     if (isMovingCoverSheet(sheet)) {
       updateCoverHologramMaterial(hologramMat, {
         pointerX: motion.foilPointerX,
@@ -97,7 +126,7 @@ function FastLeaf({
     const startDepth = count - ordinal;
     const endDepth = ordinal + 1;
     const depth = THREE.MathUtils.lerp(startDepth, endDepth, completion);
-    const zOffset = 0.4 + depth * FAST_LEAF_DEPTH_GAP;
+    const zOffset = 0.4 + depth * LEAF_DEPTH_GAP;
     const positions = geometry.attributes.position as THREE.BufferAttribute;
     for (let index = 0; index < vertices.length; index += 1) {
       const vertex = vertices[index]!;
@@ -112,7 +141,7 @@ function FastLeaf({
   });
 
   return (
-    <group visible={sheet !== null}>
+    <group ref={group} visible={sheet !== null}>
       <mesh geometry={geometry} material={frontMat} castShadow receiveShadow />
       <mesh geometry={geometry} material={backMat} castShadow receiveShadow />
       {isMovingCoverSheet(sheet) ? (
@@ -137,12 +166,13 @@ interface FastRiffleProps {
   paperBump: THREE.Texture;
   pw: number;
   ph: number;
-  onComplete: () => void;
+  onComplete: (to: number) => void;
 }
 
 /**
- * A fixed five-slot pool avoids allocating page materials and mirrored texture
- * clones on every jump. One clock launches the visible packet in quick overlap.
+ * A fixed pool of slots avoids allocating page materials and mirrored texture
+ * clones on every jump. One clock times the whole packet, and keeps running
+ * when a leaf joins it.
  */
 export function FastRiffle({
   transition,
@@ -152,25 +182,50 @@ export function FastRiffle({
   ph,
   onComplete,
 }: FastRiffleProps) {
-  const clock = useRef(0);
-  const completed = useRef(false);
+  const timing = useRef<PacketTiming>(newPacket(null));
 
-  useEffect(() => {
-    clock.current = 0;
-    completed.current = false;
-    motion.riffleProgress = 0;
+  useLayoutEffect(() => {
+    if (transition === null) {
+      timing.current = newPacket(null);
+      motion.riffleProgress = 0;
+      motion.frontTurn = null;
+      motion.backTurn = null;
+      return;
+    }
+    // The canvas can skip the moment between two packets, so a new one is told
+    // by where it starts, not by the rest before it.
+    const { from, direction, visibleSheets } = transition;
+    const last = timing.current;
+    const joined = last.from === from && last.direction === direction;
+    const packet = joined ? last : newPacket(from, direction);
+    timing.current = {
+      ...packet,
+      launches: riffleLaunches(packet.launches, visibleSheets.length, packet.clock),
+      landed: false,
+    };
   }, [motion, transition]);
 
   useFrame((_, rawDt) => {
-    if (transition === null || completed.current) return;
-    const duration = riffleDuration(transition.visibleSheets.length);
-    clock.current = Math.min(duration, clock.current + Math.min(rawDt, 0.1));
-    motion.riffleProgress = duration === 0 ? 1 : clock.current / duration;
-    if (clock.current >= duration) {
-      completed.current = true;
-      onComplete();
+    const packet = timing.current;
+    if (transition === null || packet.landed) return;
+    const { visibleSheets, direction, to } = transition;
+    const duration = riffleDuration(packet.launches);
+    packet.clock = Math.min(duration, packet.clock + Math.min(rawDt, 0.1));
+    motion.riffleProgress = duration === 0 ? 1 : packet.clock / duration;
+    const turnOf = (sheet: number) => {
+      const launch = packet.launches[visibleSheets.indexOf(sheet)];
+      return launch === undefined
+        ? null
+        : riffleLeafProgress(packet.clock, launch, direction);
+    };
+    motion.frontTurn = turnOf(0);
+    motion.backTurn = turnOf(LAST_SHEET);
+    if (packet.clock >= duration) {
+      packet.landed = true;
+      onComplete(to);
     }
-  });
+    // Ahead of the leaves and the book, which read this clock.
+  }, -1);
 
   return (
     <>
@@ -181,7 +236,7 @@ export function FastRiffle({
           ordinal={ordinal}
           count={transition?.visibleSheets.length ?? 0}
           direction={transition?.direction ?? 1}
-          clock={clock}
+          timing={timing}
           motion={motion}
           paperBump={paperBump}
           pw={pw}

@@ -74,27 +74,60 @@ export function createRiffleTransition(
   };
 }
 
-/** Total seconds for a packet: one leaf flight plus the short launch stagger. */
-export function riffleDuration(visibleCount: number): number {
-  if (visibleCount <= 0) return 0;
-  return RIFFLE_LEAF_DURATION + (visibleCount - 1) * RIFFLE_STAGGER;
+/** The same packet with one more leaf behind it, or a packet of that one leaf.
+    `landing` is the spread the book was going to stop at. */
+export function followRiffle(
+  riffle: RiffleTransition | null,
+  landing: number,
+  direction: 1 | -1,
+): RiffleTransition {
+  const sheet = direction === 1 ? landing : landing - 1;
+  return {
+    from: riffle?.from ?? landing,
+    to: landing + direction,
+    direction,
+    sheets: [...(riffle?.sheets ?? []), sheet],
+    visibleSheets: [...(riffle?.visibleSheets ?? []), sheet],
+  };
 }
 
-/** Eased 0..1 completion for one leaf on the shared riffle clock. */
-export function riffleLeafCompletion(elapsed: number, ordinal: number): number {
-  const linear = clamp01(
-    (elapsed - ordinal * RIFFLE_STAGGER) / RIFFLE_LEAF_DURATION,
-  );
+/** When each leaf of a packet takes off, in seconds on the packet's clock.
+    Leaves already up keep their times; the ones that joined since go at once,
+    but never on top of the leaf before them. */
+export function riffleLaunches(
+  launched: readonly number[],
+  visibleCount: number,
+  now: number,
+): number[] {
+  const launches = launched.slice(0, visibleCount);
+  while (launches.length < visibleCount) {
+    const previous = launches[launches.length - 1];
+    launches.push(
+      previous === undefined ? now : Math.max(now, previous + RIFFLE_STAGGER),
+    );
+  }
+  return launches;
+}
+
+/** When the last leaf of a packet is down. */
+export function riffleDuration(launches: readonly number[]): number {
+  const last = launches[launches.length - 1];
+  return last === undefined ? 0 : last + RIFFLE_LEAF_DURATION;
+}
+
+/** Eased 0..1 completion for a leaf that took off at `launch`. */
+export function riffleLeafCompletion(elapsed: number, launch: number): number {
+  const linear = clamp01((elapsed - launch) / RIFFLE_LEAF_DURATION);
   return linear * linear * (3 - 2 * linear);
 }
 
 /** Physical page-turn progress: forward is 0→1; backward is 1→0. */
 export function riffleLeafProgress(
   elapsed: number,
-  ordinal: number,
+  launch: number,
   direction: 1 | -1,
 ): number {
-  const completion = riffleLeafCompletion(elapsed, ordinal);
+  const completion = riffleLeafCompletion(elapsed, launch);
   return direction === 1 ? completion : 1 - completion;
 }
 

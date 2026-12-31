@@ -16,6 +16,8 @@ export interface LeafColumn {
   z: number;
 }
 
+/** What keeps two leaves in the air at once from cutting into each other. */
+export const LEAF_DEPTH_GAP = 0.2;
 export const LEAF_SEGMENTS = 28;
 export const LEAF_ROWS = 16;
 
