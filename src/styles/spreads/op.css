@@ -1,0 +1,33 @@
+.op { position: absolute; inset: 0; background: var(--paper); display: flex; flex-direction: column; padding: 11cqh 8cqw 11cqh; color: var(--ink); }
+.op a { color: inherit; text-decoration: none; }
+.op h3, .op p { margin: 0; }
+.op--a h3 { font-family: var(--font-display); font-weight: 800; font-size: 9.4cqw; line-height: 1; letter-spacing: -0.025em; text-wrap: balance; }
+.op__body { margin-top: 4cqh !important; font-family: var(--font-body); font-size: 3.1cqw; line-height: 1.42; max-width: 31em; }
+.op__more { margin-top: 2.4cqh; font-family: var(--font-body); font-size: 3.1cqw; text-decoration: underline !important; text-decoration-color: var(--red) !important; text-underline-offset: 0.2em; align-self: start; }
+.op__notes { margin-top: auto; border-top: 1px solid var(--ink); padding-top: 2cqh; display: grid; grid-template-columns: 1fr 1fr; gap: 5cqw; }
+.op__notes a { font-family: var(--font-display); font-weight: 700; font-size: 3.3cqw; line-height: 1.15; }
+.op--red { background: var(--red); color: var(--paper); justify-content: center; padding: 6cqh 8cqw; }
+.op--red p { font-family: var(--font-condensed); font-size: 18.2cqw; line-height: 0.88; }
+.op--b { justify-content: space-between; }
+.op--b p { font-family: var(--font-display); font-weight: 700; font-size: 5.3cqw; line-height: 1.08; letter-spacing: -0.015em; }
+.op--b article:nth-child(2) p { font-family: var(--font-condensed); font-weight: 400; font-size: 21cqw; line-height: 0.85; letter-spacing: 0; }
+.op--b span, .op--trust span { display: block; margin-top: 1cqh; font-family: var(--font-body); font-style: italic; font-size: 2.7cqw; color: var(--ink-2); }
+.op--trust { background: var(--ink); color: var(--paper); justify-content: space-between; padding: 7cqh 8cqw; }
+.op--trust p { font-family: var(--font-condensed); font-size: 22cqw; line-height: 0.86; }
+.op--trust span { color: var(--paper); font-size: 3.2cqw; }
+.op--c { justify-content: space-between; padding-bottom: 13cqh; }
+.op--c h3 { font-family: var(--font-display); font-weight: 800; font-size: 12.5cqw; line-height: 0.96; letter-spacing: -0.03em; }
+.op--c a + a { border-top: 1px solid var(--ink); padding-top: 4cqh; }
+.op--james { justify-content: center; }
+.op--james p { font-family: var(--font-body); font-style: italic; font-size: 10.5cqw; line-height: 1.04; letter-spacing: -0.02em; }
+.op--james span { margin-top: 4cqh; font-family: var(--font-body); font-size: 3.1cqw; color: var(--ink-2); }
+.op--red ~ :is(.folio, .running-head) { --ink-3: var(--paper) !important; }
+.op--red p { font-size: 16.8cqw; line-height: 0.9; }
+.op--red { justify-content: flex-end; padding-bottom: 9cqh; }
+.op--trust p { font-size: 19.2cqw; }
+.op--b { gap: 2.5cqh; }
+.op--b article:nth-child(2) p { font-size: 17cqw; }
+.op--b p { font-size: 5cqw; }
+.op--b article:nth-child(2) p { white-space: nowrap; }
+.op--james p { font-size: 13cqw; line-height: 1; }
+.op--trust p { font-size: 18cqw; }
