@@ -28,6 +28,8 @@ export interface BookMotion {
       explicit marker — progress alone cannot distinguish a drag released at
       an exact extreme from an auto turn that must re-seed from the far side. */
   releasedDrag: boolean;
+  /** The reader has asked for another page while this one is in the air. */
+  hurried: boolean;
   /** Physical motion of the sheet solver, written by the leaf each frame. */
   sheetEnergy: number;
   /** Seconds the settle gate has held a nominally landed turn. */
@@ -72,6 +74,10 @@ export interface BookMotion {
   /** Scene to stage: report pose and subpixel handoff readiness. */
   onPose: ((pose: number, handoff: number) => void) | null;
   onSettled: (() => void) | null;
-  /** Shared 0..1 clock for the concurrent fast-riffle packet. */
+  /** How far the packet of light leaves has come, 0..1. */
   riffleProgress: number;
+  /** How far over the front and the back cover are, 0..1, when they are among
+      the packet's leaves. */
+  frontTurn: number | null;
+  backTurn: number | null;
 }

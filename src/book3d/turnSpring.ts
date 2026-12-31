@@ -13,6 +13,8 @@ import {
     Damping sits just under critical so paper flexes without clunking. */
 const SPRING_K_AUTO = 150;
 const SPRING_K_RELEASE = 115;
+/** The reader has asked for the next page already: get out of its way. */
+const SPRING_K_HURRIED = 420;
 const SPRING_DAMPING = 0.88;
 /** While dragging, the leaf CHASES the hand through its own little spring —
     paper is compliant, not a rod welded to the pointer. */
@@ -30,7 +32,11 @@ export function stepTurn(motion: BookMotion, dt: number): void {
     motion.progress = Math.min(1, Math.max(0, motion.progress + motion.velocity * dt));
     motion.settleHold = 0;
   } else if (motion.target !== null && motion.leaf !== null) {
-    const k = motion.released ? SPRING_K_RELEASE : SPRING_K_AUTO;
+    const k = motion.hurried
+      ? SPRING_K_HURRIED
+      : motion.released
+        ? SPRING_K_RELEASE
+        : SPRING_K_AUTO;
     const c = 2 * Math.sqrt(k) * SPRING_DAMPING;
     const a = k * (motion.target - motion.progress) - c * motion.velocity;
     motion.velocity += a * dt;
@@ -47,7 +53,7 @@ export function stepTurn(motion: BookMotion, dt: number): void {
           progressError: motion.progress - motion.target,
           velocity: motion.velocity,
           sheetEnergy: motion.sheetEnergy,
-          heldFor: motion.settleHold,
+          heldFor: motion.hurried ? Infinity : motion.settleHold,
         })
       ) {
         motion.progress = motion.target;

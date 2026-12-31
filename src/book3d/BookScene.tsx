@@ -37,7 +37,7 @@ interface BookSceneProps {
   riffle: RiffleTransition | null;
   pw: number;
   ph: number;
-  onRiffleComplete: () => void;
+  onRiffleComplete: (to: number) => void;
   /** The book is on the canvas for the first time. */
   onFirstDraw?: () => void;
   ignite?: {
@@ -80,7 +80,12 @@ export function BookScene({
 
   useBookMovement(group, motion, riffle, pw, ph);
 
-  const riffleStacks = riffle ? riffleStackCounts(TOTAL_LEAVES, riffle) : null;
+  // Every leaf in the air is off the stacks, the one before a packet included.
+  const span = riffle && {
+    from: Math.min(riffle.from, riffle.to, sheet ?? Infinity),
+    to: Math.max(riffle.from, riffle.to, sheet === null ? 0 : sheet + 1),
+  };
+  const riffleStacks = span ? riffleStackCounts(TOTAL_LEAVES, span) : null;
   const leftCount = riffleStacks
     ? riffleStacks.left
     : sheet !== null
@@ -89,13 +94,13 @@ export function BookScene({
   const rightCount = riffleStacks
     ? riffleStacks.right
     : TOTAL_LEAVES - leftCount - (sheet !== null ? 1 : 0);
-  const staticLeft = riffle
-    ? Math.min(riffle.from, riffle.to)
+  const staticLeft = span
+    ? span.from
     : sheet !== null
       ? sheet
       : current;
-  const staticRight = riffle
-    ? Math.max(riffle.from, riffle.to)
+  const staticRight = span
+    ? span.to
     : sheet !== null
       ? sheet + 1
       : current;
@@ -196,7 +201,14 @@ export function BookScene({
               ph={ph}
               visible={isTiltableCoverStack(current, sheet, riffle !== null)}
             />
-            <TurningLeaf sheet={sheet} motion={motion} pw={pw} ph={ph} paperBump={paperBump} />
+            <TurningLeaf
+              sheet={sheet}
+              followers={riffle?.visibleSheets.length ?? 0}
+              motion={motion}
+              pw={pw}
+              ph={ph}
+              paperBump={paperBump}
+            />
             <FastRiffle
               transition={riffle}
               motion={motion}

@@ -163,6 +163,49 @@ describe("magazine engine", () => {
   });
 });
 
+describe("a page asked for while paper is in the air", () => {
+  const forward = { type: "FOLLOW", direction: 1 } as const;
+  const back = { type: "FOLLOW", direction: -1 } as const;
+
+  it("goes up behind the leaf in flight, which lands on its own", () => {
+    let s = run(initialEngineState(1), { type: "TURN", to: 2 }, forward, forward);
+    expect(s).toMatchObject({ current: 1, sheet: 1, riffle: { from: 2, to: 4, sheets: [2, 3] } });
+    expect(landingSpread(s)).toBe(4);
+    s = run(s, { type: "TICK_COMPLETE" });
+    expect(s).toMatchObject({ current: 2, sheet: null, riffle: { to: 4 } });
+    expect(run(s, forward).riffle).toMatchObject({ from: 2, to: 5, sheets: [2, 3, 4] });
+    expect(run(s, { type: "RIFFLE_COMPLETE", to: 4 })).toEqual(initialEngineState(4));
+  });
+
+  it("mirrors that on the way back", () => {
+    const s = run(initialEngineState(5), { type: "TURN", to: 4 }, back);
+    expect(s).toMatchObject({ sheet: 4, riffle: { from: 4, to: 3, direction: -1, sheets: [3] } });
+  });
+
+  it("joins a jump", () => {
+    const s = run(initialEngineState(1), { type: "TURN", to: 4 }, forward);
+    expect(s.riffle).toMatchObject({ from: 1, to: 5, visibleSheets: [1, 2, 3, 4] });
+  });
+
+  it("waits when it goes the other way, past a cover, or after a leaf that falls back", () => {
+    const turning = run(initialEngineState(3), { type: "TURN", to: 4 });
+    expect(run(turning, back)).toBe(turning);
+    const last = run(initialEngineState(9), { type: "TURN", to: 10 });
+    expect(run(last, forward)).toBe(last);
+    const held = run(initialEngineState(3), { type: "DRAG_START", edge: "fore" });
+    expect(run(held, forward)).toBe(held);
+    const falling = run(held, { type: "DRAG_MOVE", progress: 0.1 }, { type: "DRAG_END", velocity: 0 });
+    expect(falling.settleTarget).toBe(0);
+    expect(run(falling, forward)).toBe(falling);
+  });
+
+  it("is not lost when the paper lands under it", () => {
+    expect(run(initialEngineState(3), forward)).toMatchObject({ sheet: 3, settleTarget: 1 });
+    const joined = run(initialEngineState(1), { type: "TURN", to: 3 }, forward);
+    expect(run(joined, { type: "RIFFLE_COMPLETE", to: 3 })).toBe(joined);
+  });
+});
+
 describe("landingSpread", () => {
   it("is the current spread at rest", () => {
     expect(landingSpread(initialEngineState(3))).toBe(3);

@@ -46,6 +46,9 @@ const motion = (over: Partial<BookMotion> = {}): BookMotion => ({
   onPose: null,
   onSettled: null,
   riffleProgress: 0,
+  hurried: false,
+  frontTurn: null,
+  backTurn: null,
   ...over,
 });
 const lifted = { progress: 0.4, target: 1 };

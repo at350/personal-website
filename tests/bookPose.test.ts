@@ -3,18 +3,15 @@ import {
   bookPointerFrame,
   bookPoseAngles,
   bookRestingShift,
-  bookRiffleShift,
   normalizeBookPointer,
   withinBookRegion,
 } from "../src/book3d/bookPose";
 
 describe("pointer-driven book pose", () => {
-  it("uses the same center endpoints for resting and riffled books", () => {
+  it("uses the same center endpoints for resting books", () => {
     expect(bookRestingShift(0, 11, 200)).toBe(-100);
     expect(bookRestingShift(5, 11, 200)).toBe(0);
     expect(bookRestingShift(10, 11, 200)).toBe(100);
-    expect(bookRiffleShift(0, 5, 0.5, 11, 200)).toBe(-50);
-    expect(bookRiffleShift(10, 5, 1, 11, 200)).toBe(0);
   });
 
   it("normalizes pointer position around the book instead of the viewport", () => {

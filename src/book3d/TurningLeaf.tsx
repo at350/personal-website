@@ -6,7 +6,7 @@ import * as THREE from "three";
 import { useFrame } from "@react-three/fiber";
 import { isMovingCoverSheet } from "@/magazine/coverHologram";
 import { SPREADS } from "@/magazine/folio";
-import { LEAF_ROWS, LEAF_SEGMENTS, leafSurface } from "./bend";
+import { LEAF_DEPTH_GAP, LEAF_ROWS, LEAF_SEGMENTS, leafSurface, type LeafVertex } from "./bend";
 import type { BookMotion } from "./bookMotion";
 import { isBoundaryCoverSheet } from "./bookProjection";
 import { fadeSettlingActivity, paperGleamActivity } from "./paperMaterial";
@@ -17,8 +17,26 @@ import { sheetOutline } from "./sheetOutline";
 import { useCoverHologramMaterial } from "./useCoverFoil";
 import { setPaperMaterialActivity, usePageMaterial } from "./usePageMaterial";
 
+const CALMING = 22;
+
+function calmed(
+  paper: readonly LeafVertex[],
+  turn: readonly LeafVertex[],
+  amount: number,
+): LeafVertex[] {
+  return paper.map(({ x, y, z }, index) => {
+    const to = turn[index]!;
+    return {
+      x: x + (to.x - x) * amount,
+      y: y + (to.y - y) * amount,
+      z: z + (to.z - z) * amount,
+    };
+  });
+}
+
 export function TurningLeaf({
   sheet,
+  followers,
   motion,
   pw,
   ph,
@@ -30,6 +48,8 @@ export function TurningLeaf({
       at the cover/back boundary nothing sits beneath — the page flashes the
       gray void for a frame. Props are commit-consistent; refs are not. */
   sheet: number | null;
+  /** Light leaves that went up after this one. */
+  followers: number;
   motion: BookMotion;
   pw: number;
   ph: number;
@@ -56,6 +76,8 @@ export function TurningLeaf({
     [ph, pw],
   );
   const activeLeaf = useRef<number | null>(null);
+  /** How far the paper gives up its own motion for the plain turn, 0..1. */
+  const calm = useRef(0);
 
   useFrame((_, rawDt) => {
     if (sheet === null || motion.leaf === null) {
@@ -74,15 +96,26 @@ export function TurningLeaf({
     );
     if (activeLeaf.current !== motion.leaf) {
       paperSheet.reset(target);
+      calm.current = 0;
       activeLeaf.current = motion.leaf;
     }
-    const vertices = paperSheet.step(target, {
+    const paper = paperSheet.step(target, {
       dt: rawDt,
       dragging: motion.dragging,
       grabY: motion.grabY,
       handleOffsetY: motion.grabOffsetY,
       velocity: motion.velocity,
     });
+    // A page is coming down on this one: it lies down without its last waves,
+    // or they would show through the page on top.
+    const over = motion.turnDirection === 1 ? motion.progress : 1 - motion.progress;
+    calm.current = THREE.MathUtils.damp(
+      calm.current,
+      motion.hurried ? THREE.MathUtils.smoothstep(over, 0.5, 0.95) : 0,
+      CALMING,
+      Math.min(rawDt, 1 / 30),
+    );
+    const vertices = calm.current < 0.001 ? paper : calmed(paper, target, calm.current);
     const boundaryCover = isBoundaryCoverSheet(motion.leaf, SPREADS.length);
     motion.coverVertices = boundaryCover ? vertices : null;
     motion.sheetEnergy = paperSheet.motionEnergy();
@@ -98,10 +131,13 @@ export function TurningLeaf({
         );
     setPaperMaterialActivity(frontMat, activity);
     setPaperMaterialActivity(backMat, activity);
+    // Leaves that follow lie under this one until it is over, and on it after.
+    const lift =
+      0.4 + (followers === 0 ? 0 : (followers + 1) * LEAF_DEPTH_GAP * (1 - over));
     const pos = g.attributes.position as THREE.BufferAttribute;
     for (let index = 0; index < vertices.length; index += 1) {
       const vertex = vertices[index]!;
-      pos.setXYZ(index, vertex.x, vertex.y, vertex.z + 0.4);
+      pos.setXYZ(index, vertex.x, vertex.y, vertex.z + lift);
     }
     pos.needsUpdate = true;
     g.computeVertexNormals();
