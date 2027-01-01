@@ -43,7 +43,8 @@ describe("folio arithmetic", () => {
     expect(spreadForRoute("/")).toBe(0);
     expect(spreadForRoute("/resume")).toBe(6);
     expect(spreadForRoute("/resume/")).toBe(6);
-    expect(spreadForRoute("/colophon")).toBe(9);
+    expect(spreadForRoute("/colophon")).toBe(8);
+    expect(spreadForRoute("/writing")).toBe(8);
     expect(spreadForRoute("/nowhere")).toBe(0);
     expect(routeForSpread(6)).toBe("/resume");
   });
@@ -101,8 +102,8 @@ describe("folio arithmetic", () => {
 });
 
 describe("the readable-face sequence", () => {
-  it("is the twenty faces the capture farm rasterizes", () => {
-    // Two of the 22 spread/side pairs are the outside of the issue: the cover
+  it("is the eighteen faces the capture farm rasterizes", () => {
+    // Two of the 20 spread/side pairs are the outside of the issue: the cover
     // has no verso and the back cover no recto.
     expect(FACES).toHaveLength(SPREADS.length * 2 - 2);
     expect(ALL_PAGE_KEYS).toHaveLength(FACES.length);

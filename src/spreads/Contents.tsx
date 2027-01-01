@@ -50,8 +50,7 @@ const DEPARTMENTS = [
   { no: "08", route: "/projects", title: "Features / Projects" },
   { no: "12", route: "/resume", title: "Sports / Résumé" },
   { no: "14", route: "/library", title: "Arts & entertainment / Library" },
-  { no: "16", route: "/writing", title: "Opinion / Writing" },
-  { no: "18", route: "/contact", title: "Letters / Contact" },
+  { no: "16", route: "/contact", title: "Letters / Contact" },
 ] as const;
 
 /* Every row on both faces is a real link, not a button that navigates: an

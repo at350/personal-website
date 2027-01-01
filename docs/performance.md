@@ -19,7 +19,7 @@ node scripts/bench/summarize.mjs bench-results/mine.json
 
 | Scenario | What it measures |
 |---|---|
-| `load` | cold load of `/`: FCP, LCP, when the book opens, when all 20 pages are drawn, blocking time, bytes |
+| `load` | cold load of `/`: FCP, LCP, when the book opens, when all 18 pages are drawn, blocking time, bytes |
 | `early` | four arrow turns the moment the book opens, while the other pages are still being drawn |
 | `idle` | the flat book at rest under the live DOM, then the breathing display pose: canvas redraws/s, renderer and GPU-process CPU |
 | `turns`, `riffle`, `drag` | six arrow turns, End/Home jumps, three fore-edge drags: frame p95/p99, janky frames, main-thread ms per frame |
@@ -43,7 +43,7 @@ paint or the app's start is more than 5% and 100 ms later. It needs no
 graphics card, so it says nothing about the book's own drawing.
 
 **Pictures.** `node scripts/bench/image-audit.mjs` lists every image the
-book downloads for its 20 pages, with its bytes, its slot, and its `fill`: how
+book downloads for its 18 pages, with its bytes, its slot, and its `fill`: how
 its pixels compare with the slot's largest footprint. Over 2× wants a
 right-sized sibling; under 1× is upscaled on the largest displays.
 `scripts/bench/image-parity.mjs` compares the pictures of two checkouts as the

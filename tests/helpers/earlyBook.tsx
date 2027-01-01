@@ -148,7 +148,7 @@ vi.mock("@/magazine/issue-map", async () => {
     </p>
   );
   return {
-    ISSUE: Array.from({ length: 11 }, (_, index) => ({
+    ISSUE: Array.from({ length: 10 }, (_, index) => ({
       Component:
         index === 7
           ? Library
@@ -194,7 +194,7 @@ export function drawnFaces(props: SceneProps): string[] {
   const keys: string[] = [];
   if (props.ignite?.active) {
     for (let s = 1; s <= props.current; s += 1) keys.push(`${s}:verso`);
-    for (let s = props.current; s <= 9; s += 1) keys.push(`${s}:recto`);
+    for (let s = props.current; s <= 8; s += 1) keys.push(`${s}:recto`);
   } else if (props.drift?.active) {
     keys.push(...KEYS);
   } else if (props.riffle) {

@@ -19,8 +19,7 @@ export const SPREADS: readonly SpreadDef[] = [
   { id: "well", route: null, label: "The Project Well", runningHead: "FEATURES", kind: "spread" },
   { id: "resume", route: "/resume", label: "Sports / Résumé", runningHead: "SPORTS", kind: "spread" },
   { id: "library", route: "/library", label: "Arts & entertainment / Library", runningHead: "ARTS & ENT", kind: "spread" },
-  { id: "dispatches", route: "/writing", label: "Opinion / Writing", runningHead: "OPINION", kind: "spread" },
-  { id: "letters", route: "/contact", aliases: ["/colophon"], label: "Letters / Contact", runningHead: "LETTERS", kind: "spread" },
+  { id: "letters", route: "/contact", aliases: ["/colophon", "/writing"], label: "Letters / Contact", runningHead: "LETTERS", kind: "spread" },
   { id: "back", route: null, label: "Back Cover", runningHead: null, kind: "back" },
 ] as const;
 
@@ -64,7 +63,7 @@ export function isRenderableFace(
 }
 
 /** Every readable face in physical order — the sequence a single-page reader
-    turns through, and the set the capture farm rasterizes. Twenty faces: the
+    turns through, and the set the capture farm rasterizes. Eighteen faces: the
     cover, two per spread, the back. */
 export const FACES: readonly FaceDef[] = SPREADS.flatMap((_, spread) =>
   (["verso", "recto"] as const)

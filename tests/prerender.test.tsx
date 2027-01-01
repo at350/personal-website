@@ -280,9 +280,10 @@ describe("the press run", { timeout: 30_000 }, () => {
     }
   });
 
-  it("makes every route its own canonical except the two that duplicate a page", () => {
+  it("makes every route its own canonical except the three that duplicate a page", () => {
     const deferred = new Map([
       ["/colophon", "/contact"],
+      ["/writing", "/contact"],
       ["/reader", "/"],
     ]);
     for (const route of expectedRoutes) {
@@ -293,9 +294,10 @@ describe("the press run", { timeout: 30_000 }, () => {
   it("lists only the routes that are their own canonical in the sitemap", () => {
     const listed = sitemapRoutes();
     expect(listed).not.toContain("/colophon");
+    expect(listed).not.toContain("/writing");
     expect(listed).not.toContain("/reader");
     expect(new Set(listed)).toEqual(
-      new Set(staticRoutes().filter((r) => r !== "/colophon" && r !== "/reader")),
+      new Set(staticRoutes().filter((r) => !["/colophon", "/writing"].includes(r) && r !== "/reader")),
     );
   });
 

@@ -84,7 +84,7 @@ const everyJob = [
   { name: "small", device: SMALL_PHONE, route: "/resume", visit: pageFadesIntoItsPaper },
   { name: "paper", device: READER, route: "/reader", visit: paperKeepsItsShape },
   { name: "paper", device: { ...PHONE, reducedMotion: "reduce" }, route: "/reader", visit: paperKeepsItsShape },
-  { name: "keys", device: ZOOMED, route: "/writing", visit: noteTakesTheFocus },
+  { name: "keys", device: ZOOMED, route: "/reader", visit: noteTakesTheFocus },
   { name: "next", device: PHONE, route: "/projects/peel", visit: nextStartsAtItsTop },
   { name: "next", device: DESKTOP, route: "/projects/peel", visit: nextStartsAtItsTop },
   ...routes
@@ -117,7 +117,7 @@ const everyJob = [
   { name: "keys", device: DESKTOP, route: "/reader", visit: wallShowsTheFocus },
   { name: "book", device: SMALL_DESKTOP, route: "/library", visit: openWallShowsTheFocus },
   { name: "touch", device: PHONE, route: "/projects", visit: everySwipeCounts },
-  { name: "touch", device: PHONE, route: "/writing", visit: tapAfterSwipeOpensTheNote },
+  { name: "touch", device: PHONE, route: "/contact", visit: tapAfterSwipeOpensTheNote },
   { name: "touch", device: PHONE, route: "/projects", visit: pinchMagnifies },
   { name: "return", device: PHONE, route: "/projects", visit: returnsToThePage },
   { name: "return", device: DESKTOP, route: "/reader", visit: returnsToThePlace },
@@ -129,7 +129,7 @@ const everyJob = [
   // The app stops: on its first draw, and later, after an extension moved its page.
   ...[DESKTOP, PHONE].flatMap((device) => [
     { name: "crash", device, route: "/library", appless: { how: "crash", spread: "library" } },
-    { name: "crash", device, route: "/writing/why-a-magazine", appless: { how: "moved", spread: "dispatches" } },
+    { name: "crash", device, route: "/writing/why-a-magazine", appless: { how: "moved", spread: "letters" } },
   ]),
   // Every page of the issue on a sheet of its own; the open spread elsewhere.
   { name: "print", device: READER, route: "/reader", visit: printsOneToASheet },
@@ -565,6 +565,8 @@ async function tapAfterSwipeOpensTheNote(page) {
   const problems = await restsOn(page, "17", "a swipe from 16");
   await swipe(60, 330);
   problems.push(...(await restsOn(page, "16", "a swipe back from 17")));
+  await swipe(330, 60);
+  problems.push(...(await restsOn(page, "17", "a second swipe from 16")));
   await page.locator('#root [data-role="under"] a[href*="/writing/"]').first().tap();
   const opened = await page.waitForURL("**/writing/*", { timeout: 3000 }).then(() => true, () => false);
   if (!opened) problems.push("the first tap after a swipe does not open the note");
@@ -670,13 +672,13 @@ async function openWithoutApp(page, address, { how, spread }) {
   }
   await page.goto(address, { waitUntil: "load" });
   if (how === "moved") {
-    await page.locator("#root > :not(.prerender) a[href='/writing']").first().waitFor();
+    await page.locator("#root > :not(.prerender) a[href='/contact']").first().waitFor();
     await page.evaluate(() => {
       const root = /** @type {HTMLElement} */ (document.getElementById("root"));
       const box = document.createElement("div");
       box.append(/** @type {Element} */ (root.firstElementChild));
       root.prepend(box);
-      /** @type {HTMLElement} */ (box.querySelector("a[href='/writing']")).click();
+      /** @type {HTMLElement} */ (box.querySelector("a[href='/contact']")).click();
     });
   }
   await page.locator(".prerender .reader__spread").first().waitFor();
