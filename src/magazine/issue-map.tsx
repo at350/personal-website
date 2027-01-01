@@ -21,7 +21,7 @@ const BINDINGS: Record<string, Omit<SpreadBinding, "id">> = {
   well: { Component: ProjectWell },
   resume: { Component: Resume },
   library: { Component: Library, settlesAfterMount: true },
-  dispatches: { Component: Dispatches },
+  dispatches: { Component: Dispatches, fullBleed: new URLSearchParams(location.search).get("d") === "d" ? { verso: true, recto: true } : undefined },
   letters: { Component: Letters },
   back: { Component: BackCover, fullBleed: { verso: true, recto: true } },
 };

@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
+import { Link } from "react-router";
 import type { SpreadFaceProps } from "@/magazine/spread-types";
-import { contact } from "@/lib/content";
+import { contact, dispatches } from "@/lib/content";
 import "@/styles/spreads/letters.css";
 
 const COLOPHON_ENTRIES: ReadonlyArray<{ term: string; desc: ReactNode }> = [
@@ -87,6 +88,16 @@ function ColophonPage() {
             <dd className="colophon__desc">{entry.desc}</dd>
           </div>
         ))}
+        {new URLSearchParams(location.search).get("d") === "e" ? (
+          <div className="colophon__row">
+            <dt className="colophon__term mono-label">Notes</dt>
+            <dd className="colophon__desc">
+              {dispatches.map((n) => (
+                <Link key={n.id} to={`/writing/${n.id}`} style={{ display: "block", color: "inherit", textUnderlineOffset: "0.2em" }}>{n.title}</Link>
+              ))}
+            </dd>
+          </div>
+        ) : null}
       </dl>
 
       <span className="colophon__asterisk" aria-hidden>

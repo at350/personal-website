@@ -10,7 +10,7 @@ export interface SpreadDef {
   kind: "cover" | "spread" | "back";
 }
 
-export const SPREADS: readonly SpreadDef[] = [
+const ALL: readonly SpreadDef[] = [
   { id: "cover", route: "/", label: "Cover", runningHead: null, kind: "cover" },
   { id: "contents", route: "/contents", label: "Contents", runningHead: "CONTENTS", kind: "spread" },
   { id: "letter", route: "/about", label: "The Editor's Letter", runningHead: "THE EDITOR'S LETTER", kind: "spread" },
@@ -23,6 +23,11 @@ export const SPREADS: readonly SpreadDef[] = [
   { id: "letters", route: "/contact", aliases: ["/colophon"], label: "Letters / Contact", runningHead: "LETTERS", kind: "spread" },
   { id: "back", route: null, label: "Back Cover", runningHead: null, kind: "back" },
 ] as const;
+// Prototype: ?d=e prints the issue without the Opinion spread.
+const cut = typeof location !== "undefined" && new URLSearchParams(location.search).get("d") === "e";
+export const SPREADS: readonly SpreadDef[] = cut
+  ? ALL.filter((s) => s.id !== "dispatches").map((s) => (s.id === "letters" ? { ...s, aliases: ["/colophon", "/writing"] } : s))
+  : ALL;
 
 export interface BookLocation {
   pathname: string;

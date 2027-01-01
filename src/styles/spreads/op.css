@@ -31,3 +31,7 @@
 .op--b article:nth-child(2) p { white-space: nowrap; }
 .op--james p { font-size: 13cqw; line-height: 1; }
 .op--trust p { font-size: 18cqw; }
+.op--wide { background: var(--red); color: var(--paper); padding: 9cqh 8cqw; }
+.op--wide p { font-family: var(--font-condensed); font-size: 26cqw; line-height: 0.88; }
+.op--wide[data-face="recto"] { justify-content: flex-end; }
+.op--wide span { margin-top: 4cqh; font-family: var(--font-body); font-size: 3.4cqw; }

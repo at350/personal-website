@@ -25,6 +25,13 @@ function Notes() {
 
 export function Dispatches({ face }: SpreadFaceProps) {
   const v = face === "verso";
+  if (d === "d")
+    return (
+      <div className="op op--wide" data-face={face}>
+        <p>{v ? "With my pencil," : "I wrote myself into being."}</p>
+        {v ? null : <span>Percival Everett, <i>James</i></span>}
+      </div>
+    );
   if (d === "a")
     return v ? (
       <div className="op op--a" data-face={face}>

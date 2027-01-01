@@ -128,7 +128,7 @@ function DepartmentsPage() {
   return (
     <div className="contents2" data-face="recto">
       <nav className="contents2__ledger" aria-label="Sections">
-        {DEPARTMENTS.map((dept) => (
+        {(new URLSearchParams(location.search).get("d") === "e" ? DEPARTMENTS.filter((x) => x.no !== "16").map((x) => (x.no === "18" ? { ...x, no: "16" } : x)) : DEPARTMENTS).map((dept) => (
           <Link key={dept.no} to={dept.route} className="contents2__dept">
             <span className="contents2__dept-no" aria-hidden>
               {dept.no}
