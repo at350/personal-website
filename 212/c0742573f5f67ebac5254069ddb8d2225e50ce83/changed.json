@@ -1,0 +1,20 @@
+{
+  "pages": 36,
+  "changed": [
+    {
+      "name": "Desktop, /projects/peel",
+      "before": "1-before.webp",
+      "after": "1-after.webp"
+    },
+    {
+      "name": "Desktop, /projects/turfiq",
+      "before": "2-before.webp",
+      "after": "2-after.webp"
+    },
+    {
+      "name": "Desktop, /projects/lucid",
+      "before": "3-before.webp",
+      "after": "3-after.webp"
+    }
+  ]
+}
