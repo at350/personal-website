@@ -27,7 +27,6 @@ export const PhotoSchema = z.object({
 export type Photo = z.infer<typeof PhotoSchema>;
 
 export const AboutSchema = z.object({
-  eyebrow: z.string(),
   heading: z.string(),
   lede: z.string(),
   paragraphs: stringArrayAtLeast(1),
@@ -87,9 +86,6 @@ export const ResumeEntrySchema = z.object({
 export type ResumeEntry = z.infer<typeof ResumeEntrySchema>;
 
 export const ResumeSchema = z.object({
-  eyebrow: z.string(),
-  heading: z.string(),
-  introduction: z.string(),
   education: z.array(
     z.object({
       institution: z.string(),
@@ -118,7 +114,6 @@ export const ContactLinkSchema = z.object({
   external: z.boolean(),
 });
 export const ContactSchema = z.object({
-  eyebrow: z.string(),
   heading: z.string(),
   links: z.array(ContactLinkSchema).check(z.minLength(4)),
 });

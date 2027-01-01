@@ -12,9 +12,9 @@ import { coverPrinted } from "@/single/firstPage";
 import "@/styles/spreads/cover.css";
 
 const COVER_LINES = [
-  { page: "04", text: "a letter", href: "/about" },
-  { page: "08", text: "project files", href: "/projects" },
-  { page: "12", text: "the resume", href: "/resume" },
+  { page: "04", text: "From the newsroom to software", href: "/about" },
+  { page: "08", text: "A pill tester that won HackMIT", href: "/projects" },
+  { page: "12", text: "The resume", href: "/resume" },
 ] as const;
 
 /* The masthead is the artwork: the name in Tanker, full measure, signed with
@@ -100,7 +100,7 @@ export function BackCover({ face }: SpreadFaceProps) {
       <p className="back2__mark" aria-hidden>
         TAI<EditorialTerminal />
       </p>
-      <p className="back2__issue mono-label">ISSUE 01 / {new Date().getFullYear()}</p>
+      <p className="back2__issue mono-label">ISSUE 01, {new Date().getFullYear()}</p>
       <div className="back2__barcode">
         <Barcode text="ALANTAI.01" height={22} />
       </div>

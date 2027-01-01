@@ -93,13 +93,10 @@
   transition: clip-path 280ms var(--ease-settle);
 }
 
-/* Without hover there is nothing to preview against, so the band would be
-   dead space for two fifths of the page. Show the first feature until a press
-   picks another. */
-@media (hover: none) {
-  .contents2__band:not(:has([data-open])) .contents2__plate:first-child {
-    clip-path: inset(0 0 0 0);
-  }
+/* The first feature holds the band until a row is pointed at or pressed, so
+   the page never opens on two fifths of blank paper. */
+.contents2__band:not(:has([data-open])) .contents2__plate:first-child {
+  clip-path: inset(0 0 0 0);
 }
 
 .contents2__plate[data-open] {
@@ -149,7 +146,7 @@
    overshoots the margin — the recto's one grid-break. */
 .contents2__dept {
   display: grid;
-  grid-template-columns: 8cqw 1fr;
+  grid-template-columns: 8cqw 1fr auto;
   align-items: baseline;
   margin-left: -8cqw;
   padding: 1.9cqh 0;
@@ -178,6 +175,14 @@
   color: var(--ink);
   transform: translateX(0);
   transition: transform var(--dur-swap) var(--ease-settle);
+}
+
+/* The newsmagazine section each page runs under, hung at the far edge. */
+.contents2__dept-section {
+  font-family: var(--font-body);
+  font-style: italic;
+  font-size: max(11px, 2.1cqw);
+  color: var(--ink-2);
 }
 
 .contents2__dept:hover .contents2__dept-no,

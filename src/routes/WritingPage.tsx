@@ -32,7 +32,7 @@ export function WritingPage() {
         ))}
         <footer className="reading__footer">
           <Link to={COLOPHON.pathname} state={COLOPHON.state} className="mono-label">
-            ← return to the issue
+            Back to the issue
           </Link>
         </footer>
       </article>

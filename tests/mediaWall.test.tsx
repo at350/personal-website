@@ -44,24 +44,24 @@ describe("MediaWall film plates", () => {
     // The wall renders each plate twice to close its drifting loop; the
     // second copy is inert, so assertions read the live one.
     const source = screen.getAllByText(/LETTERBOXD/)[0];
-    expect(source.textContent).toContain("2026.08.01");
-    expect(source.textContent).not.toContain("2026.08.04");
+    expect(source.textContent).toContain("Aug 1, 2026");
+    expect(source.textContent).not.toContain("Aug 4, 2026");
   });
 
   it("falls back to the post date when the feed carries no watch date", () => {
     wall([film({ watchedAt: undefined })]);
     expect(screen.getAllByText(/LETTERBOXD/)[0].textContent).toContain(
-      "2026.08.04",
+      "Aug 4, 2026",
     );
   });
 
   it("marks a rewatch and leaves a first viewing unmarked", () => {
     wall([film({ isRewatch: true })]);
-    expect(screen.getAllByText(/LETTERBOXD/)[0].textContent).toContain("REWATCH");
+    expect(screen.getAllByText(/LETTERBOXD/)[0].textContent).toContain("rewatched");
     cleanup();
     wall([film()]);
     expect(screen.getAllByText(/LETTERBOXD/)[0].textContent).not.toContain(
-      "REWATCH",
+      "rewatched",
     );
   });
 
@@ -136,9 +136,9 @@ describe("MediaWall book plates", () => {
     wall([book()]);
     const source = screen.getAllByText(/GOODREADS/)[0];
     expect(source.textContent).toContain("Jono Hey");
-    expect(source.textContent).toContain("2025.10.29");
-    expect(source.textContent).not.toContain("2025.10.31");
-    expect(source.textContent).not.toContain("READING");
+    expect(source.textContent).toContain("Oct 29, 2025");
+    expect(source.textContent).not.toContain("Oct 31, 2025");
+    expect(source.textContent).not.toContain("reading now");
   });
 
   it("marks an open book READING and falls back to the shelving date", () => {
@@ -146,8 +146,8 @@ describe("MediaWall book plates", () => {
       book({ isReading: true, readAt: undefined, rating: undefined }),
     ]);
     const source = screen.getAllByText(/GOODREADS/)[0];
-    expect(source.textContent).toContain("READING");
-    expect(source.textContent).toContain("2025.10.31");
+    expect(source.textContent).toContain("reading now");
+    expect(source.textContent).toContain("Oct 31, 2025");
   });
 
   it("links the plate to the shelf entry with its stars and cover", () => {
