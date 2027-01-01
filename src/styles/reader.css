@@ -55,8 +55,11 @@
 
 /* Each page keeps its printed geometry: a 3:4 plate. The ratio is the page's
    *preferred* height — dense pages may run on longer paper rather than clip.
-   inline-size containment keeps cqw typography working while height stays free. */
+   inline-size containment keeps cqw typography working while height stays free.
+   That leaves cqh without a page to measure, so --cqh says what one is worth:
+   a hundredth of the printed height (scripts/page-units-plugin.mjs). */
 .reader__page {
+  --cqh: 1.3333cqw;
   position: relative;
   width: 100%;
   background: var(--washi);

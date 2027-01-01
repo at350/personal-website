@@ -16,7 +16,7 @@ export function mediaLibrary() {
     resolveId: (id) => (id === ID ? `\0${ID}` : null),
     async load(id) {
       if (id !== `\0${ID}`) return null;
-      for (const file of ["live.json", "seed.ts", "store.ts", "types.ts", "printed.ts"]) {
+      for (const file of ["live.json", "videos.json", "seed.ts", "store.ts", "types.ts", "printed.ts"]) {
         this.addWatchFile(src(file));
       }
       const load = async (file) =>

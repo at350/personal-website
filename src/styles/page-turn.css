@@ -1,0 +1,118 @@
+/* THE WAY TO A CASE STUDY (lib/pageTurn.ts). */
+
+/* ——— The turn: a copy of the sheet in upright strips, over the next one ——— */
+
+.leaf {
+  position: fixed;
+  inset: 0;
+  z-index: 80; /* under the grain and the ring round the pointer */
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.leaf__desk {
+  position: absolute;
+  inset: 0;
+  background: var(--void);
+}
+
+.leaf__shadow {
+  position: absolute;
+  inset-block: 0;
+  transform-origin: 0 50%;
+  opacity: 0;
+  background: linear-gradient(to right, rgb(14 14 12 / 0.4), rgb(14 14 12 / 0.34) 72%, transparent);
+}
+
+.leaf__paper {
+  position: absolute;
+  perspective: 2600px;
+}
+
+.leaf__strip {
+  position: absolute;
+  inset-block: 0;
+  left: 0;
+  transform-origin: 0 50%;
+  transform-style: preserve-3d;
+}
+
+.leaf__face {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: var(--paper);
+  backface-visibility: hidden;
+}
+
+.leaf__face--back {
+  inset-inline: -1px;
+  transform: rotateY(180deg);
+}
+
+.leaf__face .case__sheet {
+  position: absolute;
+  top: 0;
+  left: 0;
+  max-width: none;
+  box-shadow: none;
+}
+
+.leaf__shade {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to right, var(--ink), transparent);
+  opacity: 0;
+}
+
+.leaf__shade--right {
+  background: linear-gradient(to left, var(--ink), transparent);
+}
+
+/* ——— Laid on the desk: the browser's own view transition ——— */
+
+html[data-page-move]::view-transition {
+  background: var(--void);
+  pointer-events: none;
+}
+
+/* The ring round the pointer belongs to the reader, not to the page. */
+html[data-page-move] .cursor-orb {
+  view-transition-name: cursor-orb;
+}
+
+html[data-page-move]::view-transition-old(root) {
+  mix-blend-mode: normal;
+  animation: page-leaves 200ms ease-out both;
+}
+
+html[data-page-move]::view-transition-new(root) {
+  mix-blend-mode: normal;
+  animation: page-lands var(--dur-settle) var(--ease-settle) both;
+}
+
+@keyframes page-leaves {
+  to {
+    opacity: 0;
+  }
+}
+
+/* Only the sheet travels. Its shadow comes in as it settles. */
+@keyframes page-lands {
+  from {
+    clip-path: var(--sheet-clip);
+    transform: translateY(100%) rotate(2.5deg);
+  }
+  50% {
+    clip-path: var(--sheet-clip);
+  }
+  to {
+    clip-path: inset(0);
+  }
+}
+
+@media print {
+  .leaf {
+    display: none;
+  }
+}

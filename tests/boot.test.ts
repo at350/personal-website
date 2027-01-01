@@ -35,6 +35,7 @@ function visit(code: string, visitor: Visitor) {
   const classes = new Set<string>();
   const documentElement = { classList: { add: (c: string) => classes.add(c) }, dataset: {} as Record<string, string> };
   const window = {
+    addEventListener: () => {},
     innerWidth: visitor.width,
     matchMedia: (query: string) => ({
       matches:

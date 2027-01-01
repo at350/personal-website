@@ -2,7 +2,6 @@ import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { beforeAll, describe, expect, it } from "vitest";
-import * as normalize from "@/lib/media/normalize";
 import { MediaItemSchema } from "@/lib/media/types";
 
 /* What a feed could send if its site broke, changed or was taken over. The
@@ -17,7 +16,7 @@ let job: {
 
 beforeAll(async () => {
   job = await import(
-    /* @vite-ignore */ pathToFileURL(resolve(process.cwd(), "scripts/refresh-media.mjs")).href
+    /* @vite-ignore */ pathToFileURL(resolve(process.cwd(), "scripts/lib/feeds.mjs")).href
   );
 });
 
@@ -40,9 +39,7 @@ const REFUSED: Record<string, string> = {
 
 describe("a feed that sends something the app will not take", () => {
   it.each(Object.entries(REFUSED))("drops %s and keeps the rest", (_, bad) => {
-    for (const read of [job.fromLetterboxdRss, normalize.fromLetterboxdRss as unknown as Read]) {
-      expect(read(feed(bad + GOOD)).map((item) => item.id)).toEqual(["letterboxd:good"]);
-    }
+    expect(job.fromLetterboxdRss(feed(bad + GOOD)).map((item) => item.id)).toEqual(["letterboxd:good"]);
   });
 
   it("counts a feed of nothing else as empty, so the films published before stay", () => {

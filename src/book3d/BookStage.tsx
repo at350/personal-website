@@ -6,6 +6,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, u
 import { useReducedMotion } from "@/lib/useReducedMotion";
 import { SPREADS, pageLabel, spreadPages } from "@/magazine/folio";
 import {
+  canFollow,
   initialEngineState,
   landingSpread,
   reduce,
@@ -403,6 +404,7 @@ export function BookStage({
       turnDirection: 1,
       released: false,
       releasedDrag: false,
+      hurried: false,
       sheetEnergy: 0,
       settleHold: 0,
       swapReady: false,
@@ -425,6 +427,8 @@ export function BookStage({
       onPose: null,
       onSettled: null,
       riffleProgress: 0,
+      frontTurn: null,
+      backTurn: null,
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [],
@@ -564,6 +568,17 @@ export function BookStage({
     },
     [currentSpread, modeLocked, motion, showable],
   );
+  /** Sends one more leaf after the ones in the air, if its pages are there. */
+  const followTurn = useCallback(
+    (direction: ArrowDirection) => {
+      const landing = landingSpread(state);
+      if (!canFollow(state, direction, TOTAL)) return false;
+      if (!pageTexturesReady(turnFaces(landing, landing + direction))) return false;
+      dispatch({ type: "FOLLOW", direction });
+      return true;
+    },
+    [state],
+  );
   const onTexturesReady = useCallback(() => setTexturesReady(true), []);
   const onBookDrawn = useCallback(() => setBookDrawn(true), []);
 
@@ -597,11 +612,13 @@ export function BookStage({
       motion.velocity = 0;
       motion.grabOffsetY = 0;
       motion.releasedDrag = false;
+      motion.hurried = false;
       motion.sheetEnergy = 0;
       motion.settleHold = 0;
       motion.swapReady = false;
-      motion.riffleProgress = 0;
       motion.coverVertices = null;
+    } else if (state.riffle !== null) {
+      motion.hurried = true;
     }
     motion.poseTarget =
       modeLocked
@@ -879,11 +896,14 @@ export function BookStage({
     (to: number) => {
       pendingTarget.current = to;
       pendingDrag.current?.cancel();
-      if (airborne) return;
+      if (airborne) {
+        motion.hurried = true;
+        return;
+      }
       tapQueue.current.shift();
       void requestPageTextures([]);
     },
-    [airborne],
+    [airborne, motion],
   );
   useEffect(() => {
     if (!modeLocked) return;
@@ -1443,8 +1463,8 @@ export function BookStage({
     [busy, currentSpread, modeLocked, texturesReady],
   );
 
-  const onRiffleComplete = useCallback(() => {
-    dispatch({ type: "RIFFLE_COMPLETE" });
+  const onRiffleComplete = useCallback((to?: number) => {
+    dispatch({ type: "RIFFLE_COMPLETE", to });
   }, []);
 
   // Keyboard. Native repeats only tell us that a key is still physically
@@ -1605,13 +1625,30 @@ export function BookStage({
       document.removeEventListener("pointerdown", onPointerDownOutside);
   }, [shortcutsOpen]);
 
-  // Every completed button activation is one relative turn intent. Drain at
-  // most one valid entry per resting boundary so rapid taps remain distinct,
-  // ordered page flips instead of collapsing into a jump. Impossible entries
-  // at a physical boundary are discarded without blocking later input.
+  // Every completed button activation is one relative turn intent, and a leaf
+  // of its own. While paper is in the air, one the same way goes up behind it
+  // at once; one the other way, or to a page not captured yet, waits for the
+  // paper to land, which then hurries. Impossible entries at a physical
+  // boundary are discarded without blocking later input.
   useEffect(() => {
     if (modeLocked) return;
-    if (busy || launchingTurn.current || pendingTarget.current !== null) return;
+    if (launchingTurn.current || pendingTarget.current !== null) return;
+    if (airborne) {
+      if (state.dragging) return;
+      const landing = landingSpread(state);
+      while (tapQueue.current.length > 0) {
+        const offset = tapQueue.current[0]!;
+        const to = landing + offset;
+        if (to >= 0 && to < TOTAL) {
+          if (followTurn(offset)) tapQueue.current.shift();
+          else motion.hurried = true;
+          return;
+        }
+        tapQueue.current.shift();
+      }
+      return;
+    }
+    if (busy) return;
     while (tapQueue.current.length > 0) {
       const offset = tapQueue.current[0]!;
       const to = Math.min(Math.max(currentSpread + offset, 0), TOTAL - 1);
@@ -1622,7 +1659,18 @@ export function BookStage({
       if (launchTurn(to)) tapQueue.current.shift();
       return;
     }
-  }, [busy, currentSpread, modeLocked, launchTurn, refreshesLanded, tapRevision]);
+  }, [
+    airborne,
+    busy,
+    currentSpread,
+    followTurn,
+    launchTurn,
+    modeLocked,
+    motion,
+    refreshesLanded,
+    state,
+    tapRevision,
+  ]);
 
   // A held arrow advances once at each resting boundary. Deliberate absolute
   // navigation and finite button taps win first, and the synchronous launch

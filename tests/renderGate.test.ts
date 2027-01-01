@@ -298,6 +298,17 @@ describe("render gate frames", () => {
     expect(run(3)).toEqual([true, true, false]);
   });
 
+  it("takes no account of a clock the scene says nothing follows", () => {
+    const { mesh, run, none } = gated();
+    const uniforms = { uTime: { value: 0 }, uHeat: { value: 0 } };
+    (mesh as THREE.Mesh).material = new THREE.ShaderMaterial({ uniforms });
+    expect(run(3)).toEqual([true, false, false]);
+    uniforms.uTime.value = 1;
+    expect(run(2)).toEqual(none(2));
+    uniforms.uHeat.value = 1;
+    expect(run(2)).toEqual([true, false]);
+  });
+
   it("draws after invalidation (a restored context)", () => {
     const { gate, run } = gated();
     gate.invalidate();

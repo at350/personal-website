@@ -17,7 +17,7 @@ vi.mock("@/book3d/htmlToImageRaster", () => ({
   rasterizeWithHtmlToImage: raster.rasterizeWithHtmlToImage,
 }));
 vi.mock("@/magazine/issue-map", () => ({
-  ISSUE: Array.from({ length: 11 }, (_, spread) => ({
+  ISSUE: Array.from({ length: 10 }, (_, spread) => ({
     Component: () => (
       <div>
         <p>spread {spread}</p>
@@ -303,10 +303,10 @@ describe("capturing the rest at rest", () => {
     await settle(12);
     expect(drawn()).toHaveLength(paused);
 
-    store.prefetchAround(9);
+    store.prefetchAround(8);
     act(() => store.allowTextureWarming(true));
     await until(() => drawn().length > paused);
-    expect(drawn()[paused]).toBe("9:verso");
+    expect(drawn()[paused]).toBe("8:verso");
   });
 
   it("waits out a book the pointer is moving", async () => {
@@ -335,7 +335,7 @@ describe("capturing the rest at rest", () => {
       });
     await ask(["1:verso", "1:recto", "2:verso", "2:recto"]);
     await until(() => drawn().length === 3);
-    await ask(["9:verso"]);
+    await ask(["8:verso"]);
     // Whoever asked first is told at once, not when what was begun is done.
     expect(answers[0]).toBe(false);
     await until(() => answers.length === 2);
@@ -344,7 +344,7 @@ describe("capturing the rest at rest", () => {
     held.forEach(({ resolve }) => resolve(canvas()));
     // It is still kept.
     await until(() => store.pageTexturesReady(["1:verso", "1:recto"]));
-    expect(drawn().slice(1)).toEqual(["1:verso", "1:recto", "9:verso"]);
+    expect(drawn().slice(1)).toEqual(["1:verso", "1:recto", "8:verso"]);
   });
 
   it("lets a page that is wanted now go ahead of the queue", async () => {
@@ -358,12 +358,12 @@ describe("capturing the rest at rest", () => {
 
     let landed = false;
     act(() => {
-      void store.requestPageTextures(["9:verso", "9:recto"]).then((ready) => {
+      void store.requestPageTextures(["8:verso", "8:recto"]).then((ready) => {
         landed = ready;
       });
     });
     await until(() => landed);
-    expect(drawn().slice(2)).toEqual(["9:verso", "9:recto"]);
+    expect(drawn().slice(2)).toEqual(["8:verso", "8:recto"]);
     held.resolve(canvas());
   });
 
@@ -472,6 +472,52 @@ describe("a page that does not come out whole", () => {
     expect(store.getPageCanvas("0:recto")).not.toBe(flawed);
   });
 
+  it("is finished ahead of the rest as soon as what it lacked arrives", async () => {
+    const file = deferred<string>();
+    raster.rasterizeFace.mockImplementationOnce(
+      async (_face: HTMLElement, options: { onMissing?: (file: Promise<string>) => void }) => {
+        options.onMissing?.(file.promise);
+        return canvas();
+      },
+    );
+    store.prefetchAround(0);
+    const { onReady } = openFarm(["0:recto"]);
+    await until(() => onReady.mock.calls.length > 0);
+    const flawed = store.getPageCanvas("0:recto");
+    act(() => store.allowTextureWarming(true));
+    await until(() => drawn().length === 3);
+    expect(timesDrawn("0:recto")).toBe(1);
+
+    file.resolve("data:,");
+    await until(() => timesDrawn("0:recto") === 2);
+    await settle();
+    expect(store.getPageCanvas("0:recto")).not.toBe(flawed);
+    expect(store.pageTexturesReady(ALL_PAGE_KEYS)).toBe(false);
+  });
+
+  it("is left alone when what it lacked never arrives", async () => {
+    let giveUp = () => {};
+    const file = new Promise<string>((_, reject) => {
+      giveUp = () => reject(new Error("stalled"));
+    });
+    raster.rasterizeFace.mockImplementation(
+      async (face: HTMLElement, options: { onMissing?: (file: Promise<string>) => void }) => {
+        if (keyOf(face) === "2:recto") options.onMissing?.(file);
+        return canvas();
+      },
+    );
+    store.prefetchAround(0);
+    openFarm(["0:recto"]);
+    act(() => store.allowTextureWarming(true));
+    for (let round = 0; round < 6; round += 1) {
+      await settle(40);
+      await online();
+    }
+    giveUp();
+    await settle(40);
+    expect(timesDrawn("2:recto")).toBe(3);
+  });
+
   it("opens the book although a recapture it came back in the middle of fails", async () => {
     const { onReady, unmount } = openFarm(["7:verso", "7:recto"]);
     await until(() => onReady.mock.calls.length > 0);
@@ -509,5 +555,98 @@ describe("when the short way fails", () => {
     const { onReady } = openFarm(["0:recto"]);
     await until(() => onReady.mock.calls.length > 0);
     expect(store.pageTexturesReady(["0:recto"])).toBe(true);
+  });
+});
+
+describe("when the pages are shown at another size", () => {
+  /** The pixel ratios the faces were drawn at since the last look. */
+  const ratios = () => {
+    const calls = raster.rasterizeFace.mock.calls.map(
+      ([, options]) => (options as { pixelRatio: number }).pixelRatio,
+    );
+    raster.rasterizeFace.mockClear();
+    return calls;
+  };
+  /** Every page drawn, and the reader on the second spread. */
+  const openWhole = async () => {
+    store.prefetchAround(2);
+    const view = openFarm(["2:verso", "2:recto"]);
+    act(() => store.allowTextureWarming(true));
+    await until(() => store.pageTexturesReady(ALL_PAGE_KEYS));
+    await settle(20);
+    expect(ratios()).toEqual(ALL_PAGE_KEYS.map(() => 1));
+    const { CaptureFarm } = store;
+    const opening: string[] = [];
+    const show = (width: number) =>
+      view.rerender(<CaptureFarm displayWidth={width} opening={opening} />);
+    show(640);
+    return { ...view, show };
+  };
+  const rested = () => act(() => vi.advanceTimersByTimeAsync(3_000));
+
+  it("draws them again for a larger window, once it holds still, nearest first", async () => {
+    const { show } = await openWhole();
+    const small = store.getPageCanvas("2:verso");
+    show(800);
+    await act(() => vi.advanceTimersByTimeAsync(500));
+    show(960);
+    await act(() => vi.advanceTimersByTimeAsync(500));
+    expect(ratios()).toEqual([]);
+    // Until then the paper keeps what it has.
+    expect(store.getPageCanvas("2:verso")).toBe(small);
+
+    await act(() => vi.advanceTimersByTimeAsync(400));
+    await until(() => drawn().length === ALL_PAGE_KEYS.length);
+    await rested();
+    expect(drawn()).toEqual(facesByDistance(2));
+    expect(ratios()).toEqual(ALL_PAGE_KEYS.map(() => 1.5));
+    expect(store.getPageCanvas("2:verso")).not.toBe(small);
+  });
+
+  it("leaves them alone for a few pixels", async () => {
+    const { show } = await openWhole();
+    show(643);
+    await rested();
+    expect(ratios()).toEqual([]);
+  });
+
+  it("waits for the book to rest", async () => {
+    const { show } = await openWhole();
+    act(() => store.allowTextureWarming(false));
+    show(960);
+    await rested();
+    expect(ratios()).toEqual([]);
+    act(() => store.allowTextureWarming(true));
+    await rested();
+    expect(ratios()).toEqual(ALL_PAGE_KEYS.map(() => 1.5));
+  });
+
+  it("draws them again on a sharper display, and stops looking when the book leaves", async () => {
+    const queries = new Map<string, Set<() => void>>();
+    vi.stubGlobal("matchMedia", (media: string) => {
+      const listeners = queries.get(media) ?? new Set();
+      queries.set(media, listeners);
+      return {
+        matches: false,
+        media,
+        addEventListener: (_: string, listener: () => void) => listeners.add(listener),
+        removeEventListener: (_: string, listener: () => void) => listeners.delete(listener),
+      };
+    });
+    const move = (ratio: number) => {
+      const left = [...(queries.get(`(resolution: ${window.devicePixelRatio}dppx)`) ?? [])];
+      vi.stubGlobal("devicePixelRatio", ratio);
+      act(() => left.forEach((listener) => listener()));
+    };
+    const { unmount } = await openWhole();
+    move(2);
+    await rested();
+    expect(ratios()).toEqual(ALL_PAGE_KEYS.map(() => 2));
+    move(1);
+    await rested();
+    expect(ratios()).toEqual(ALL_PAGE_KEYS.map(() => 1));
+
+    unmount();
+    expect([...queries.values()].every((listeners) => listeners.size === 0)).toBe(true);
   });
 });

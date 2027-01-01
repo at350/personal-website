@@ -27,7 +27,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const ROOT = process.cwd();
 const HOUR = 3_600_000;
 
-interface RefreshScript {
+interface PaidLanes {
   anyapiDue: (
     env: Record<string, string>,
     lastAttempt?: unknown,
@@ -37,8 +37,8 @@ interface RefreshScript {
 
 const { anyapiDue } = (await import(
   /* @vite-ignore */
-  pathToFileURL(join(ROOT, "scripts", "refresh-media.mjs")).href
-)) as RefreshScript;
+  pathToFileURL(join(ROOT, "scripts", "lib", "paid-lanes.mjs")).href
+)) as PaidLanes;
 
 describe("anyapiDue", () => {
   const due = (last: unknown, now: string) => anyapiDue({}, last, new Date(now));
@@ -441,13 +441,22 @@ describe("refresh-media, run for real with the network stubbed out", () => {
         .filter(({ feed }) => feed.startsWith("x"))
         .map(({ feed, ok }) => [feed, ok]);
 
-    const down = await refresh(THURSDAY, EVERYTHING, { env });
+    // The captured answer predates the media AnyAPI lists now.
+    const without = await refresh(THURSDAY, EVERYTHING, { env });
     expect(await pictures()).toEqual([["x pictures", false], ["x", true]]);
-    expect(down.output).toMatch(/gave up on pictures.*HTTP 404/);
+    expect(without.output).toContain("lists no media");
 
-    const lookups = { "https://cdn.syndication.twimg.com/": { body: "{}" } };
-    await refresh(MONDAY, { ...EVERYTHING, ...lookups }, { env });
+    const timeline = JSON.parse(fixture("anyapi.x.user_posts.json")) as {
+      output: { data: { tweets: Record<string, unknown>[] } };
+    };
+    const src = "https://pbs.twimg.com/media/new.jpg";
+    for (const tweet of timeline.output.data.tweets) tweet.media = [{ type: "photo", url: src }];
+    const listed = { [X_URL]: { body: JSON.stringify(timeline) } };
+    await refresh(MONDAY, { ...EVERYTHING, ...listed }, { env });
     expect(await pictures()).toEqual([["x pictures", true], ["x", true]]);
+    const posts = from(await read(), "x");
+    expect(posts.length).toBeGreaterThan(0);
+    for (const post of posts) expect(post).toMatchObject({ image: { src } });
   });
 
   it.each<[string, Answer]>([

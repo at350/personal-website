@@ -6,7 +6,7 @@ import {
   spreadFaces,
   turnFaces,
 } from "@/book3d/pageFaces";
-import { createBurnPagePlan } from "@/ignite/IgniteBook";
+import { createBurnPagePlan } from "@/ignite/burnStack";
 import { SPREADS } from "@/magazine/folio";
 
 const LAST = SPREADS.length - 1;
@@ -30,10 +30,10 @@ describe("the faces each moment of the book shows", () => {
       "2:verso", "2:recto", "3:verso", "3:recto", "4:verso",
       "4:recto", "5:verso", "5:recto", "6:verso", "6:recto",
     ]);
-    // Ten crossed sheets, of which the riffle flies 0, 2, 5, 7 and 9.
+    // Nine crossed sheets, of which the riffle flies 0, 2, 4, 6 and 8.
     expect(turnFaces(0, LAST)).toEqual([
-      "0:recto", "1:verso", "2:recto", "3:verso", "5:recto",
-      "6:verso", "7:recto", "8:verso", "9:recto", "10:verso",
+      "0:recto", "1:verso", "2:recto", "3:verso", "4:recto",
+      "5:verso", "6:recto", "7:verso", "8:recto", "9:verso",
     ]);
   });
 

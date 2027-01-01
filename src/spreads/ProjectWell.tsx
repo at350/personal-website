@@ -1,6 +1,7 @@
 import { Link } from "react-router";
 import type { SpreadFaceProps } from "@/magazine/spread-types";
 import type { Project } from "@/lib/content-types";
+import { CaseStudyLink } from "@/components/CaseStudyLink";
 import { ProjectTechnologyList } from "@/components/ProjectTechnologyList";
 import { projects } from "@/lib/content";
 import { withBasePath } from "@/lib/basePath";
@@ -41,6 +42,7 @@ export function ProjectWell({ face, mode }: SpreadFaceProps) {
 
       <p className="proj-feature__summary">{project.summary}</p>
       <p className="proj-feature__detail">{project.detail}</p>
+      <CaseStudyLink project={project} />
 
       <ProjectTechnologyList
         items={project.stack}

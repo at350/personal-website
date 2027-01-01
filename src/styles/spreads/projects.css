@@ -46,6 +46,9 @@
 
 .proj-count__plate {
   min-width: 0;
+}
+
+.proj-count__open {
   display: grid;
   grid-template-rows: 12cqh auto;
   gap: 0.8cqh;
@@ -84,6 +87,48 @@
   font-size: max(11px, 1.35cqw);
   color: var(--red);
   letter-spacing: 0.08em;
+}
+
+a.proj-count__open {
+  text-decoration: none;
+}
+
+/* The pictures that open a case study have a full white edge. */
+a.proj-count__open img {
+  border-color: var(--paper);
+}
+
+a.proj-count__open:is(:hover, :focus-visible) img {
+  border-color: var(--red);
+  outline: 3px solid var(--red);
+}
+
+a.proj-count__open .proj-count__plate-caption {
+  text-decoration: underline;
+  text-underline-offset: 0.25em;
+}
+
+/* The way into a case study: the one solid button on a project page. */
+.proj-case {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  align-self: flex-start;
+  width: fit-content;
+  min-height: 34px;
+  margin-top: 14px;
+  padding: 0 14px;
+  background: var(--ink);
+  color: var(--paper);
+  font-family: var(--font-ui);
+  font-weight: 700;
+  font-size: 14px;
+  text-decoration: none;
+}
+
+.proj-case:is(:hover, :focus-visible) {
+  background: var(--red);
+  color: var(--paper);
 }
 
 /* ————— p.9 · the index ————— */

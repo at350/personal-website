@@ -11,8 +11,8 @@ import { BOOK_MIN_WIDTH } from "@/magazine/viewMode";
 import { routerBasename, withBasePath } from "@/lib/basePath";
 /* The client build and this one hash these to the same name; the press checks
    that every file it asks for is there. */
-import newsreader from "@fontsource-variable/newsreader/files/newsreader-latin-wght-normal.woff2?url";
-import newsreaderItalic from "@fontsource-variable/newsreader/files/newsreader-latin-wght-italic.woff2?url";
+import newsreader from "@fontsource/newsreader/files/newsreader-latin-400-normal.woff2?url";
+import newsreaderItalic from "@fontsource/newsreader/files/newsreader-latin-400-italic.woff2?url";
 
 /** Who gets the book, as autoMode answers it without a stored preference. A
     wrong guess costs a late or an unused file, never a different page. */
@@ -26,7 +26,7 @@ const ZODIAK = file("Zodiak-Variable");
 const MITTEL = file("ApfelGrotezk-Mittel");
 const FETT = file("ApfelGrotezk-Fett");
 
-/** Something on every page is set in these. */
+/** Something on every page of the issue is set in these. */
 const EVERY_PAGE = [file("ServerMono-Regular"), newsreader];
 /** The book's own furniture: its loader and its controls. */
 const EVERY_BOOK = [TANKER, MITTEL];
@@ -42,18 +42,23 @@ const SPREAD_FONTS: Record<string, readonly [first: string[], facing?: string[]]
   features: [[TANKER, file("ApfelGrotezk-Regular")], [FETT]],
   resume: [[TANKER, MITTEL, newsreaderItalic]],
   library: [[TANKER, MITTEL]],
-  dispatches: [[TANKER, ZODIAK, newsreaderItalic]],
   letters: [[ZODIAK, MITTEL, FETT]],
 };
-const ARTICLE_FONTS = [ZODIAK, newsreaderItalic];
+/** All that a page standing alone is set in. A case study has no mono type. */
+const ARTICLE_FONTS = {
+  article: [...EVERY_PAGE, ZODIAK, newsreaderItalic],
+  case: [newsreader, TANKER, ZODIAK, file("ApfelGrotezk-Regular")],
+};
+/** A spread by its number, or one of the pages that stand alone. */
+type Opening = number | keyof typeof ARTICLE_FONTS;
 
 const fontLink = (href: string, media = "") =>
   `<link rel="preload" as="font" type="font/woff2" crossorigin="" href="${href}"${media}/>`;
 
 /** The fonts of the spread, or the article, a page opens on. */
-export function fontLinks(opening: number | "article"): string {
-  if (opening === "article") {
-    return [...EVERY_PAGE, ...ARTICLE_FONTS].map((href) => fontLink(href)).join("");
+export function fontLinks(opening: Opening): string {
+  if (typeof opening === "string") {
+    return ARTICLE_FONTS[opening].map((href) => fontLink(href)).join("");
   }
   const [first, facing = []] = SPREAD_FONTS[SPREADS[opening]!.id] ?? [[]];
   const everyone = [...EVERY_PAGE, ...first];
@@ -69,18 +74,21 @@ export function fontLinks(opening: number | "article"): string {
 /** React writes a preload link for every eager <img> ahead of the tree. */
 const HOISTED = /^(?:<link rel="preload" as="image"[^>]*>)+/;
 
+/** The links React wrote for the eager pictures of a printed page. */
+export const hoistedPictures = (html: string) => HOISTED.exec(html)?.[0] ?? "";
+
 const picturesOn = ({ spread, side }: FaceDef) =>
-  HOISTED.exec(
+  hoistedPictures(
     renderToString(
       <StaticRouter basename={routerBasename()} location={withBasePath("/")}>
         <PageFace spread={spread} side={side} mode="book" />
       </StaticRouter>,
     ),
-  )?.[0] ?? "";
+  );
 
-/** The pictures on the spread a page opens on. An article has none. */
-export function pictureLinks(opening: number | "article"): string {
-  return FACES.filter((face) => face.spread === opening)
+/** The pictures on the spread a page opens on. */
+export function pictureLinks(spread: number): string {
+  return FACES.filter((face) => face.spread === spread)
     .map(picturesOn)
     .map((links, page) => (page === 0 ? links : links.replaceAll("/>", `${BOOK}/>`)))
     .join("");

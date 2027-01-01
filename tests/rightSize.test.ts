@@ -55,7 +55,10 @@ const script = (name: string) =>
 const loadLib = async () =>
   (await import(/* @vite-ignore */ script("lib/right-size.mjs"))) as RightSize;
 const loadRefresh = async () =>
-  (await import(/* @vite-ignore */ script("refresh-media.mjs"))) as RefreshScript;
+  ({
+    ...(await import(/* @vite-ignore */ script("lib/thumbnails.mjs"))),
+    ...(await import(/* @vite-ignore */ script("lib/snapshot.mjs"))),
+  }) as RefreshScript;
 
 /** Deterministic noise: a photo-like image that does not compress to nothing. */
 function noise(width: number, height: number, channels: 3 | 4 = 3) {
@@ -439,6 +442,39 @@ describe("refresh-media thumbnails", { timeout: 60_000 }, () => {
     expect(third.items[1]).toEqual({ id: "poster" });
     expect(warn).toHaveBeenCalledTimes(1);
     await expectNoMissingFiles(third.items);
+  });
+
+  it("keeps the published picture when its host does not answer", async () => {
+    const { settleItems } = await loadRefresh();
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const photo = await noise(1600, 1200).jpeg({ quality: 90 }).toBuffer();
+    const poster = await noise(120, 180).jpeg({ quality: 90 }).toBuffer();
+    // LinkedIn signs its addresses afresh for each answer.
+    const feed = (signature: number) => [
+      item("photo", `https://example.com/photo.jpg?t=${signature}`),
+      item("poster", "https://example.com/poster.jpg"),
+    ];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) =>
+        new Response(new Uint8Array(url.includes("photo") ? photo : poster)),
+      ),
+    );
+    const first = await settleItems([], feed(1), { dir });
+    const published = structuredClone(first.items);
+    const kept = await files();
+    expect(kept).toHaveLength(3);
+
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("", { status: 503 })));
+    const added = item("new", "https://example.com/new.jpg");
+    const second = await settleItems(first.items, [...feed(2), added], { dir });
+    expect(second.items).toEqual([...published, added]);
+    expect(second.thumbs).toEqual({ mirrored: 0, kept: 1 });
+    expect(await files()).toEqual(kept);
+    expect(warn).toHaveBeenCalledTimes(3);
+    // The host alone failed, so there is nothing to publish.
+    expect((await settleItems(first.items, feed(3), { dir })).unchanged).toBe(true);
+    await expectNoMissingFiles(first.items);
   });
 
   it("publishes nothing that is not a picture, whatever it is called", async () => {

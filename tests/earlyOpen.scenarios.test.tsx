@@ -29,7 +29,7 @@ describe("the gate", () => {
   it("opens on its own pages and stays open through a resize", async () => {
     const book = await openBook({ opening: 0, latency: () => 6 });
     await ready(book);
-    expect(book.have().length).toBeLessThan(20);
+    expect(book.have().length).toBeLessThan(18);
     for (const width of [1100, 1700, 1440]) {
       await book.act(() => {
         window.innerWidth = width;
@@ -59,8 +59,8 @@ describe("the gate", () => {
   it("opens under StrictMode, taking each page once", async () => {
     const book = await openBook({ opening: 0, strict: true, latency: () => 3 });
     await ready(book);
-    await book.until(() => book.have().length === 20);
-    expect(book.have().length).toBe(20);
+    await book.until(() => book.have().length === 18);
+    expect(book.have().length).toBe(18);
     const taken = book.captures.map((entry) => entry.key);
     expect(taken.length).toBe(new Set(taken).size);
   });
@@ -157,13 +157,13 @@ describe("going somewhere before its pages exist", () => {
     await book.pass(2);
     await book.act(() => {
       if (how === "End") key("End");
-      else book.host().setTarget(10);
+      else book.host().setTarget(9);
     });
     let lifted = false;
     expect(
       await book.until(() => {
         lifted ||= book.scene()!.motion.dragging;
-        return book.current() === 10 && !book.busy();
+        return book.current() === 9 && !book.busy();
       }, 900),
     ).toBeGreaterThan(0);
     expect(lifted).toBe(false);
@@ -227,9 +227,9 @@ describe("the background", () => {
     let busy = 0;
     await book.until(() => {
       if (book.busy()) busy += 1;
-      return book.have().length === 20;
+      return book.have().length === 18;
     });
-    expect(book.have().length).toBe(20);
+    expect(book.have().length).toBe(18);
     expect(busy).toBe(0);
   });
 
@@ -260,20 +260,20 @@ describe("the background", () => {
     const before = book.captures.length;
     await follow(60);
     expect(book.captures.length - before).toBe(0);
-    await book.until(() => book.have().length === 20);
-    expect(book.have().length).toBe(20);
+    await book.until(() => book.have().length === 18);
+    expect(book.have().length).toBe(18);
   });
 
   it("still gets done under a restless hand on the live page", async () => {
     const book = await openBook({ opening: 0, latency: () => 3 });
     await ready(book);
-    for (let i = 0; i < 700 && book.have().length < 20; i += 1) {
+    for (let i = 0; i < 700 && book.have().length < 18; i += 1) {
       await book.act(() =>
         fireEvent.pointerMove(book.stage(), { clientX: 700 + (i % 40), clientY: 450 }),
       );
       await book.pass(1);
     }
-    expect(book.have().length).toBe(20);
+    expect(book.have().length).toBe(18);
   });
 });
 
@@ -299,12 +299,12 @@ describe("pages whose textures have fallen behind", () => {
     async (opening) => {
       const book = await openBook({ opening, latency: () => 6 });
       await ready(book);
-      await book.until(() => book.have().length === 20);
+      await book.until(() => book.have().length === 18);
       await book.act(() => book.host().setPresent(false));
       await book.pass(60);
       await book.act(() => book.host().setPresent(true));
       expect(book.loading()).toBe(false);
-      expect(book.have().length).toBe(20);
+      expect(book.have().length).toBe(18);
     },
   );
 
@@ -358,7 +358,7 @@ describe("pages whose textures have fallen behind", () => {
           failing && name.startsWith("4:") ? Promise.reject(new Error("raster")) : null,
       });
       await ready(book);
-      await book.until(() => book.have().length === 20);
+      await book.until(() => book.have().length === 18);
       await book.act(() => hover(book, true));
       await book.pass(40);
       failing = true;

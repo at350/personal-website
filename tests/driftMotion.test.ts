@@ -1,16 +1,18 @@
 import { describe, expect, it } from "vitest";
 import { LEAF_ROWS, LEAF_SEGMENTS, type LeafVertex } from "@/book3d/bend";
 import { PaperSheet } from "@/book3d/paperPhysics";
+import { stepDriftField } from "@/drift/driftField";
 import {
-  DRIFT_SHEET_MAX_DEVIATION,
-  createDriftField,
   driftLeafFlex,
   recordDriftDeviation,
-  stepDriftField,
   writeDriftLeafGuide,
+} from "@/drift/driftSheet";
+import {
+  createDriftField,
   type DriftLeafState,
   type DriftPointerInput,
-} from "@/drift/driftField";
+} from "@/drift/driftState";
+import { DRIFT_SHEET_MAX_DEVIATION } from "@/drift/driftTuning";
 
 /* Drift is meant to read as weather. It is easy to buy the no-clipping
    guarantee by quietly taking the motion away — pages pressed flat and stiff
@@ -31,6 +33,7 @@ const input = (over: Partial<DriftPointerInput> = {}): DriftPointerInput => ({
   screenY: 0,
   inside: false,
   pressed: false,
+  tapped: false,
   shift: 0,
   cameraDistance: 2300,
   viewportWidth: 1440,
@@ -161,6 +164,7 @@ describe("drift motion", { timeout: 60_000 }, () => {
       input({
         inside: true,
         pressed: frame % 90 === 0,
+        tapped: frame % 90 === 1,
         screenX: Math.sin(frame / 26) * 420,
         screenY: Math.cos(frame / 19) * 240,
       }),
@@ -181,6 +185,7 @@ describe("drift motion", { timeout: 60_000 }, () => {
       input({
         inside: true,
         pressed: frame % 90 === 0,
+        tapped: frame % 90 === 1,
         screenX: Math.sin(frame / 26) * 420,
         screenY: Math.cos(frame / 19) * 240,
       }),

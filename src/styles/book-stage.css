@@ -147,18 +147,27 @@
   background: linear-gradient(to right, rgba(14, 14, 12, 0.085), transparent 9%);
 }
 
-/* Fore-edge drag zones: instant grab, so they must stay narrow enough not to
-   sit over page content people want to click — 40px over the paper, and out
-   across the full grab margin beside it. */
+/* Fore-edge drag zones: instant grab, so they must not sit over anything on the
+   page that people want to click. The page keeps a margin of 7% of its width,
+   so a zone takes 40px of paper in a big window and stays inside that margin
+   in a small one, and goes out across the full 48px grab margin beside it.
+   The page's width here is the one usePageSize (BookStage) works out. */
 .bstage__edge {
+  --page-width: min(46vw, 66vh, 50vw - 80px);
+  --over-paper: min(40px, 0.065 * var(--page-width));
   position: absolute;
   top: 50%;
   transform: translateY(-50%);
-  width: 88px;
+  width: calc(48px + var(--over-paper));
   height: min(78vh, 900px);
   z-index: 10;
   cursor: grab;
   touch-action: none;
+}
+
+/* BookStage starts this one 40px in from the paper's edge. */
+.bstage__edge--fore {
+  margin-left: calc(40px - var(--over-paper));
 }
 
 .bstage__edge:active {

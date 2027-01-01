@@ -10,6 +10,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import sharp from "sharp";
 import { withPolicy } from "./content-policy.mjs";
 import { inlineScript } from "./inline-script.mjs";
 
@@ -115,8 +116,17 @@ export function rfc822Day(isoDay) {
   return new Date(`${isoDay}T00:00:00Z`).toUTCString();
 }
 
+/** A dispatch as the HTML a feed reader shows: the dek, then the body, as on
+    its own page. The copy is escaped as text, so it can never hold the "]]>"
+    that would close the CDATA section around it early. */
+function articleFor({ dek, body }) {
+  return [`<p><em>${escape(dek)}</em></p>`, ...body.map((text) => `<p>${escape(text)}</p>`)].join("\n");
+}
+
 /** The dispatches feed. The self link and the language are what feed
-    validators ask for, and each item's pubDate lets a reader order it. */
+    validators ask for, and each item's pubDate lets a reader order it. The
+    description is the summary a list shows; content:encoded carries the whole
+    dispatch, so it can be read in the feed reader. */
 export function feedFor(site, feed, dispatches) {
   const items = dispatches
     .map(
@@ -126,12 +136,13 @@ export function feedFor(site, feed, dispatches) {
       <guid>${site}/writing/${d.id}</guid>
       <pubDate>${rfc822Day(d.published)}</pubDate>
       <description>${escape(d.dek)}</description>
+      <content:encoded><![CDATA[${articleFor(d)}]]></content:encoded>
     </item>`,
     )
     .join("\n");
 
   return `<?xml version="1.0" encoding="UTF-8"?>
-<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:content="http://purl.org/rss/1.0/modules/content/">
   <channel>
     <title>${escape(feed.title)}</title>
     <link>${site}</link>
@@ -165,6 +176,11 @@ Sitemap: ${site}/sitemap.xml
 `;
 }
 
+/** One share card: the picture cut to the card's shape from its top edge,
+    where these pictures keep their names and their subjects. */
+export const cutShareImage = (source, { width, height }) =>
+  sharp(source).resize(width, height, { fit: "cover", position: "top" }).jpeg({ quality: 82, mozjpeg: true });
+
 async function main() {
   const root = process.cwd();
   const dist = resolve(root, "dist");
@@ -186,7 +202,7 @@ async function main() {
     console.error(error);
     process.exit(1);
   }
-  const { render, staticRoutes, sitemapRoutes, pictureHosts, dispatches, FEED, SITE_URL: SITE } = press;
+  const { render, staticRoutes, sitemapRoutes, pictureHosts, dispatches, shareCuts, FEED, SITE_URL: SITE } = press;
 
   const shellPath = resolve(dist, "index.html");
   if (!existsSync(shellPath)) {
@@ -227,6 +243,12 @@ async function main() {
     }
   }
 
+  for (const cut of shareCuts) {
+    const file = resolve(dist, cut.file.slice(1));
+    mkdirSync(dirname(file), { recursive: true });
+    await cutShareImage(resolve(dist, cut.source.slice(1)), cut).toFile(file);
+  }
+
   /* GitHub Pages has no rewrite layer: an unknown path is served this file
      with a 404 status, and the app decides what to show. It stays a plain shell, default head and empty
      root, because there is no page to print. */
@@ -239,7 +261,7 @@ async function main() {
   writeFileSync(resolve(dist, "robots.txt"), robotsFor(SITE));
 
   console.log(
-    `prerender: ${routes.length} routes printed (${listed.length} in the sitemap), plus 404.html, rss.xml, sitemap.xml and robots.txt`,
+    `prerender: ${routes.length} routes printed (${listed.length} in the sitemap), plus ${shareCuts.length} share cards, 404.html, rss.xml, sitemap.xml and robots.txt`,
   );
 }
 

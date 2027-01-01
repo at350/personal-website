@@ -1,23 +1,20 @@
-import { useEffect, useRef } from "react";
-import { Link, useNavigationType, useParams } from "react-router";
+import { Link, useParams } from "react-router";
 import { dispatches } from "@/lib/content";
+import { bookLocationForFace, faceForSpread, spreadForRoute } from "@/magazine/folio";
+import { useOpenAtTitle } from "@/lib/useOpenAtTitle";
 import { DropCapText } from "@/components/furniture/DropCapText";
 import { EndMark } from "@/components/furniture/EndMark";
 import { NotFound } from "./NotFound";
 import "@/styles/routes.css";
 
+/** The colophon lists the notes: the second page of the contact spread. */
+const COLOPHON = bookLocationForFace(faceForSpread(spreadForRoute("/colophon")) + 1);
+
 /** A dispatch as its own quiet reading page, laid over the void. */
 export function WritingPage() {
   const { slug } = useParams();
   const dispatch = dispatches.find((d) => d.id === slug);
-  const titleRef = useRef<HTMLHeadingElement>(null);
-  /* The link that opened the note left with the page it was on. The focus goes
-     to the title, so a screen reader reads that and Tab goes on from there. A
-     note opened by its address starts at the top, as any page does. */
-  const followed = useNavigationType() === "PUSH";
-  useEffect(() => {
-    if (followed) titleRef.current?.focus();
-  }, [followed, slug]);
+  const titleRef = useOpenAtTitle(slug);
   if (!dispatch) return <NotFound />;
 
   return (
@@ -34,7 +31,7 @@ export function WritingPage() {
           </p>
         ))}
         <footer className="reading__footer">
-          <Link to="/writing" className="mono-label">
+          <Link to={COLOPHON.pathname} state={COLOPHON.state} className="mono-label">
             Back to the issue
           </Link>
         </footer>

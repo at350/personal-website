@@ -3,6 +3,7 @@
 
 import {
   createRiffleTransition,
+  followRiffle,
   type RiffleTransition,
 } from "./riffle";
 
@@ -20,7 +21,8 @@ export interface EngineState {
   dragging: boolean;
   /** Where the in-flight sheet should spring to once released / auto-turning. */
   settleTarget: 0 | 1 | null;
-  /** One bounded, concurrent packet for a non-adjacent TURN. */
+  /** Leaves that fly together: a non-adjacent TURN, or the ones a FOLLOW sent
+      after a leaf still in the air. */
   riffle: RiffleTransition | null;
 }
 
@@ -29,8 +31,11 @@ export type EngineEvent =
   | { type: "DRAG_MOVE"; progress: number }
   | { type: "DRAG_END"; velocity: number }
   | { type: "TURN"; to: number }
+  /** One more page the same way, without waiting for the paper in the air. */
+  | { type: "FOLLOW"; direction: 1 | -1 }
   | { type: "TICK_COMPLETE" }
-  | { type: "RIFFLE_COMPLETE" };
+  /** `to` is where the packet that landed was going. */
+  | { type: "RIFFLE_COMPLETE"; to?: number };
 
 export const initialEngineState = (spread = 0): EngineState => ({
   current: spread,
@@ -94,6 +99,18 @@ export function reduce(state: EngineState, event: EngineEvent, total: number): E
       return startAutoTurn(state, direction);
     }
 
+    case "FOLLOW": {
+      // The paper came down while the reader pressed: this is a turn of its own.
+      if (state.sheet === null && state.riffle === null) {
+        return reduce(state, { type: "TURN", to: state.current + event.direction }, total);
+      }
+      if (!canFollow(state, event.direction, total)) return state;
+      return {
+        ...state,
+        riffle: followRiffle(state.riffle, landingSpread(state), event.direction),
+      };
+    }
+
     case "TICK_COMPLETE": {
       if (state.sheet === null || state.settleTarget === null) return state;
       const flipped = state.settleTarget === 1;
@@ -103,7 +120,8 @@ export function reduce(state: EngineState, event: EngineEvent, total: number): E
         current: landed,
         sheet: null,
         progress: 0,
-        direction: 0,
+        // The leaves behind it are still on their way.
+        direction: state.riffle?.direction ?? 0,
         settleTarget: null,
       };
       return rest;
@@ -111,6 +129,8 @@ export function reduce(state: EngineState, event: EngineEvent, total: number): E
 
     case "RIFFLE_COMPLETE": {
       if (state.riffle === null) return state;
+      // A leaf joined the packet as it landed, and has yet to fly.
+      if (event.to !== undefined && event.to !== state.riffle.to) return state;
       return initialEngineState(state.riffle.to);
     }
 
@@ -129,6 +149,22 @@ export function landingSpread(state: EngineState): number {
     return state.settleTarget === 1 ? state.sheet + 1 : state.sheet;
   }
   return state.current;
+}
+
+/** Whether another leaf can go over behind the ones in the air. It has to go
+    their way, and a leaf that falls back to where it came from leads nowhere. */
+export function canFollow(
+  state: EngineState,
+  direction: 1 | -1,
+  total: number,
+): boolean {
+  if (state.dragging || state.direction !== direction) return false;
+  if (state.riffle === null) {
+    if (state.sheet === null || state.settleTarget === null) return false;
+    if (state.settleTarget !== (direction === 1 ? 1 : 0)) return false;
+  }
+  const to = landingSpread(state) + direction;
+  return to >= 0 && to < total;
 }
 
 function startAutoTurn(state: EngineState, direction: 1 | -1): EngineState {

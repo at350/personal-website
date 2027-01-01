@@ -13,25 +13,28 @@ import { renderToStaticMarkup, renderToString } from "react-dom/server";
 import type { ReactNode } from "react";
 import { Route, Routes, StaticRouter } from "react-router";
 import { ReaderView } from "@/routes/ReaderView";
+import { CaseStudyPage } from "@/routes/CaseStudyPage";
 import { WritingPage } from "@/routes/WritingPage";
 import { SinglePageView } from "@/single/SinglePageView";
 import { spreadFaces } from "@/book3d/pageFaces";
 import { EntryStage } from "@/components/EntryLoader";
 import { items } from "virtual:media-library";
 import { SPREADS, isKnownRoute, spreadForRoute } from "@/magazine/folio";
+import { caseStudies, caseStudyPath } from "@/lib/case-studies";
 import { dispatches, siteMeta } from "@/lib/content";
 import { routerBasename, withBasePath } from "@/lib/basePath";
 import { FEED, SITE_URL, metaForPath } from "@/lib/route-meta";
+import { shareCuts } from "@/lib/share-image";
 import { renderHead } from "./head";
-import { fontLinks, pictureLinks } from "./openingFiles";
+import { fontLinks, hoistedPictures, pictureLinks } from "./openingFiles";
 
-/* The feed writer lives outside the bundle and needs the same dispatch list,
-   site copy and feed address the pages were printed from, so they ship out
-   with it. */
-export { dispatches, siteMeta, SITE_URL, FEED };
+/* The feed writer and the share card cutter live outside the bundle and need
+   the same dispatch list, site copy, feed address and card list the pages were
+   printed from, so they ship out with it. */
+export { dispatches, siteMeta, SITE_URL, FEED, shareCuts };
 
 /** Every URL that gets its own static document: each spread's route and its
-    aliases, the linear reader, and one page per dispatch. Derived, never
+    aliases, the linear reader, and one page per dispatch and case study. Derived, never
     listed by hand, so a new spread or dispatch is printed on the next build. */
 export function staticRoutes(): string[] {
   const spreadRoutes = SPREADS.flatMap((def) =>
@@ -41,6 +44,7 @@ export function staticRoutes(): string[] {
     ...spreadRoutes,
     "/reader",
     ...dispatches.map((d) => `/writing/${d.id}`),
+    ...caseStudies.map((study) => caseStudyPath(study.id)),
   ];
 }
 
@@ -79,7 +83,10 @@ export interface PrerenderedRoute {
   standsIn: boolean;
 }
 
-const isDispatchRoute = (pathname: string) => pathname.startsWith("/writing/");
+const isCaseStudyRoute = (pathname: string) => pathname.startsWith("/projects/");
+/** The routes that are one standing page and not the issue. */
+const isArticleRoute = (pathname: string) =>
+  pathname.startsWith("/writing/") || isCaseStudyRoute(pathname);
 
 /** How the wrapper opens in the rendered string; the seam the resource links
     React hoists ahead of the tree are cut at. */
@@ -120,7 +127,7 @@ const WALL_ROUTE = SPREADS.find((def) => def.id === "library")!.route;
     it can stay up until then: an article for everyone, the stack for a visitor
     on reduced motion who opened it at the top. The rules are in index.html. */
 function stillFor(pathname: string): string | undefined {
-  if (isDispatchRoute(pathname)) return "article";
+  if (isArticleRoute(pathname)) return "article";
   if (pathname === "/reader") return "reader";
   return pathname === "/" ? "cover" : undefined;
 }
@@ -130,13 +137,14 @@ export function render(pathname: string): PrerenderedRoute {
     throw new Error(`"${pathname}" is not a static route and is never prerendered`);
   }
 
-  /* A dispatch stands alone as its reading page — matched through a Route so
+  /* A dispatch or a case study stands alone as its own page — matched through a Route so
      useParams hands it the slug, exactly as the app does. Every other route
      prints the whole issue as the stacked reader: the static document has no
      mode to switch to, so the mast shows no buttons at all. */
-  const page = isDispatchRoute(pathname) ? (
+  const page = isArticleRoute(pathname) ? (
     <Routes>
       <Route path="/writing/:slug" element={<WritingPage />} />
+      <Route path="/projects/:id" element={<CaseStudyPage />} />
     </Routes>
   ) : (
     <ReaderView canOpenBook={false} onOpenBook={() => undefined} />
@@ -153,8 +161,14 @@ export function render(pathname: string): PrerenderedRoute {
   // The router's own test for "this path opens the issue" (App.tsx).
   const opensIssue = isKnownRoute(pathname);
   const spread = spreadForRoute(pathname);
-  const opening = isDispatchRoute(pathname) ? "article" : spread;
-  const pictures = pictureLinks(opening);
+  const opening = isCaseStudyRoute(pathname)
+    ? "case"
+    : isArticleRoute(pathname)
+      ? "article"
+      : spread;
+  /* An article's markup is the page everyone reads, so its own eager pictures
+     are the ones to fetch: a case study's first, right under its title. */
+  const pictures = isArticleRoute(pathname) ? hoistedPictures(stack) : pictureLinks(spread);
 
   return {
     standsIn: still === "cover" || still === "reader",

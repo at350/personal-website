@@ -6,7 +6,8 @@
 
    The book opens as soon as the faces it opens on are captured. The others
    follow while the reader is at rest, nearest first; a turn or a mode that
-   needs one sooner asks for it (pageFaces.ts knows which). */
+   needs one sooner asks for it (pageFaces.ts knows which). A window made
+   larger, or moved to a sharper display, has them drawn again the same way. */
 
 import { useEffect, useLayoutEffect, useSyncExternalStore } from "react";
 import { FACES, type PageSide } from "@/magazine/folio";
@@ -62,10 +63,13 @@ export function capturePixelRatio(
 /* Rasters only: three.js arrives with the scene chunk while the first of these
    are being drawn, and pageTextureStore.ts wraps them for the GPU over there. */
 const cache = new Map<string, HTMLCanvasElement>();
+/** The pixel ratio each face in the store was drawn at. */
+const drawnAt = new Map<string, number>();
 let releaseTexture: (canvas: HTMLCanvasElement) => void = () => {};
 /** Faces that have not come out whole, and how often each has been tried: a
     line that drops for a moment takes fonts and pictures with it, or the whole
-    page. The background draws them again (`facesToWarm`). */
+    page. The background draws them again (`facesToWarm`). Back at 0, what one of
+    them lacked has come since. */
 const unfinished = new Map<string, number>();
 /** What became of a capture: a picture in the store, none worth keeping, or a
     book that left the page before there was one. */
@@ -255,25 +259,32 @@ interface Drawing {
   /** What is wrong with it: a font or a picture is missing, or there is
       nothing on it at all. */
   flaw: "gaps" | "blank" | null;
+  /** Whether anything it lacks came after all, once that is known. */
+  completed?: Promise<boolean>;
 }
 
-async function rasterize(face: HTMLElement): Promise<Drawing> {
+async function rasterize(face: HTMLElement, pixelRatio: number): Promise<Drawing> {
   const options: FaceRasterOptions = {
-    pixelRatio: capturePixelRatio(),
+    pixelRatio,
     width: CAPTURE_W,
     height: CAPTURE_H,
     backgroundColor: "#ffffff",
     imagePlaceholder: IMAGE_PLACEHOLDER,
   };
   try {
-    let missing = 0;
+    const missing: (Promise<string> | undefined)[] = [];
     const canvas = await rasterizeFace(face, {
       ...options,
-      onMissing: () => {
-        missing += 1;
+      onMissing: (file) => {
+        missing.push(file);
       },
     });
-    if (!canvasLooksBlank(canvas)) return { canvas, flaw: missing > 0 ? "gaps" : null };
+    if (!canvasLooksBlank(canvas)) {
+      if (missing.length === 0) return { canvas, flaw: null };
+      const files = Promise.allSettled(missing.filter((file) => file !== undefined));
+      const completed = files.then((all) => all.some(({ status }) => status === "fulfilled"));
+      return { canvas, flaw: "gaps", completed };
+    }
   } catch (error) {
     if (import.meta.env.DEV && !import.meta.env.TEST) {
       console.warn("The page rasterizer failed; trying html-to-image.", error);
@@ -325,10 +336,14 @@ function inTime<T>(drawing: Promise<T>): Promise<T> {
 }
 
 /** The face drawn, or null when it could not be. */
-async function drawFace(face: HTMLElement, key: string): Promise<Drawing | null> {
+async function drawFace(
+  face: HTMLElement,
+  key: string,
+): Promise<(Drawing & { ratio: number }) | null> {
   try {
     await settleFace(face, key);
-    return await inTime(rasterize(face));
+    const ratio = capturePixelRatio();
+    return { ...(await inTime(rasterize(face, ratio))), ratio };
   } catch {
     if (import.meta.env.DEV && !import.meta.env.TEST) {
       console.warn(`Page texture capture failed: ${key}`);
@@ -338,9 +353,10 @@ async function drawFace(face: HTMLElement, key: string): Promise<Drawing | null>
 }
 
 /** Puts a picture on the mesh, and frees the one it replaces. */
-function keep(key: string, canvas: HTMLCanvasElement) {
+function keep(key: string, canvas: HTMLCanvasElement, ratio: number) {
   const replaced = cache.get(key);
   cache.set(key, canvas);
+  drawnAt.set(key, ratio);
   listeners.forEach((fn) => fn());
   if (replaced) releaseTexture(replaced);
 }
@@ -362,10 +378,13 @@ function capture(key: string): Promise<Outcome> {
       if (epoch !== textureEpoch) return "gone";
       if (drawing && !drawing.flaw) unfinished.delete(key);
       else unfinished.set(key, (unfinished.get(key) ?? 0) + 1);
+      void drawing?.completed?.then((came) => {
+        if (came && epoch === textureEpoch) drawAgainFirst(key);
+      });
       // A page with a hole in it is still what the live one looks like. A
       // blank one is not, so whatever is on the mesh is better.
       if (!drawing || (drawing.flaw === "blank" && cache.has(key))) return "failed";
-      keep(key, drawing.canvas);
+      keep(key, drawing.canvas, drawing.ratio);
       return "kept";
     }
   })().finally(() => {
@@ -384,7 +403,7 @@ async function show(key: string): Promise<void> {
   if (cache.has(key)) return;
   // White paper counts as a picture: the entry screen must never trap a reader
   // because one page would not be drawn.
-  if ((await capture(key)) === "failed" && !cache.has(key)) keep(key, blankPaper());
+  if ((await capture(key)) === "failed" && !cache.has(key)) keep(key, blankPaper(), capturePixelRatio());
 }
 
 /** Captures these faces now, two at a time to limit main-thread spikes, for as
@@ -495,6 +514,17 @@ async function restfulMoment(): Promise<void> {
   } while (!warmingAllowed || easing() > 0);
 }
 
+let lineIsBack = () => {};
+
+/** A face was drawn with a hole in it, and what belongs there is here now. It
+    may well be the page being read. */
+function drawAgainFirst(key: string) {
+  if (!unfinished.has(key)) return;
+  unfinished.set(key, 0);
+  lineIsBack();
+  if (warmingAllowed) void warmFaces();
+}
+
 /** Resolves when it is worth asking the network again. */
 function lineBack(): Promise<void> {
   const patience = pause;
@@ -507,20 +537,62 @@ function lineBack(): Promise<void> {
     };
     const timer = window.setTimeout(done, patience);
     window.addEventListener("online", done);
+    lineIsBack = done;
   });
 }
 
-/** What is left to capture, nearest to the reader first; faces that have been
-    tried already come after those that have not. For a reader who saves data,
+/** How far a page's picture may be from the size it is shown at: a few pixels
+    more or less in a window do not show. */
+const SIZE_SLACK = 0.01;
+
+/** Whether the page is shown at another size than its picture was drawn for:
+    the book's window changed, or went to another display. */
+function outgrown(key: string): boolean {
+  const ratio = drawnAt.get(key);
+  return ratio !== undefined && Math.abs(capturePixelRatio() / ratio - 1) > SIZE_SLACK;
+}
+
+/** Has the background draw such pages again. Until each is done, the paper
+    keeps the picture it has. */
+function redrawOutgrown() {
+  if (!ALL_PAGE_KEYS.some((key) => cache.has(key) && outgrown(key))) return;
+  // A window being dragged larger passes through many sizes on its way.
+  deferTextureWarming();
+  if (warmingAllowed) void warmFaces();
+}
+
+/** Calls back when the display's pixels change size under the book, which
+    a move to another screen does without a resize. */
+function watchDisplay(onChange: () => void): () => void {
+  if (typeof window.matchMedia !== "function") return () => {};
+  let query: MediaQueryList | undefined;
+  const changed = () => {
+    listen();
+    onChange();
+  };
+  // The query holds for one ratio only, so each change needs the next one.
+  const listen = () => {
+    query?.removeEventListener("change", changed);
+    query = window.matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`);
+    query.addEventListener("change", changed);
+  };
+  listen();
+  return () => query?.removeEventListener("change", changed);
+}
+
+/** What is left to capture, nearest to the reader first. Faces that have been
+    tried already come after those that have not, but one that can be finished
+    now comes before them all. For a reader who saves data,
     only what the next turn can show. */
 function facesToWarm(): string[] {
   const tries = (key: string) => unfinished.get(key) ?? 0;
+  const turn = (key: string) => (unfinished.get(key) === 0 ? -1 : tries(key));
   const sparing = savesData();
   const isNext = (key: string) => Math.abs(parseInt(key, 10) - restingSpread) <= 1;
   return facesByDistance(restingSpread)
     .filter((key) => !sparing || isNext(key))
-    .filter((key) => tries(key) < TRIES && (unfinished.has(key) || !cache.has(key)))
-    .sort((a, b) => tries(a) - tries(b));
+    .filter((key) => tries(key) < TRIES && (unfinished.has(key) || !cache.has(key) || outgrown(key)))
+    .sort((a, b) => turn(a) - turn(b));
 }
 
 async function warmFaces(): Promise<void> {
@@ -609,6 +681,7 @@ export function forgetSpreadTextures(spreads: readonly number[]) {
       const canvas = cache.get(key);
       if (!canvas) continue;
       cache.delete(key);
+      drawnAt.delete(key);
       releaseTexture(canvas);
     }
     capturedSpreadRevisions.set(spread, requestedSpreadRevisions.get(spread) ?? 0);
@@ -620,6 +693,7 @@ export function dropAllTextures() {
   textureEpoch += 1;
   cache.forEach((canvas) => releaseTexture(canvas));
   cache.clear();
+  drawnAt.clear();
   unfinished.clear();
   pause = FIRST_PAUSE;
   spreadRefreshes.clear();
@@ -699,8 +773,11 @@ export function CaptureFarm({
   useLayoutEffect(() => seatFaces(faces), [faces]);
 
   useEffect(() => {
-    if (displayWidth !== undefined) setCaptureDisplayWidth(displayWidth);
+    if (displayWidth === undefined) return;
+    setCaptureDisplayWidth(displayWidth);
+    redrawOutgrown();
   }, [displayWidth]);
+  useEffect(() => watchDisplay(redrawOutgrown), []);
   useEffect(() => {
     let active = true;
     const report = () => onProgress?.(getTextureProgress(opening));

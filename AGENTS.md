@@ -17,11 +17,14 @@ Use those as the source of truth:
 
 Non-obvious notes:
 
-- The `postinstall` hook (`scripts/patch-html-to-image.mjs`) patches the pinned
-  `html-to-image@1.11.13` to preserve exact font metrics. It runs automatically
-  on `npm install` and is idempotent; a plain `npm install` is all that's needed
-  to refresh dependencies. If `html-to-image` is ever bumped, that script throws
-  on purpose until the patch is reviewed.
+- Installing runs no scripts (`ignore-scripts` in `.npmrc`), so a hijacked
+  package cannot run code just by being installed. A package that needs its
+  install script would arrive broken; `tests/packages.test.ts` fails on one.
+- `vite.config.ts` runs `scripts/patch-html-to-image.mjs`, which patches the
+  pinned `html-to-image@1.11.13` to preserve exact font metrics. It runs with
+  dev, build and tests and is idempotent; a plain `npm install` is all that's
+  needed to refresh dependencies. If `html-to-image` is ever bumped, that script
+  throws on purpose until the patch is reviewed.
 - `npm install` prints an `EBADENGINE` warning because `react-router` requests
   Node `>=22.22.0` while the image ships Node `v22.14.0`. This is only a warning;
   install, lint, test, build, and the dev server all work fine.
@@ -32,15 +35,15 @@ Non-obvious notes:
   (Home/End jump to either cover; `?` opens the keys sheet) or by dragging
   horizontally across the book.
 - `npm run bench` (`scripts/bench/`) benchmarks a production build in full
-  Chrome for Testing, which must be installed once (see README →
-  Performance). Measure before and after any change to `src/book3d/` hot
-  paths; the solver, render gate, and capture selection carry pixel/bit
+  Chrome for Testing, which must be installed once (see
+  `docs/performance.md`). Measure before and after any change to
+  `src/book3d/` hot paths; the solver, render gate, and capture selection carry pixel/bit
   invariants their tests pin.
 - `npm run refresh-media` pulls the letterboxd film log and both Goodreads
   shelves (read and currently-reading) with no configuration — the account
   and the numeric user id are baked into the script — and needs network
   access; the substack, X, and LinkedIn lanes stay off until their optional
-  secrets are set (see `README.md`).
+  secrets are set (see `docs/library-refresh.md`).
   The GitHub workflow runs it every two hours, force-publishes a changed
   snapshot as one parentless commit on the `media-snapshot` branch (never to
   `main`), and then dispatches `deploy.yml` itself, because a `GITHUB_TOKEN`
@@ -54,8 +57,8 @@ Non-obvious notes:
   from `main`'s baseline. Films are the one lane kept past what their feed
   returns: letterboxd's RSS holds only the newest ten, so older films stay in
   the snapshot (`scripts/lib/film-history.mjs`), and a missing one older than
-  everything in it is recovered from `main`'s baseline. README → Library
-  refresh says how to retire one.
+  everything in it is recovered from `main`'s baseline.
+  `docs/library-refresh.md` says how to retire one.
 - Pictures wider than their slot can show get a right-sized WebP sibling and
   the original stays beside it: `<hash>.w640.webp` for media thumbnails
   (written by `refresh-media`, or `npm run refresh-media -- --right-size-only`

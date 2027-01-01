@@ -2,13 +2,6 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { describe, expect, it } from "vitest";
-import {
-  fromAnyApiLinkedIn,
-  fromAnyApiX,
-  fromLetterboxdRss,
-  fromSubstackRss,
-  fromXApi,
-} from "@/lib/media/normalize";
 import { MEDIA_SEED } from "@/lib/media/seed";
 import { loadMedia, mergeMedia } from "@/lib/media/store";
 import { MediaItemSchema, type MediaItem } from "@/lib/media/types";
@@ -17,28 +10,48 @@ const fixture = (name: string): string =>
   readFileSync(join(process.cwd(), "tests", "fixtures", name), "utf8");
 
 /**
- * The cron script, imported on disk. jsdom serves import.meta.url over http:,
- * which the ESM loader refuses, so reach it through the filesystem. Importing
- * it does not start a refresh — the script guards on being the entry point.
+ * The parts of the cron script, imported on disk. jsdom serves import.meta.url
+ * over http:, which the ESM loader refuses, so reach them through the
+ * filesystem.
  */
-interface RefreshScript {
-  fromAnyApiX: (json: unknown, handle?: string) => unknown[];
-  fromAnyApiLinkedIn: (json: unknown) => unknown[];
-  fromLetterboxdRss: (xml: string) => unknown[];
+const lib = (name: string): Promise<unknown> =>
+  import(
+    /* @vite-ignore */
+    pathToFileURL(join(process.cwd(), "scripts", "lib", name)).href
+  );
+
+const { anyapiDue } = (await lib("paid-lanes.mjs")) as {
   anyapiDue: (
     env: Record<string, string>,
     lastAttempt?: unknown,
     now?: Date,
   ) => boolean;
+};
+const { snapshotUnchanged, carriedUnconfigured } = (await lib("snapshot.mjs")) as {
   snapshotUnchanged: (previous: unknown[], next: unknown[]) => boolean;
   carriedUnconfigured: (previous: unknown[], feedNames: string[]) => unknown[];
-}
+};
 
-const loadScript = async (): Promise<RefreshScript> =>
-  (await import(
-    /* @vite-ignore */
-    pathToFileURL(join(process.cwd(), "scripts", "refresh-media.mjs")).href
-  )) as RefreshScript;
+type Read<Body> = (body: Body, handle?: string) => unknown[];
+const feeds = (await lib("feeds.mjs")) as Record<
+  "fromLetterboxdRss" | "fromSubstackRss",
+  Read<string>
+> &
+  Record<"fromXApi" | "fromAnyApiX" | "fromAnyApiLinkedIn", Read<unknown>>;
+
+/** What the site prints of a feed: written to the snapshot as JSON, then read
+    back through the app's own schema. */
+const published =
+  <Body>(read: Read<Body>) =>
+  (body: Body, handle?: string): MediaItem[] =>
+    (JSON.parse(JSON.stringify(read(body, handle))) as unknown[]).map((item) =>
+      MediaItemSchema.parse(item),
+    );
+const fromLetterboxdRss = published(feeds.fromLetterboxdRss);
+const fromSubstackRss = published(feeds.fromSubstackRss);
+const fromXApi = published(feeds.fromXApi);
+const fromAnyApiX = published(feeds.fromAnyApiX);
+const fromAnyApiLinkedIn = published(feeds.fromAnyApiLinkedIn);
 
 /** Shapes a broken or throttled AnyAPI response can actually take. */
 const GARBAGE: unknown[] = [
@@ -201,8 +214,8 @@ describe("fromSubstackRss", () => {
     expect(items[0]?.image?.src).toContain("substackcdn.com");
   });
 
-  it("returns [] on malformed xml", () => {
-    expect(fromSubstackRss("<<<")).toEqual([]);
+  it("refuses malformed xml, which counts as a failed feed", () => {
+    expect(() => fromSubstackRss("<<<")).toThrow();
   });
 });
 
@@ -413,7 +426,7 @@ describe("fromAnyApiX", () => {
 });
 
 describe("entities in a post", () => {
-  it("decodes each one once, so markup someone wrote about stays text", async () => {
+  it("decodes each one once, so markup someone wrote about stays text", () => {
     const body = {
       output: {
         data: {
@@ -423,86 +436,28 @@ describe("entities in a post", () => {
         },
       },
     };
-    const script = await loadScript();
-    for (const read of [fromAnyApiX, script.fromAnyApiX]) {
-      expect((read(body, "alan_tai1")[0] as { title?: string }).title).toBe("use &lt;main&gt; & <nav>");
-    }
-  });
-});
-
-describe("refresh-media.mjs / normalize.ts parity", () => {
-  it("normalizes AnyAPI bodies identically to the app's normalizer", async () => {
-    // Invariant: the .mjs duplicates normalize.ts so it can run under plain
-    // node. Drift there is silent — the cron would write a snapshot the app
-    // then parses differently — so compare the two on the same inputs.
-    // Round-tripping through JSON and the schema is exactly what the script
-    // writes and store.ts reads back.
-    const script = await loadScript();
-
-    const inputs: unknown[] = [
-      JSON.parse(fixture("anyapi.x.user_posts.json")),
-      ...GARBAGE,
-      {
-        output: {
-          data: {
-            tweets: [
-              { id: "1", text: "RT @a_person: not ours", createdUtc: 1787071196 },
-              { id: "2", text: "https://t.co/OnlyMedia", createdUtc: 1787071196 },
-              { id: "3", text: "kept &amp; counted", createdUtc: 1787071196 },
-              { id: "4", text: "no date at all" },
-              { id: "5", text: "x".repeat(900), createdUtc: 1787071196 },
-            ],
-          },
-        },
-      },
-    ];
-
-    for (const input of inputs) {
-      const viaScript = script
-        .fromAnyApiX(input, "alan_tai1")
-        .map((item) => MediaItemSchema.parse(JSON.parse(JSON.stringify(item))));
-      expect(viaScript).toEqual(fromAnyApiX(input, "alan_tai1"));
-    }
+    expect(fromAnyApiX(body, "alan_tai1")[0]?.title).toBe("use &lt;main&gt; & <nav>");
   });
 
-  it("normalizes LinkedIn bodies identically to the app's normalizer", async () => {
-    const script = await loadScript();
-    const inputs: unknown[] = [
-      JSON.parse(fixture("anyapi.linkedin.profile_posts.json")),
-      ...GARBAGE,
-      {
-        output: {
-          data: {
-            items: [
-              { id: "1", repostText: "not ours", createdUtc: 1781138598 },
-              { id: "2", text: "kept &amp; counted", createdUtc: 1781138598 },
-              { id: "3", text: "no date at all" },
-              { id: "4", text: "x".repeat(900), createdUtc: 1781138598 },
-              {
-                id: "5",
-                text: "video only",
-                images: [],
-                videoThumbnail: "https://media.licdn.com/v.jpg",
-                createdUtc: 1781138598,
-              },
-              {
-                id: "6",
-                text: "bad dimensions",
-                images: [{ url: "https://media.licdn.com/i.jpg", width: 0, height: 1.5 }],
-                createdUtc: 1781138598,
-              },
-            ],
-          },
-        },
-      },
-    ];
+  const titleOf = (text: string) =>
+    fromAnyApiX(
+      { output: { data: { tweets: [{ id: "1", text, createdUtc: 1787071196 }] } } },
+      "alan_tai1",
+    )[0]?.title;
 
-    for (const input of inputs) {
-      const viaScript = script
-        .fromAnyApiLinkedIn(input)
-        .map((item) => MediaItemSchema.parse(JSON.parse(JSON.stringify(item))));
-      expect(viaScript).toEqual(fromAnyApiLinkedIn(input));
-    }
+  it("decodes every kind, by name or by number", () => {
+    expect(titleOf("caf&eacute;&nbsp;&hellip; it&#8217;s &#x1F4DA; &ldquo;ok&rdquo;")).toBe(
+      "café … it’s 📚 “ok”",
+    );
+  });
+
+  it("leaves an address and a bare ampersand as they were typed", () => {
+    const text = "AT&T https://example.com/?a=1&copy=2&lt=3";
+    expect(titleOf(text)).toBe(text);
+  });
+
+  it("prints no broken letter for a number that is not one", () => {
+    expect(titleOf("a &#xD83D; b &#0; c")).toBe("a \ufffd b \ufffd c");
   });
 });
 
@@ -671,8 +626,7 @@ describe("anyapiDue", () => {
   const at = (y: number, m: number, d: number, h: number) =>
     new Date(Date.UTC(y, m, d, h, 17));
 
-  it("comes due on two of the week's 84 cron cycles when all of them run", async () => {
-    const { anyapiDue } = await loadScript();
+  it("comes due on two of the week's 84 cron cycles when all of them run", () => {
     const fired: string[] = [];
     let last: string | undefined = at(2026, 7, 13, 6).toISOString();
     // 2026-08-16 is a Sunday; walk a full week of the `17 */2 * * *` cron.
@@ -688,8 +642,7 @@ describe("anyapiDue", () => {
     expect(fired).toEqual(["1@6", "4@6"]); // Monday and Thursday, 06:17 UTC
   });
 
-  it("ANYAPI_ALWAYS=1 forces a fetch for a manual run", async () => {
-    const { anyapiDue } = await loadScript();
+  it("ANYAPI_ALWAYS=1 forces a fetch for a manual run", () => {
     const now = at(2026, 7, 16, 3);
     const last = at(2026, 7, 16, 1).toISOString();
     expect(anyapiDue({ ANYAPI_ALWAYS: "1" }, last, now)).toBe(true);
@@ -709,8 +662,7 @@ describe("snapshotUnchanged", () => {
     image: { src: "/media/thumbs/abc.jpg", alt: "Poster for Past Lives" },
   };
 
-  it("treats identical item lists as unchanged whatever generatedAt says", async () => {
-    const { snapshotUnchanged } = await loadScript();
+  it("treats identical item lists as unchanged whatever generatedAt says", () => {
     const previous = JSON.parse(
       JSON.stringify({ items: [film], generatedAt: "2026-08-01T00:00:00.000Z" }),
     ) as { items: unknown[] };
@@ -718,8 +670,7 @@ describe("snapshotUnchanged", () => {
     expect(snapshotUnchanged([], [])).toBe(true);
   });
 
-  it("ignores key order and undefined fields, which a normalizer leaves behind", async () => {
-    const { snapshotUnchanged } = await loadScript();
+  it("ignores key order and undefined fields, which a normalizer leaves behind", () => {
     // A freshly normalized item carries `excerpt: undefined`; the one read
     // back from disk never had the key at all. JSON.stringify agrees they
     // are the same item, and so must the guard.
@@ -730,8 +681,7 @@ describe("snapshotUnchanged", () => {
     expect(snapshotUnchanged([film], [reordered])).toBe(true);
   });
 
-  it("notices any real difference: a field, an item, or the order", async () => {
-    const { snapshotUnchanged } = await loadScript();
+  it("notices any real difference: a field, an item, or the order", () => {
     const rewatch = { ...film, isRewatch: true };
     const second = { ...film, id: "letterboxd:2", title: "Perfect Days" };
     expect(snapshotUnchanged([film], [rewatch])).toBe(false);
@@ -772,6 +722,43 @@ describe("media store", () => {
     const merged = mergeMedia(seed, live);
     expect(merged.find((item) => item.id === "a")?.title).toBe("seed a");
     expect(merged).toHaveLength(3);
+  });
+
+  it("mergeMedia shows a hand-entered book as its shelf has it now", () => {
+    const entered = makeItem({
+      id: "goodreads:1",
+      title: "a book",
+      source: "goodreads",
+      kind: "book",
+      isReading: true,
+    });
+    const shelved = makeItem({
+      id: "goodreads:1",
+      title: "a book",
+      source: "goodreads",
+      kind: "book",
+      rating: 4,
+      excerpt: "finished it on the train",
+    });
+    expect(mergeMedia([entered], [shelved])).toEqual([shelved]);
+    expect(mergeMedia([entered], [])).toEqual([entered]);
+  });
+
+  it("mergeMedia shows this site's copy of a hand-entered picture", () => {
+    const picture = (src: string) => ({ src, alt: "Thumbnail", width: 480, height: 360 });
+    const entered = makeItem({ id: "v", title: "as entered", image: picture("https://i.test/v.jpg") });
+    const mirrored = makeItem({
+      id: "v",
+      title: "as published",
+      image: { src: "/media/thumbs/0123456789ab.jpg", alt: "an older text" },
+    });
+    expect(mergeMedia([entered], [mirrored])).toEqual([
+      { ...entered, image: picture("/media/thumbs/0123456789ab.jpg") },
+    ]);
+    // Not copied yet, or the entry already has a file of its own.
+    expect(mergeMedia([entered], [entered])).toEqual([entered]);
+    const own = { ...entered, image: picture("/images/v.jpg") };
+    expect(mergeMedia([own], [mirrored])).toEqual([own]);
   });
 
   it("mergeMedia sorts publishedAt desc with undefined dates sinking", () => {
@@ -827,15 +814,59 @@ describe("carriedUnconfigured", () => {
   const post = { id: "x:1", source: "x", kind: "post", title: "A post" };
   const film = { id: "letterboxd:1", source: "letterboxd", kind: "film", title: "Past Lives" };
 
-  it("keeps every previous item whose source has no feed this run", async () => {
-    const { carriedUnconfigured } = await loadScript();
+  it("keeps every previous item whose source has no feed this run", () => {
     expect(carriedUnconfigured([post, film], ["letterboxd", "goodreads"])).toEqual([post]);
   });
 
-  it("carries nothing when every source is configured, and skips malformed items", async () => {
-    const { carriedUnconfigured } = await loadScript();
+  it("carries nothing when every source is configured, and skips malformed items", () => {
     expect(carriedUnconfigured([post, film], ["letterboxd", "x"])).toEqual([]);
     expect(carriedUnconfigured([null, { id: "?" }, post], ["x"])).toEqual([]);
+  });
+});
+
+describe("the title of a post", () => {
+  const read = (text: string) => {
+    const body = { data: { tweets: [{ id: "1", text, url: "https://x.com/alan_tai1/status/1" }] } };
+    const [post] = feeds.fromAnyApiX(body) as { title: string; excerpt?: string }[];
+    return post;
+  };
+  const bold = (text: string) =>
+    text.replace(/[a-z]/g, (letter) => String.fromCodePoint(0x1d5ee + letter.charCodeAt(0) - 97));
+
+  it("is cut at the same word in pasted bold letters as in plain ones", () => {
+    const plain = "we built a tiny printer that writes a letter to the person who opens it";
+    const cut = "we built a tiny printer that writes a letter to the person…";
+    expect(read(plain)).toMatchObject({ title: cut, excerpt: "who opens it" });
+    expect(read(bold(plain))).toMatchObject({ title: bold(cut), excerpt: bold("who opens it") });
+  });
+
+  it("stays whole at sixty letters, whatever they are", () => {
+    for (const letter of ["a", bold("a"), "🏆"]) {
+      expect(read(letter.repeat(60))).toEqual(expect.objectContaining({ title: letter.repeat(60) }));
+      expect(read(letter.repeat(61))?.title).toBe(`${letter.repeat(59)}…`);
+    }
+  });
+
+  it("never ends inside a letter, nor grows past what the site takes", () => {
+    const family = "👨‍👩‍👧‍👦";
+    for (const letter of ["🏆", family, "e\u0301", "🇨🇦"]) {
+      for (const lead of ["", "a", "ab"]) {
+        const post = read(lead + letter.repeat(400));
+        const title = post?.title ?? "";
+        expect(title.length).toBeLessThanOrEqual(200);
+        const shown = title.slice(lead.length, -1);
+        expect(shown).toBe(letter.repeat(shown.length / letter.length));
+        expect(MediaItemSchema.safeParse(post).success).toBe(true);
+      }
+    }
+  });
+
+  it("leaves no half letter at the end of the excerpt", () => {
+    for (const lead of ["", "a"]) {
+      const { excerpt = "" } = read(`${"word ".repeat(12)}${lead}${"🏆".repeat(600)}`) ?? {};
+      expect(excerpt.length).toBeGreaterThan(490);
+      expect(excerpt).not.toMatch(/[\ud800-\udbff](?![\udc00-\udfff])/);
+    }
   });
 });
 
@@ -853,15 +884,9 @@ describe("numeric character references", () => {
       </item>
     </channel></rss>`;
 
-  it("decodes them in the app normalizer", () => {
+  it("decodes them", () => {
     const [film] = fromLetterboxdRss(xml);
     expect(film?.title).toBe("Good Luck, Have Fun, Don't Die");
     expect(film?.image).toBeUndefined();
-  });
-
-  it("decodes them identically in the cron script", async () => {
-    const script = await loadScript();
-    const [film] = script.fromLetterboxdRss(xml) as Array<{ title: string }>;
-    expect(film?.title).toBe("Good Luck, Have Fun, Don't Die");
   });
 });

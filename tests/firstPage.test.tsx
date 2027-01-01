@@ -225,7 +225,7 @@ describe("the pages left up until the app draws them", { timeout: 30_000 }, () =
       staticRoutes().map((route) => [route, stand(route).getAttribute("data-still")]),
     );
     for (const [route, mark] of Object.entries(still)) {
-      const expected = route.startsWith("/writing/")
+      const expected = /^\/(writing|projects)\//.test(route)
         ? "article"
         : ({ "/": "cover", "/reader": "reader" }[route] ?? null);
       expect(mark, route).toBe(expected);

@@ -2,6 +2,8 @@ import { DataTexture, UniformsLib } from "three";
 import { RectAreaLightTexturesLib } from "three/examples/jsm/lights/RectAreaLightTexturesLib.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { LIGHT_TABLES, lightTablesReady, loadLightTables } from "@/book3d/rectAreaLight";
+import { unpackTable } from "@/book3d/lightTables";
+import { packTable } from "../scripts/light-tables-plugin.mjs";
 
 const uniforms = UniformsLib as unknown as Record<string, DataTexture>;
 const dataOf = (texture: DataTexture) =>
@@ -26,7 +28,15 @@ describe("the gloss light's tables", () => {
       /* The same object, or materials already built would keep the stand-in. */
       expect(uniforms[name]).toBe(texture);
       expect(texture.version).toBeGreaterThan(version);
-      expect(Buffer.from(dataOf(texture).buffer).equals(Buffer.from(dataOf(real[name]!).buffer))).toBe(true);
+      const theirs = dataOf(real[name]!);
+      const ours = dataOf(texture);
+      if (name.startsWith("LTC_HALF")) {
+        expect(Buffer.from(ours.buffer).equals(Buffer.from(theirs.buffer))).toBe(true);
+      } else {
+        /* The floats are read back from the halves: a screen's smallest step is 1/255. */
+        expect(ours).toHaveLength(theirs.length);
+        expect(Math.max(...ours.map((value, at) => Math.abs(value - theirs[at]!)))).toBeLessThan(0.001);
+      }
       for (const key of ["format", "type", "mapping", "wrapS", "wrapT", "magFilter", "minFilter", "anisotropy", "generateMipmaps", "flipY", "unpackAlignment", "colorSpace"] as const) {
         expect(texture[key], `${name}.${key}`).toBe(real[name]![key]);
       }
@@ -34,8 +44,15 @@ describe("the gloss light's tables", () => {
     });
   });
 
+  it("come back from their packing whole, whatever the numbers are", () => {
+    let seed = 1;
+    const noise = Uint16Array.from({ length: 64 * 64 * 4 }, () => (seed = (seed * 48271) % 2147483647) & 0xffff);
+    expect(Buffer.from(unpackTable(packTable(noise)).buffer).equals(Buffer.from(noise.buffer))).toBe(true);
+    expect(() => packTable(noise.subarray(4))).toThrow(/expected 16384/);
+  });
+
   describe("never holds the book up", () => {
-    const LIBRARY = "three/examples/jsm/lights/RectAreaLightTexturesLib.js";
+    const LIBRARY = "@/book3d/lightTables";
     afterEach(() => {
       vi.doUnmock(LIBRARY);
       vi.useRealTimers();

@@ -127,6 +127,21 @@
   font-size: 0.85em;
 }
 
+.colophon__note {
+  display: block;
+  width: fit-content;
+  line-height: max(1.58em, 24px); /* one line is a whole touch target */
+  color: inherit;
+  text-decoration-color: var(--gray-faint);
+  text-underline-offset: 0.2em;
+  transition: text-decoration-color 200ms var(--ease-settle);
+}
+
+.colophon__note:hover,
+.colophon__note:focus-visible {
+  text-decoration-color: var(--red);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .letters__row,
   .letters__label {

@@ -5,10 +5,13 @@
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { XMLValidator } from "fast-xml-parser";
+import type { Sharp } from "sharp";
 import { describe, expect, it } from "vitest";
 import { render, sitemapRoutes, staticRoutes } from "@/prerender/entry";
 import { SPREADS } from "@/magazine/folio";
+import { caseStudies, caseStudyPath } from "@/lib/case-studies";
 import { about, dispatches, siteMeta } from "@/lib/content";
+import { shareCuts } from "@/lib/share-image";
 import { BASE_TITLE, FEED, OG_IMAGE, SITE_URL, metaForPath } from "@/lib/route-meta";
 import type { Dispatch } from "@/lib/content-types";
 
@@ -26,6 +29,7 @@ interface Bindery {
   feedFor: (site: string, feed: typeof FEED, dispatches: readonly Dispatch[]) => string;
   sitemapFor: (site: string, routes: readonly string[]) => string;
   robotsFor: (site: string) => string;
+  cutShareImage: (source: string, size: { width: number; height: number }) => Sharp;
 }
 
 const loadBindery = async (): Promise<Bindery> =>
@@ -57,7 +61,11 @@ const expectedRoutes = new Set([
   ),
   "/reader",
   ...dispatches.map((d) => `/writing/${d.id}`),
+  ...caseStudies.map((study) => `/projects/${study.id}`),
 ]);
+
+const CASES = caseStudies.map(({ id }) => caseStudyPath(id));
+const isArticle = (route: string) => /^\/(writing|projects)\//.test(route);
 
 describe("the press run", { timeout: 30_000 }, () => {
   it("runs with no window or document, as the build does", () => {
@@ -89,11 +97,26 @@ describe("the press run", { timeout: 30_000 }, () => {
     expect(body).not.toContain("read as pages");
   });
 
+  it("gives every case study a share card of its own, cut to the size its head says", async () => {
+    const { cutShareImage } = await loadBindery();
+    expect(shareCuts).toHaveLength(caseStudies.length);
+    for (const [index, { id }] of caseStudies.entries()) {
+      const { source, file, width, height } = shareCuts[index]!;
+      const { head } = render(`/projects/${id}`);
+      expect(head).toContain(`<meta property="og:image" content="${SITE_URL}${file}" />`);
+      expect(head).toContain(`<meta name="twitter:image" content="${SITE_URL}${file}" />`);
+      expect(head).toContain(`<meta property="og:image:type" content="image/jpeg" />`);
+      const { info } = await cutShareImage(join(process.cwd(), "public", source), { width, height })
+        .toBuffer({ resolveWithObject: true });
+      expect(info, id).toMatchObject({ format: "jpeg", width: 1200, height: 630 });
+    }
+  });
+
   /* The stack is hidden once JavaScript runs, so nothing in it may download
      but what its page fetches anyway; and that must not be marked lazy, or
      WebKit loads it a second time for the app. */
   it("holds back every picture in the stack but the ones its page already asks for", () => {
-    for (const route of ["/", "/reader", "/about", "/projects", "/library", "/writing/why-a-magazine"]) {
+    for (const route of ["/", "/reader", "/about", "/projects", "/library", "/writing/why-a-magazine", ...CASES]) {
       const { head, body } = render(route);
       const images = [...body.matchAll(/<img [^>]*>/gu)].map(([tag]) => ({
         src: /src="([^"]+)"/u.exec(tag)![1]!,
@@ -139,6 +162,10 @@ describe("the press run", { timeout: 30_000 }, () => {
       for (const route of ["/resume", "/library", "/writing/why-a-magazine"]) {
         expect(asks(route, "image"), route).toEqual({ everyone: [], book: [] });
       }
+      for (const { id, opening } of caseStudies) {
+        const first = opening.src.split("/").at(-1);
+        expect(asks(caseStudyPath(id), "image"), id).toEqual({ everyone: [first], book: [] });
+      }
     });
 
     it("its fonts, and never one twice", () => {
@@ -146,15 +173,16 @@ describe("the press run", { timeout: 30_000 }, () => {
         const { everyone, book } = asks(route, "font");
         const all = [...everyone, ...book];
         expect(new Set(all).size, route).toBe(all.length);
-        expect(all, route).toContain("ServerMono-Regular.woff2");
-        expect(all, route).toContain("newsreader-latin-wght-normal.woff2");
+        /* A case study has no mono type, so it would wait for nothing. */
+        expect(all.includes("ServerMono-Regular.woff2"), route).toBe(!CASES.includes(route));
+        expect(all, route).toContain("newsreader-latin-400-normal.woff2");
         /* The loader is set in Tanker, wherever the book opens. */
         if (render(route).gate) expect(all, route).toContain("Tanker-Regular.woff2");
       }
       expect(asks("/about", "font")).toEqual({
         everyone: [
           "ServerMono-Regular.woff2",
-          "newsreader-latin-wght-normal.woff2",
+          "newsreader-latin-400-normal.woff2",
           "Zodiak-Variable.woff2",
           "Zodiak-VariableItalic.woff2",
         ],
@@ -245,16 +273,17 @@ describe("the press run", { timeout: 30_000 }, () => {
       expect(meta.url).toBe(`${SITE_URL}${meta.path}`);
       expect(meta.title.length).toBeGreaterThan(0);
       expect(meta.description.length).toBeGreaterThan(0);
-      expect(meta.type).toBe(route.startsWith("/writing/") ? "article" : "website");
+      expect(meta.type).toBe(isArticle(route) ? "article" : "website");
       /* A canonical never chains: it names a printed route that is its own. */
       expect(expectedRoutes.has(meta.path), route).toBe(true);
       expect(metaForPath(meta.path).path, route).toBe(meta.path);
     }
   });
 
-  it("makes every route its own canonical except the two that duplicate a page", () => {
+  it("makes every route its own canonical except the three that duplicate a page", () => {
     const deferred = new Map([
       ["/colophon", "/contact"],
+      ["/writing", "/contact"],
       ["/reader", "/"],
     ]);
     for (const route of expectedRoutes) {
@@ -265,9 +294,10 @@ describe("the press run", { timeout: 30_000 }, () => {
   it("lists only the routes that are their own canonical in the sitemap", () => {
     const listed = sitemapRoutes();
     expect(listed).not.toContain("/colophon");
+    expect(listed).not.toContain("/writing");
     expect(listed).not.toContain("/reader");
     expect(new Set(listed)).toEqual(
-      new Set(staticRoutes().filter((r) => r !== "/colophon" && r !== "/reader")),
+      new Set(staticRoutes().filter((r) => !["/colophon", "/writing"].includes(r) && r !== "/reader")),
     );
   });
 
@@ -387,7 +417,7 @@ describe("the bindery", () => {
     const shell = SHELL.replace("<!--head:end-->", `<!--head:end-->${boot}`);
     for (const route of staticRoutes()) {
       const document = documentFor(shell, render(route));
-      const opensIssue = route !== "/reader" && !route.startsWith("/writing/");
+      const opensIssue = route !== "/reader" && !isArticle(route);
       expect(document.includes("preload()"), route).toBe(opensIssue);
       expect(document.includes("entry-press"), route).toBe(opensIssue);
       expect(document.includes('classList.add("js")'), route).toBe(!opensIssue);

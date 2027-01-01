@@ -2,8 +2,8 @@
 
    The page box is a real-pixel `container-type: size` element, which is the
    whole point of this renderer. Every spread is authored in cqw/cqh against a
-   page; the linear reader can only offer an inline-axis container, so its cqh
-   values silently resolve against the viewport. Here they resolve against the
+   page; the linear reader can only offer an inline-axis container, and has to say
+   what its cqh are worth (reader.css). Here they resolve against the
    paper, exactly as they do in the book. */
 
 html.fn-lock-scroll,
@@ -136,6 +136,13 @@ html.fn-lock-scroll body {
   will-change: transform;
 }
 
+/* A picture still to come pulses. On a page out of sight, the browser does not
+   fetch it, and the pulse would keep the phone awake for as long as the site
+   is open. The wall's drift stops with it (mosaicDrift.ts). */
+.single__sheet[data-role="idle"] .media-plate__media::after {
+  animation-play-state: paused;
+}
+
 /* A definite size from the containing block is what lets
    `container-type: size` apply at all. */
 .single__sheet-front,
@@ -164,7 +171,8 @@ html.fn-lock-scroll body {
 .single__sheet-front > *:not(.running-head):not(.folio):not([data-paper-overlay]) {
   overflow-y: auto;
   overscroll-behavior: contain;
-  touch-action: pan-y;
+  /* A box that scrolls answers for itself, so it says again what .single does. */
+  touch-action: pan-y pinch-zoom;
 }
 
 /* The ring goes inside the paper, which cuts off all that is drawn past it. */
@@ -201,6 +209,7 @@ html.fn-lock-scroll body {
    over the cover's barcode or the colophon's closing mark would wash out
    content that was never going anywhere. */
 .single__fade {
+  --fade-paper: var(--washi);
   position: absolute;
   left: 0;
   right: 0;
@@ -210,13 +219,18 @@ html.fn-lock-scroll body {
   transition: opacity 180ms ease;
 }
 
+/* Black paper fades to black: white would also hide the white page number. */
+[data-page-tone="dark"] ~ .single__fade {
+  --fade-paper: var(--ink);
+}
+
 .single__fade--top {
   top: 0;
   height: calc(var(--page-pad) * 1.6);
   background: linear-gradient(
     to bottom,
-    var(--washi) 52%,
-    rgba(255, 255, 255, 0)
+    var(--fade-paper) 52%,
+    transparent
   );
 }
 
@@ -225,8 +239,8 @@ html.fn-lock-scroll body {
   height: calc(var(--page-pad) * 2);
   background: linear-gradient(
     to top,
-    var(--washi) 62%,
-    rgba(255, 255, 255, 0)
+    var(--fade-paper) 62%,
+    transparent
   );
 }
 
@@ -256,17 +270,24 @@ html.fn-lock-scroll body {
   z-index: 40;
   display: flex;
   flex-direction: column;
-  justify-content: center;
   gap: 4px;
-  padding: calc(48px + env(safe-area-inset-top)) 22px
-    calc(22px + env(safe-area-inset-bottom));
+  padding: calc(48px + env(safe-area-inset-top))
+    max(22px, calc(env(safe-area-inset-right) + 8px))
+    calc(22px + env(safe-area-inset-bottom))
+    max(22px, calc(env(safe-area-inset-left) + 8px));
   background: var(--void);
+  /* Longer than a phone on its side, and than a small one upright. */
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y pinch-zoom;
 }
 
+/* Margins centre the list where there is room. `justify-content` would also
+   centre one that is too long, and push its first rows out of reach. */
 .single__toc ul {
   list-style: none;
   padding: 0;
-  margin: 0;
+  margin: auto 0 0;
 }
 
 .single__toc li + li {
@@ -293,7 +314,7 @@ html.fn-lock-scroll body {
 .single__toc-modes {
   display: flex;
   gap: 18px;
-  margin-top: 22px;
+  margin: 22px 0 auto;
   padding-top: 16px;
   border-top: 1px solid var(--hairline);
 }
