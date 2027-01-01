@@ -13,7 +13,7 @@
    Stable identity is what makes a landed page arrive settled — the same
    contract the book keeps by rasterizing its moving pages.
 
-   What a sheet carries is printed separately. All twenty faces at once meant
+   What a sheet carries is printed separately. All eighteen faces at once meant
    a phone asked for every image in the issue at once, and the page on screen
    shared the line with the rest. So the first commit prints only the page it
    opens on, and the others follow outward from there (usePrintRun): the next
@@ -252,7 +252,7 @@ export function SinglePageView({
   /* The sheet element the current turn rotates. */
   const paintTargetRef = useRef<HTMLDivElement | null>(null);
   /* Progress is written straight to the element during a drag and a settle.
-     Routing it through React would re-render twenty live faces per frame. */
+     Routing it through React would re-render eighteen live faces per frame. */
   const progressRef = useRef(0);
   /* Progress-units per second, converted from the pointer's px/ms at release
      so the settle continues the throw rather than restarting from rest. */
@@ -328,7 +328,7 @@ export function SinglePageView({
   }, [settling, settleTarget, reducedMotion, paint]);
 
   /* A riffle (a jump of more than one face, from the contents or a deep link)
-     lands after a beat rather than flicking twenty leaves past the reader. */
+     lands after a beat rather than flicking eighteen leaves past the reader. */
   useEffect(() => {
     if (riffle === null) return;
     const timer = window.setTimeout(

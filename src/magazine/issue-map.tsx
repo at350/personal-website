@@ -8,7 +8,6 @@ import { ProjectsOpener } from "@/spreads/ProjectsOpener";
 import { ProjectWell } from "@/spreads/ProjectWell";
 import { Resume } from "@/spreads/Resume";
 import { Library } from "@/spreads/Library";
-import { Dispatches } from "@/spreads/Dispatches";
 import { Letters } from "@/spreads/Letters";
 
 /** id → component bindings; the flatplan itself lives in folio.ts. */
@@ -21,7 +20,6 @@ const BINDINGS: Record<string, Omit<SpreadBinding, "id">> = {
   well: { Component: ProjectWell },
   resume: { Component: Resume },
   library: { Component: Library, settlesAfterMount: true },
-  dispatches: { Component: Dispatches, fullBleed: new URLSearchParams(location.search).get("d") === "d" ? { verso: true, recto: true } : undefined },
   letters: { Component: Letters },
   back: { Component: BackCover, fullBleed: { verso: true, recto: true } },
 };

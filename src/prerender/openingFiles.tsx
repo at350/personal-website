@@ -42,7 +42,6 @@ const SPREAD_FONTS: Record<string, readonly [first: string[], facing?: string[]]
   features: [[TANKER, file("ApfelGrotezk-Regular")], [FETT]],
   resume: [[TANKER, MITTEL, newsreaderItalic]],
   library: [[TANKER, MITTEL]],
-  dispatches: [[TANKER, ZODIAK, newsreaderItalic]],
   letters: [[ZODIAK, MITTEL, FETT]],
 };
 /** All that a page standing alone is set in. A case study has no mono type. */

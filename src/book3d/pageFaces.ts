@@ -8,7 +8,7 @@ import { createRiffleTransition } from "@/magazine/riffle";
 export const pageKey = (spread: number, side: PageSide) => `${spread}:${side}`;
 
 /* The readable-face sequence lives in folio.ts so the book, the capture farm,
-   and the single-page reader all rasterize and turn the same twenty faces. */
+   and the single-page reader all rasterize and turn the same eighteen faces. */
 export const ALL_PAGE_KEYS: readonly string[] = FACES.map((face) =>
   pageKey(face.spread, face.side),
 );

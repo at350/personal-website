@@ -1,10 +1,14 @@
 import { Link, useParams } from "react-router";
 import { dispatches } from "@/lib/content";
+import { bookLocationForFace, faceForSpread, spreadForRoute } from "@/magazine/folio";
 import { useOpenAtTitle } from "@/lib/useOpenAtTitle";
 import { DropCapText } from "@/components/furniture/DropCapText";
 import { EndMark } from "@/components/furniture/EndMark";
 import { NotFound } from "./NotFound";
 import "@/styles/routes.css";
+
+/** The colophon lists the notes: the second page of the contact spread. */
+const COLOPHON = bookLocationForFace(faceForSpread(spreadForRoute("/colophon")) + 1);
 
 /** A dispatch as its own quiet reading page, laid over the void. */
 export function WritingPage() {
@@ -27,7 +31,7 @@ export function WritingPage() {
           </p>
         ))}
         <footer className="reading__footer">
-          <Link to="/writing" className="mono-label">
+          <Link to={COLOPHON.pathname} state={COLOPHON.state} className="mono-label">
             ← return to the issue
           </Link>
         </footer>

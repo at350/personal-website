@@ -17,7 +17,7 @@ vi.mock("@/book3d/htmlToImageRaster", () => ({
   rasterizeWithHtmlToImage: raster.rasterizeWithHtmlToImage,
 }));
 vi.mock("@/magazine/issue-map", () => ({
-  ISSUE: Array.from({ length: 11 }, (_, spread) => ({
+  ISSUE: Array.from({ length: 10 }, (_, spread) => ({
     Component: () => (
       <div>
         <p>spread {spread}</p>
@@ -303,10 +303,10 @@ describe("capturing the rest at rest", () => {
     await settle(12);
     expect(drawn()).toHaveLength(paused);
 
-    store.prefetchAround(9);
+    store.prefetchAround(8);
     act(() => store.allowTextureWarming(true));
     await until(() => drawn().length > paused);
-    expect(drawn()[paused]).toBe("9:verso");
+    expect(drawn()[paused]).toBe("8:verso");
   });
 
   it("waits out a book the pointer is moving", async () => {
@@ -335,7 +335,7 @@ describe("capturing the rest at rest", () => {
       });
     await ask(["1:verso", "1:recto", "2:verso", "2:recto"]);
     await until(() => drawn().length === 3);
-    await ask(["9:verso"]);
+    await ask(["8:verso"]);
     // Whoever asked first is told at once, not when what was begun is done.
     expect(answers[0]).toBe(false);
     await until(() => answers.length === 2);
@@ -344,7 +344,7 @@ describe("capturing the rest at rest", () => {
     held.forEach(({ resolve }) => resolve(canvas()));
     // It is still kept.
     await until(() => store.pageTexturesReady(["1:verso", "1:recto"]));
-    expect(drawn().slice(1)).toEqual(["1:verso", "1:recto", "9:verso"]);
+    expect(drawn().slice(1)).toEqual(["1:verso", "1:recto", "8:verso"]);
   });
 
   it("lets a page that is wanted now go ahead of the queue", async () => {
@@ -358,12 +358,12 @@ describe("capturing the rest at rest", () => {
 
     let landed = false;
     act(() => {
-      void store.requestPageTextures(["9:verso", "9:recto"]).then((ready) => {
+      void store.requestPageTextures(["8:verso", "8:recto"]).then((ready) => {
         landed = ready;
       });
     });
     await until(() => landed);
-    expect(drawn().slice(2)).toEqual(["9:verso", "9:recto"]);
+    expect(drawn().slice(2)).toEqual(["8:verso", "8:recto"]);
     held.resolve(canvas());
   });
 

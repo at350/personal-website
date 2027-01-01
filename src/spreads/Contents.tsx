@@ -50,8 +50,7 @@ const DEPARTMENTS = [
   { no: "08", route: "/projects", title: "Features / Projects" },
   { no: "12", route: "/resume", title: "Sports / Résumé" },
   { no: "14", route: "/library", title: "Arts & entertainment / Library" },
-  { no: "16", route: "/writing", title: "Opinion / Writing" },
-  { no: "18", route: "/contact", title: "Letters / Contact" },
+  { no: "16", route: "/contact", title: "Letters / Contact" },
 ] as const;
 
 /* Every row on both faces is a real link, not a button that navigates: an
@@ -128,7 +127,7 @@ function DepartmentsPage() {
   return (
     <div className="contents2" data-face="recto">
       <nav className="contents2__ledger" aria-label="Sections">
-        {(new URLSearchParams(location.search).get("d") === "e" ? DEPARTMENTS.filter((x) => x.no !== "16").map((x) => (x.no === "18" ? { ...x, no: "16" } : x)) : DEPARTMENTS).map((dept) => (
+        {DEPARTMENTS.map((dept) => (
           <Link key={dept.no} to={dept.route} className="contents2__dept">
             <span className="contents2__dept-no" aria-hidden>
               {dept.no}

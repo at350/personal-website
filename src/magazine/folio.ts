@@ -10,7 +10,7 @@ export interface SpreadDef {
   kind: "cover" | "spread" | "back";
 }
 
-const ALL: readonly SpreadDef[] = [
+export const SPREADS: readonly SpreadDef[] = [
   { id: "cover", route: "/", label: "Cover", runningHead: null, kind: "cover" },
   { id: "contents", route: "/contents", label: "Contents", runningHead: "CONTENTS", kind: "spread" },
   { id: "letter", route: "/about", label: "The Editor's Letter", runningHead: "THE EDITOR'S LETTER", kind: "spread" },
@@ -19,15 +19,9 @@ const ALL: readonly SpreadDef[] = [
   { id: "well", route: null, label: "The Project Well", runningHead: "FEATURES", kind: "spread" },
   { id: "resume", route: "/resume", label: "Sports / Résumé", runningHead: "SPORTS", kind: "spread" },
   { id: "library", route: "/library", label: "Arts & entertainment / Library", runningHead: "ARTS & ENT", kind: "spread" },
-  { id: "dispatches", route: "/writing", label: "Opinion / Writing", runningHead: "OPINION", kind: "spread" },
-  { id: "letters", route: "/contact", aliases: ["/colophon"], label: "Letters / Contact", runningHead: "LETTERS", kind: "spread" },
+  { id: "letters", route: "/contact", aliases: ["/colophon", "/writing"], label: "Letters / Contact", runningHead: "LETTERS", kind: "spread" },
   { id: "back", route: null, label: "Back Cover", runningHead: null, kind: "back" },
 ] as const;
-// Prototype: ?d=e prints the issue without the Opinion spread.
-const cut = typeof location !== "undefined" && new URLSearchParams(location.search).get("d") === "e";
-export const SPREADS: readonly SpreadDef[] = cut
-  ? ALL.filter((s) => s.id !== "dispatches").map((s) => (s.id === "letters" ? { ...s, aliases: ["/colophon", "/writing"] } : s))
-  : ALL;
 
 export interface BookLocation {
   pathname: string;
@@ -69,7 +63,7 @@ export function isRenderableFace(
 }
 
 /** Every readable face in physical order — the sequence a single-page reader
-    turns through, and the set the capture farm rasterizes. Twenty faces: the
+    turns through, and the set the capture farm rasterizes. Eighteen faces: the
     cover, two per spread, the back. */
 export const FACES: readonly FaceDef[] = SPREADS.flatMap((_, spread) =>
   (["verso", "recto"] as const)

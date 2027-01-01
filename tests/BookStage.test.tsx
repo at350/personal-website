@@ -149,7 +149,7 @@ vi.mock("@/book3d/pageTextures", () => ({
    overlay-readiness gate stays observable: tests decide when a page's
    pictures "arrive" by firing load events. */
 vi.mock("@/magazine/issue-map", () => ({
-  ISSUE: Array.from({ length: 11 }, () => ({
+  ISSUE: Array.from({ length: 10 }, () => ({
     Component: () => <img src="/plate.png" alt="" />,
   })),
 }));
@@ -603,7 +603,7 @@ describe("BookStage page-turn input", () => {
 
   it("discards excess taps at a physical boundary", () => {
     stubMatchMedia();
-    const { onSpreadSettled, stage } = renderStage(9);
+    const { onSpreadSettled, stage } = renderStage(8);
     const next = screen.getByRole("button", { name: "Next spread" });
     const previous = screen.getByRole("button", { name: "Previous spread" });
     onSpreadSettled.mockClear();
@@ -620,12 +620,12 @@ describe("BookStage page-turn input", () => {
     expect(next.hasAttribute("disabled")).toBe(false);
     expect(next.getAttribute("aria-disabled")).toBe("true");
     expect(onSpreadSettled).toHaveBeenCalledTimes(1);
-    expect(onSpreadSettled).toHaveBeenLastCalledWith(10);
+    expect(onSpreadSettled).toHaveBeenLastCalledWith(9);
 
     pointerTap(previous, 4);
     completeTurn();
     expect(screen.getByRole("button", { name: /^Contents, / }).textContent).toBe(
-      "18-19",
+      "16-17",
     );
     expect(stage.getAttribute("aria-busy")).toBe("false");
   });
@@ -1155,7 +1155,7 @@ describe("BookStage opening before every page is captured", () => {
 
   it("opens on the faces in front of the reader and drops the loader once they are drawn", () => {
     stubMatchMedia();
-    pages.missing = new Set(["3:verso", "3:recto", "4:verso", "9:recto"]);
+    pages.missing = new Set(["3:verso", "3:recto", "4:verso", "8:recto"]);
     const { container, stage } = renderStage(3);
 
     expect(pages.farm!.opening).toEqual(["3:verso", "3:recto"]);
@@ -1199,8 +1199,8 @@ describe("BookStage opening before every page is captured", () => {
     renderStage(0);
     expect(pages.farm!.opening).toEqual(["0:recto"]);
     cleanup();
-    renderStage(10);
-    expect(pages.farm!.opening).toEqual(["10:verso"]);
+    renderStage(9);
+    expect(pages.farm!.opening).toEqual(["9:verso"]);
   });
 
   it("holds a turn until the page behind it is captured, then makes it", async () => {
@@ -1243,7 +1243,7 @@ describe("BookStage opening before every page is captured", () => {
 
   it("captures the sheets a jump flies past before it takes off", async () => {
     stubMatchMedia();
-    pages.missing = new Set(["3:recto", "10:verso"]);
+    pages.missing = new Set(["3:recto", "9:verso"]);
     const { container } = renderStage(0);
 
     fireEvent.keyDown(window, { key: "End" });
@@ -1251,7 +1251,7 @@ describe("BookStage opening before every page is captured", () => {
     expect(scene.onRiffleComplete).not.toBeNull();
     expect(folio(container)).toBe("COVER");
     expect(pages.requested).toHaveLength(1);
-    expect(pages.requested[0]).toContain("10:verso");
+    expect(pages.requested[0]).toContain("9:verso");
 
     await pagesArrive();
     completeRiffle();
@@ -1307,7 +1307,7 @@ describe("BookStage opening before every page is captured", () => {
     pages.missing = new Set(["8:recto"]);
     const { stage } = renderStage(1, "drift");
     await settleModeTransition();
-    expect(pages.requested.at(-1)).toHaveLength(20);
+    expect(pages.requested.at(-1)).toHaveLength(18);
 
     await reportFlatPose();
     expect(stage.classList.contains("bstage--drift-ready")).toBe(false);
@@ -1319,7 +1319,7 @@ describe("BookStage opening before every page is captured", () => {
 
   it("lights Ignite only once every page it can burn down to is captured", async () => {
     stubMatchMedia();
-    pages.missing = new Set(["9:recto"]);
+    pages.missing = new Set(["8:recto"]);
     const { stage } = renderStage(4, "ignite");
     await settleModeTransition();
     await reportFlatPose();

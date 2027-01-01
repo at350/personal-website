@@ -40,9 +40,17 @@ const COLOPHON_ENTRIES: ReadonlyArray<{ term: string; desc: ReactNode }> = [
     term: "Issue",
     desc: <>No. 01. Originally published August 2026. Cupertino, CA / Evanston, IL.</>,
   },
+  {
+    term: "Notes",
+    desc: dispatches.map((note) => (
+      <Link className="colophon__note" key={note.id} to={`/writing/${note.id}`}>
+        {note.title}
+      </Link>
+    )),
+  },
 ];
 
-/* Verso (p. 18): the contact ledger.
+/* Verso (p. 16): the contact ledger.
    Signature interaction: whole-row links; the index prints red on approach. */
 function LettersPage() {
   return (
@@ -75,7 +83,7 @@ function LettersPage() {
   );
 }
 
-/* Recto (p. 19): the imprint page. */
+/* Recto (p. 17): the imprint page, which also lists the site notes. */
 function ColophonPage() {
   return (
     <div className="letters letters--colophon" data-face="recto">
@@ -88,16 +96,6 @@ function ColophonPage() {
             <dd className="colophon__desc">{entry.desc}</dd>
           </div>
         ))}
-        {new URLSearchParams(location.search).get("d") === "e" ? (
-          <div className="colophon__row">
-            <dt className="colophon__term mono-label">Notes</dt>
-            <dd className="colophon__desc">
-              {dispatches.map((n) => (
-                <Link key={n.id} to={`/writing/${n.id}`} style={{ display: "block", color: "inherit", textUnderlineOffset: "0.2em" }}>{n.title}</Link>
-              ))}
-            </dd>
-          </div>
-        ) : null}
       </dl>
 
       <span className="colophon__asterisk" aria-hidden>

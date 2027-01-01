@@ -63,13 +63,14 @@ const school = resume.education[0];
    the share card, but its canonical link, og:url and sitemap entry defer to
    the page it duplicates, so a search engine indexes that page once.
    /colophon opens the contact spread wherever /contact does, and /reader is
-   the whole issue again. */
+   the whole issue again, and /writing opens the contact spread too, whose
+   colophon lists the notes. */
 const ROUTE_META: Record<string, { title: string; description: string; canonical?: string }> = {
   "/": { title: BASE_TITLE, description: BASE_DESCRIPTION },
   "/contents": {
     title: `Contents · ${BASE_TITLE}`,
     description:
-      "Contents of Issue 01: the editor's letter, the profile, the project index, the resume, the library, site notes, and contact.",
+      "Contents of Issue 01: the editor's letter, the profile, the project index, the resume, the library, and contact.",
   },
   "/about": {
     title: `Letter · ${BASE_TITLE}`,
@@ -98,6 +99,7 @@ const ROUTE_META: Record<string, { title: string; description: string; canonical
     title: `Site notes · ${BASE_TITLE}`,
     description:
       "Short notes on the ideas and design behind this site, from why it opens like a book to why the resume keeps its side notes.",
+    canonical: "/contact",
   },
   "/contact": {
     title: `Contact · ${BASE_TITLE}`,
@@ -113,7 +115,7 @@ const ROUTE_META: Record<string, { title: string; description: string; canonical
   "/reader": {
     title: `Reader · ${BASE_TITLE}`,
     description:
-      "All of Issue 01 on one scrolling page: the letter, profile, projects, resume, library, site notes, and contact.",
+      "All of Issue 01 on one scrolling page: the letter, profile, projects, resume, library, and contact.",
     canonical: "/",
   },
 };

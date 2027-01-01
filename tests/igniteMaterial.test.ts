@@ -211,9 +211,9 @@ describe("ignite material conservation", () => {
       layer: 0,
     });
     expect(cover.right.at(-1)).toMatchObject({
-      textureKey: "9:recto",
+      textureKey: "8:recto",
       side: "right",
-      layer: 9,
+      layer: 8,
     });
 
     const middle = createBurnPagePlan(5);
@@ -229,13 +229,12 @@ describe("ignite material conservation", () => {
       "6:recto",
       "7:recto",
       "8:recto",
-      "9:recto",
     ]);
     expect(middle.left.length + middle.right.length).toBe(IGNITE_TOTAL_LEAVES);
 
     const back = createBurnPagePlan(IGNITE_TOTAL_LEAVES);
     expect(back.right).toHaveLength(0);
-    expect(back.left[0]?.textureKey).toBe("10:verso");
+    expect(back.left[0]?.textureKey).toBe("9:verso");
     expect(back.left.at(-1)?.textureKey).toBe("1:verso");
   });
 

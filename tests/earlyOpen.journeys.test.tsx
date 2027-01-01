@@ -61,7 +61,7 @@ async function wander(book: Book, random: () => number, steps: number) {
         did = pick(["Home", "End"]);
         key(did);
       } else if (roll < 0.41) {
-        const to = pick([0, 1, 2, 3, 4, 6, 7, 8, 9, 10]);
+        const to = pick([0, 1, 2, 3, 4, 6, 7, 8, 9]);
         did = `route ${to}`;
         book.host().setTarget(to);
       } else if (roll < 0.53 && !drag) {
@@ -153,7 +153,7 @@ describe("random journeys through an early-opened book", () => {
     "journey %i never shows an uncaptured face and always comes to rest",
     async (seed) => {
       const random = dice(seed);
-      const opening = [0, 0, 0, 1, 2, 3, 4, 6, 7, 8, 9][Math.floor(random() * 11)]!;
+      const opening = [0, 0, 0, 1, 2, 3, 4, 6, 7, 8][Math.floor(random() * 10)]!;
       const book = await openBook({ opening, fail: FAIL, hang: HANG, random });
       await book.pass(Math.floor(random() * 40));
       await wander(book, random, STEPS);
@@ -180,7 +180,7 @@ describe("random journeys through an early-opened book", () => {
 
       // And the book still turns.
       const from = book.current()!;
-      const name = from === 10 ? "Previous spread" : "Next spread";
+      const name = from === 9 ? "Previous spread" : "Next spread";
       await book.act(() => tap(book, name));
       const turned = await book.until(() => book.current() !== from && !book.busy(), 900);
       expect(turned, `stuck on ${from}. ${trail}`).toBeGreaterThanOrEqual(0);

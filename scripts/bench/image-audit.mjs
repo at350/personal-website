@@ -2,7 +2,7 @@
 
    The desktop book opens on one page and draws the other nineteen behind it,
    so every image on every page is downloaded within seconds, by readers who
-   may never turn that far. This loads a build, waits for all twenty pages,
+   may never turn that far. This loads a build, waits for all eighteen pages,
    and lists every image the capture farm shows: its bytes, its natural size, the slot
    it sits in (CSS px in the 640-px page layout), and its `fill` — how its
    pixels compare with the slot's largest footprint (scripts/lib/right-size.mjs,
@@ -110,7 +110,7 @@ const all = [...totals.values()];
 const sum = (key) => all.reduce((total, entry) => total + entry[key], 0);
 
 console.log(
-  `${origin} at ${width}x${height}@${dpr}: ${found.length} images, ${kb(sum("bytes"))} KB for all twenty pages ` +
+  `${origin} at ${width}x${height}@${dpr}: ${found.length} images, ${kb(sum("bytes"))} KB for all eighteen pages ` +
     `(${kb(found.reduce((total, image) => total + image.network, 0))} KB over the network)`,
 );
 for (const [name, total] of totals) {
